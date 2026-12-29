@@ -75,6 +75,8 @@ export function sanitizeSettings(input) {
     defaultSpeed: speed,
     muted: raw.muted === true,
     music: raw.music !== false,
+    menusHidden: raw.menusHidden === true,
+    dailyCardMinimized: raw.dailyCardMinimized === true,
     // Modo Livre é recurso local de teste: nunca vira progresso na nuvem.
     freePlayUnlocked: false,
   };
