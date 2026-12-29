@@ -395,6 +395,7 @@ export class CoopRoom {
     this.endlessWaves = 0;
     this.speed = 1;
     this.paused = false;
+    this.pausedBy = null; // {id, username} de quem pausou (issue #92)
     this.lives = coopMapSpec(1).maxLives;
     this.maxLives = this.lives;
     this.spec = null;
@@ -526,6 +527,8 @@ export class CoopRoom {
     this.phase = 'playing';
     this.wave = 0;
     this.waveActive = false;
+    this.paused = false;
+    this.pausedBy = null;
     this._touch(now);
     return ok({
       type: 'match_started',
@@ -695,6 +698,7 @@ export class CoopRoom {
     }
     this.waveActive = true;
     this.paused = false;
+    this.pausedBy = null;
     this._touch(now);
     return ok({
       type: 'wave_started',
@@ -705,19 +709,43 @@ export class CoopRoom {
     });
   }
 
+  /**
+   * Velocidade é do bando inteiro (issue #92): qualquer jogador muda e
+   * o servidor retransmite — ninguém fica em velocidade diferente.
+   */
   setSpeed(userId, speed, now = Date.now()) {
-    if (userId !== this.hostId) return err('Só o dono da sala muda a velocidade.');
+    const player = this._player(userId);
+    if (!player) return err('Jogador não está na sala.');
     if (![1, 2, 4].includes(speed)) return err('Velocidade inválida.');
     this.speed = speed;
     this._touch(now);
-    return ok({ type: 'speed_changed', speed });
+    return ok({
+      type: 'speed_changed',
+      speed,
+      playerId: userId,
+      username: player.username,
+    });
   }
 
+  /**
+   * Pausa global (issue #92): qualquer jogador pausa para TODOS e
+   * qualquer um retoma. O estado vive no servidor/snapshot, então quem
+   * volta de um tab ou reconecta já cai pausado junto com o bando.
+   */
   setPaused(userId, paused, now = Date.now()) {
-    if (userId !== this.hostId) return err('Só o dono da sala pausa a partida.');
+    const player = this._player(userId);
+    if (!player) return err('Jogador não está na sala.');
+    if (this.phase !== 'playing') return err('A partida não está em andamento.');
     this.paused = Boolean(paused);
+    this.pausedBy = this.paused ? { id: userId, username: player.username } : null;
     this._touch(now);
-    return ok({ type: 'pause_changed', paused: this.paused });
+    return ok({
+      type: 'pause_changed',
+      paused: this.paused,
+      pausedBy: this.pausedBy,
+      playerId: userId,
+      username: player.username,
+    });
   }
 
   /**
@@ -835,6 +863,8 @@ export class CoopRoom {
     if (userId !== this.hostId) return err('Só o dono da sala inicia o sem limites.');
     if (this.phase !== 'victory') return err('Vençam o nível antes do sem limites.');
     this.phase = 'playing';
+    this.paused = false;
+    this.pausedBy = null;
     this.endless = true;
     this.endlessWaves = 0;
     this.waveActive = false;
@@ -897,6 +927,7 @@ export class CoopRoom {
       endlessWaves: this.endlessWaves,
       speed: this.speed,
       paused: this.paused,
+      pausedBy: this.pausedBy,
       lives: this.lives,
       maxLives: this.maxLives,
       spec: this.spec,
