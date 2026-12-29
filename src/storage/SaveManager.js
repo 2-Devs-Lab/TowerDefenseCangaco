@@ -31,8 +31,12 @@ import {
   normalizeEndlessRecord,
 } from '../core/EndlessMode.js';
 import {
+  CHARACTER_UNLOCK_ACHIEVEMENTS,
   getCharacterUnlockCreditCost,
+  getCharacterUnlockKillCost,
+  killBalance,
   mergePurchasedCharacters,
+  normalizeKillsSpent,
   normalizePurchasedCharacters,
 } from '../core/CharacterUnlocks.js';
 
@@ -65,6 +69,8 @@ const DEFAULT_SAVE = {
   },
   stats: {
     totalKills: 0,
+    // Abates já consumidos liberando personagens: saldo = total - gastos.
+    killsSpent: 0,
     totalBossesDefeated: 0,
     levelsCompleted: 0,
   },
@@ -138,7 +144,15 @@ export class SaveManager {
         menusHidden: parsed?.settings?.menusHidden === true,
         dailyCardMinimized: parsed?.settings?.dailyCardMinimized === true,
       },
-      stats: { ...base.stats, ...(parsed?.stats || {}) },
+      stats: {
+        ...base.stats,
+        ...(parsed?.stats || {}),
+        totalKills: Math.max(0, Math.round(Number(parsed?.stats?.totalKills) || 0)),
+        killsSpent: normalizeKillsSpent(
+          parsed?.stats?.killsSpent,
+          Math.max(0, Math.round(Number(parsed?.stats?.totalKills) || 0))
+        ),
+      },
       recentMatches: Array.isArray(parsed?.recentMatches) ? parsed.recentMatches.slice(0, 30) : [],
       achievements: normalizeAchievementState(parsed?.achievements),
       dailyResults: normalizeDailyResults(parsed?.dailyResults),
@@ -191,6 +205,7 @@ export class SaveManager {
       endlessRecord: mergeEndlessRecords(prev.endlessRecord, cloud.endlessRecord),
       stats: {
         totalKills: Math.max(prev.stats.totalKills, Number(cloud.stats?.totalKills) || 0),
+        killsSpent: Math.max(prev.stats.killsSpent || 0, Number(cloud.stats?.killsSpent) || 0),
         totalBossesDefeated: Math.max(
           prev.stats.totalBossesDefeated,
           Number(cloud.stats?.totalBossesDefeated) || 0
@@ -269,14 +284,7 @@ export class SaveManager {
       return { ok: false, reason: 'already-unlocked', cost, credits: this.getCredits() };
     }
     // Conquista correspondente já libera de graça: nunca cobrar duplicado.
-    const achievementId = {
-      arrependido: 'nivel-10',
-      luneta: 'nivel-25',
-      sanfoneiro: 'nivel-35',
-      cisterna: 'nivel-50',
-      curandeira: 'nivel-65',
-      lampiao: 'nivel-85',
-    }[typeId];
+    const achievementId = CHARACTER_UNLOCK_ACHIEVEMENTS[typeId];
     if (achievementId && this.data.achievements.unlocked[achievementId]) {
       return { ok: false, reason: 'already-unlocked', cost, credits: this.getCredits() };
     }
@@ -298,6 +306,44 @@ export class SaveManager {
     this._pendingAchievementToasts.push(...this.refreshAchievements());
     this.save();
     return { ok: true, reason: 'purchased', cost, credits: this.getCredits() };
+  }
+
+  /** Saldo de cangaceiros mortos gastáveis (total histórico menos gastos). */
+  getKillBalance() {
+    return killBalance(this.data.stats.totalKills, this.data.stats.killsSpent);
+  }
+
+  /**
+   * Libera personagem consumindo abates (meta do Ramon: 1.000, 3.000…).
+   * Não cobra de novo se já liberado por conquista/compra/Modo Livre.
+   * O total histórico e o ranking não mudam: só o saldo cai.
+   */
+  unlockCharacterWithKills(typeId) {
+    const cost = getCharacterUnlockKillCost(typeId);
+    const balance = this.getKillBalance();
+    if (!cost) return { ok: false, reason: 'not-purchasable', cost: 0, balance };
+    if (this.data.settings.freePlayUnlocked || this.hasPurchasedCharacter(typeId)) {
+      return { ok: false, reason: 'already-unlocked', cost, balance };
+    }
+    const achievementId = CHARACTER_UNLOCK_ACHIEVEMENTS[typeId];
+    if (achievementId && this.data.achievements.unlocked[achievementId]) {
+      return { ok: false, reason: 'already-unlocked', cost, balance };
+    }
+    if (balance < cost) {
+      return { ok: false, reason: 'insufficient-kills', cost, balance, missing: cost - balance };
+    }
+    this.data.stats.killsSpent = normalizeKillsSpent(
+      (this.data.stats.killsSpent || 0) + cost,
+      this.data.stats.totalKills
+    );
+    this.data.shopUnlocks.characters = normalizePurchasedCharacters({
+      ...this.data.shopUnlocks.characters,
+      [typeId]: true,
+    });
+    this.data.achievements.stats.shopPurchases += 1;
+    this._pendingAchievementToasts.push(...this.refreshAchievements());
+    this.save();
+    return { ok: true, reason: 'unlocked', cost, balance: this.getKillBalance() };
   }
 
   isTowerTierUnlocked(typeId, tierKey) {
@@ -585,8 +631,11 @@ export class SaveManager {
     endlessWaves = 0,
     creditsEarned = 0,
     countMatch = true,
+    kills = 0,
   } = {}) {
     if (this.data.settings.freePlayUnlocked) return [];
+    // Abates do coop entram no total e no saldo de desbloqueio.
+    this.data.stats.totalKills += Math.max(0, Math.round(Number(kills) || 0));
     const stats = this.data.achievements.stats;
     if (countMatch) stats.coopMatchesPlayed += 1;
     if (victory) stats.coopVictories += 1;
@@ -652,6 +701,8 @@ export class SaveManager {
         newAchievements: [],
       };
     }
+    // Abates do desafio contam para o saldo (sem tocar na campanha).
+    this.data.stats.totalKills += Math.max(0, Math.round(Number(result.kills) || 0));
     const previous = this.getDailyResult(result.date);
     const attempts = (previous?.attempts || 0) + 1;
     const candidate = { ...result, attempts, playedAt: new Date().toISOString() };

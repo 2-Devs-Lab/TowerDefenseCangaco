@@ -68,17 +68,26 @@ export class CampMenu {
     const stars = save.getStars(level);
     const freePlay = save.data.settings.freePlayUnlocked;
 
+    const killBalance = save.getKillBalance();
     const heroChips = TOWER_LIST.map((def) => {
       const isUnlocked = save.isTowerUnlocked(def);
       const price = def.unlockCreditCost || 0;
+      const killPrice = def.unlockKillCost || 0;
       const canAfford = price > 0 && save.getCredits() >= price;
-      return `<div class="camp-hero ${isUnlocked ? '' : 'locked'}" title="${def.name} — ${isUnlocked ? def.description : `${def.unlockLabel} para liberar grátis ou compre por ${price} créditos`}">
+      const canAffordKills = killPrice > 0 && killBalance >= killPrice;
+      const fmt = (n) => n.toLocaleString('pt-BR');
+      return `<div class="camp-hero ${isUnlocked ? '' : 'locked'}" title="${def.name} — ${isUnlocked ? def.description : `${def.unlockLabel} grátis, ou libere com ${fmt(killPrice)} abates / ${fmt(price)} créditos`}">
         <span class="hero-portrait" style="background:${def.cssColor}" aria-hidden="true">${def.icon}${isUnlocked ? '' : '<span class="lock-badge">🔒</span>'}</span>
         <span class="camp-hero-name">${def.shortName}</span>
-        <span class="camp-hero-sub">${isUnlocked ? `🪙 ${def.cost}` : `🏅 ${def.unlockLabel}`}</span>
+        <span class="camp-hero-sub">${isUnlocked ? `🪙 ${def.cost} Réis` : `🏅 ${def.unlockLabel}`}</span>
+        ${
+          !isUnlocked && killPrice
+            ? `<button type="button" class="cordel-btn camp-hero-buy ${canAffordKills ? 'gold' : 'cant-afford'}" data-unlock-kills="${def.id}" aria-label="Liberar ${def.name} com ${fmt(killPrice)} cangaceiros mortos">💀 ${fmt(killPrice)} abates</button>`
+            : ''
+        }
         ${
           !isUnlocked && price
-            ? `<button type="button" class="cordel-btn camp-hero-buy ${canAfford ? 'gold' : 'cant-afford'}" data-buy-character="${def.id}" aria-label="Comprar ${def.name} por ${price} créditos">🎖️ ${price.toLocaleString('pt-BR')}</button>`
+            ? `<button type="button" class="cordel-btn camp-hero-buy ${canAfford ? 'gold' : 'cant-afford'}" data-buy-character="${def.id}" aria-label="Comprar ${def.name} por ${price} créditos">🎖️ ${fmt(price)} créditos</button>`
             : ''
         }
       </div>`;
@@ -125,6 +134,7 @@ export class CampMenu {
           <p class="camp-subtitle">🌵 Acampamento do bando — prepare os bonecos antes da horda!</p>
           <div class="camp-wallet">
             <span class="stat-chip credits">🎖️ ${save.getCredits()} Créditos</span>
+            <span class="stat-chip">💀 ${save.getKillBalance().toLocaleString('pt-BR')} abates p/ liberar</span>
             <span class="stat-chip">⭐ ${save.getTotalStars()}/300</span>
             <span class="stat-chip">🏅 ${save.getAchievements().unlockedCount} conquistas</span>
             ${save.getEndlessRecord().bestWaves ? `<span class="stat-chip">♾️ Recorde sem limites: ${save.getEndlessRecord().bestWaves} ondas</span>` : ''}
@@ -201,6 +211,11 @@ export class CampMenu {
     this.el.querySelectorAll('[data-buy-character]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (this.callbacks.onBuyCharacter?.(btn.dataset.buyCharacter)?.ok) this.render();
+      });
+    });
+    this.el.querySelectorAll('[data-unlock-kills]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (this.callbacks.onUnlockCharacterWithKills?.(btn.dataset.unlockKills)?.ok) this.render();
       });
     });
     this.el.querySelectorAll('[data-buy-power]').forEach((btn) => {

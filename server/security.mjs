@@ -14,6 +14,7 @@ import { normalizePowerStock } from '../src/core/Powers.js';
 import { normalizeEndlessRecord } from '../src/core/EndlessMode.js';
 import {
   mergePurchasedCharacters,
+  normalizeKillsSpent,
   normalizePurchasedCharacters,
 } from '../src/core/CharacterUnlocks.js';
 
@@ -156,6 +157,12 @@ export function sanitizeProgressInput(body = {}) {
     credits: clampInt(raw.credits, 0, LIMITS.credits, 0),
     totalStars: Math.min(300, totalStars),
     totalKills: clampInt(raw.stats?.totalKills, 0, LIMITS.totalKills, 0),
+    // Abates gastos liberando personagens: nunca acima do total histórico,
+    // senão o saldo gastável ficaria negativo/inventado.
+    killsSpent: normalizeKillsSpent(
+      raw.stats?.killsSpent,
+      clampInt(raw.stats?.totalKills, 0, LIMITS.totalKills, 0)
+    ),
     totalBosses: clampInt(raw.stats?.totalBossesDefeated, 0, LIMITS.totalBosses, 0),
     levelsCompleted: clampInt(raw.stats?.levelsCompleted, 0, LIMITS.levelsCompleted, 0),
     starsByLevel,

@@ -21,6 +21,49 @@ export function getCharacterUnlockCreditCost(typeId) {
   return CHARACTER_UNLOCK_CREDIT_COSTS[typeId] || 0;
 }
 
+/**
+ * Desbloqueio por cangaceiros mortos (pedido do Ramon): abates viram moeda.
+ * O saldo gastável é totalKills - killsSpent; liberar consome a meta.
+ * Escala com o poder, Lampião bem mais caro. Alternativas que continuam
+ * valendo: conquista de nível (grátis) e compra cara com Créditos.
+ */
+export const CHARACTER_UNLOCK_KILL_COSTS = Object.freeze({
+  arrependido: 1000,
+  luneta: 3000,
+  sanfoneiro: 5000,
+  cisterna: 8000,
+  curandeira: 12000,
+  lampiao: 20000,
+});
+
+export function getCharacterUnlockKillCost(typeId) {
+  return CHARACTER_UNLOCK_KILL_COSTS[typeId] || 0;
+}
+
+/** Conquista gratuita de cada personagem comprável (nunca cobrar duplicado). */
+export const CHARACTER_UNLOCK_ACHIEVEMENTS = Object.freeze({
+  arrependido: 'nivel-10',
+  luneta: 'nivel-25',
+  sanfoneiro: 'nivel-35',
+  cisterna: 'nivel-50',
+  curandeira: 'nivel-65',
+  lampiao: 'nivel-85',
+});
+
+/** Abates já gastos: inteiro são, nunca acima do total histórico. */
+export function normalizeKillsSpent(killsSpent, totalKills) {
+  const total = Math.max(0, Math.round(Number(totalKills) || 0));
+  const spent = Math.round(Number(killsSpent) || 0);
+  if (!Number.isFinite(spent)) return 0;
+  return Math.max(0, Math.min(total, spent));
+}
+
+/** Saldo de abates gastáveis, separado do total histórico/ranking. */
+export function killBalance(totalKills, killsSpent) {
+  const total = Math.max(0, Math.round(Number(totalKills) || 0));
+  return Math.max(0, total - normalizeKillsSpent(killsSpent, total));
+}
+
 function isPlainObject(value) {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }

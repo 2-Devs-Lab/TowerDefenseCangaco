@@ -8,7 +8,10 @@ import {
 } from '../scene/ToonMaterials.js';
 import { ARCHETYPE_COLORS, cssColor } from '../scene/Palette.js';
 import { popScale, prefersReducedMotion } from '../utils/Juice.js';
-import { getCharacterUnlockCreditCost } from '../core/CharacterUnlocks.js';
+import {
+  getCharacterUnlockCreditCost,
+  getCharacterUnlockKillCost,
+} from '../core/CharacterUnlocks.js';
 import { getWoodPlanksTexture, getFaceTexture } from '../scene/ProceduralTextures.js';
 
 let _nextTowerId = 1;
@@ -176,7 +179,7 @@ export const TOWER_DEFS = Object.freeze({
   canhao: {
     id: 'canhao',
     name: 'Artilheiro',
-    shortName: 'Artilheiro',
+    shortName: 'Canhão',
     shortcut: '4',
     icon: '💣',
     description: 'Dano massivo e perfurante contra blindados e chefes.',
@@ -233,6 +236,7 @@ export const TOWER_DEFS = Object.freeze({
     unlockAchievementId: 'nivel-25',
     unlockLabel: 'Conclua o nível 25',
     unlockCreditCost: getCharacterUnlockCreditCost('luneta'),
+    unlockKillCost: getCharacterUnlockKillCost('luneta'),
     cost: 150,
     upgradeCosts: [165, 245],
     specCost: 360,
@@ -286,6 +290,7 @@ export const TOWER_DEFS = Object.freeze({
     unlockAchievementId: 'nivel-50',
     unlockLabel: 'Conclua o nível 50',
     unlockCreditCost: getCharacterUnlockCreditCost('cisterna'),
+    unlockKillCost: getCharacterUnlockKillCost('cisterna'),
     cost: 110,
     upgradeCosts: [125, 190],
     specCost: 300,
@@ -333,7 +338,7 @@ export const TOWER_DEFS = Object.freeze({
   arrependido: {
     id: 'arrependido',
     name: 'Cangaceiro Arrependido',
-    shortName: 'Arrependido',
+    shortName: 'Rebelde',
     shortcut: '7',
     icon: '🔫',
     description: 'Dois revólveres e tiro rapidíssimo de perto. Mudou de lado, não de mira.',
@@ -343,6 +348,7 @@ export const TOWER_DEFS = Object.freeze({
     unlockAchievementId: 'nivel-10',
     unlockLabel: 'Conclua o nível 10',
     unlockCreditCost: getCharacterUnlockCreditCost('arrependido'),
+    unlockKillCost: getCharacterUnlockKillCost('arrependido'),
     cost: 95,
     upgradeCosts: [110, 170],
     specCost: 280,
@@ -386,7 +392,7 @@ export const TOWER_DEFS = Object.freeze({
   sanfoneiro: {
     id: 'sanfoneiro',
     name: 'Sanfoneiro',
-    shortName: 'Sanfoneiro',
+    shortName: 'Sanfona',
     shortcut: '8',
     icon: '🪗',
     description: 'O baião acelera o gatilho dos aliados no alcance. Tiro fraco, moral alta.',
@@ -397,6 +403,7 @@ export const TOWER_DEFS = Object.freeze({
     unlockAchievementId: 'nivel-35',
     unlockLabel: 'Conclua o nível 35',
     unlockCreditCost: getCharacterUnlockCreditCost('sanfoneiro'),
+    unlockKillCost: getCharacterUnlockKillCost('sanfoneiro'),
     cost: 120,
     upgradeCosts: [135, 200],
     specCost: 300,
@@ -448,6 +455,7 @@ export const TOWER_DEFS = Object.freeze({
     unlockAchievementId: 'nivel-65',
     unlockLabel: 'Conclua o nível 65',
     unlockCreditCost: getCharacterUnlockCreditCost('curandeira'),
+    unlockKillCost: getCharacterUnlockKillCost('curandeira'),
     cost: 130,
     upgradeCosts: [145, 215],
     specCost: 320,
@@ -502,6 +510,7 @@ export const TOWER_DEFS = Object.freeze({
     unlockAchievementId: 'nivel-85',
     unlockLabel: 'Conclua o nível 85',
     unlockCreditCost: getCharacterUnlockCreditCost('lampiao'),
+    unlockKillCost: getCharacterUnlockKillCost('lampiao'),
     cost: 450,
     upgradeCosts: [380, 560],
     specCost: 800,

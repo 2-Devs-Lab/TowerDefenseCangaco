@@ -156,8 +156,8 @@ assert.ok(camp.includes('camp-round-btn') && camp.includes('camp-sun'), 'menu ca
 assert.ok(camp.includes('lock-badge'), 'cadeado amarelo no acampamento');
 const dock = read('src/ui/TowerMenu.js');
 assert.ok(
-  dock.includes('lock-badge') && dock.includes('tower-credit-cost'),
-  'carta com cadeado e créditos'
+  dock.includes('lock-badge') && dock.includes('🔒 Bloqueado'),
+  'carta da fase só com cadeado/bloqueado'
 );
 for (const token of [
   '.lock-badge',
