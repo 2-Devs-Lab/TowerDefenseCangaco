@@ -1,0 +1,8 @@
+node_modules
+.git
+.gitignore
+docs
+scripts
+*.zip
+.DS_Store
+README.md
