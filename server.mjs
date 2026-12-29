@@ -19,9 +19,13 @@ import {
   getClientIp,
   sanitizeMatchInput,
   sanitizeProgressInput,
+  sanitizeAchievements,
   sanitizeTelemetryInput,
   summarizeTelemetryRows,
 } from './server/security.mjs';
+import { RANKING_SCORE_SQL, countAchievements } from './server/ranking.mjs';
+
+import { mergeAchievementStates } from './src/core/Achievements.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8080);
@@ -144,6 +148,7 @@ function formatProgressRow(row) {
       village: { village_hp: 0, starting_reis: 0, sell_refund: 0 },
     },
     settings: row.settings_json || {},
+    achievements: sanitizeAchievements(row.achievements_json || {}),
     stats: {
       totalKills: row.total_kills,
       totalBossesDefeated: row.total_bosses,
@@ -258,8 +263,8 @@ async function handleApi(req, res, pathname) {
       const progRes = await query(
         `INSERT INTO user_progress (
           user_id, unlocked_level, current_level, credits, total_stars,
-          total_kills, total_bosses, levels_completed, stars_json, shop_unlocks_json, settings_json
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::jsonb,$11::jsonb)
+          total_kills, total_bosses, levels_completed, stars_json, shop_unlocks_json, settings_json, achievements_json, achievements_count
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::jsonb,$11::jsonb,$12::jsonb,$13)
         RETURNING *`,
         [
           user.id,
@@ -273,6 +278,8 @@ async function handleApi(req, res, pathname) {
           JSON.stringify(initial.starsByLevel),
           JSON.stringify(initial.shopUnlocks),
           JSON.stringify(initial.settings),
+          JSON.stringify(initial.achievements),
+          countAchievements(initial.achievements),
         ]
       );
 
@@ -359,12 +366,21 @@ async function handleApi(req, res, pathname) {
       const claims = getAuthUser(req);
       if (!claims) return sendJson(res, 401, { error: 'Faça login para salvar na nuvem.' });
       const p = sanitizeProgressInput(await readBodyJson(req));
+      // Conquistas nunca regridem: mescla com o que já está salvo.
+      const existingProg = await query(
+        'SELECT achievements_json FROM user_progress WHERE user_id = $1',
+        [claims.sub]
+      );
+      p.achievements = mergeAchievementStates(
+        existingProg.rows[0]?.achievements_json || {},
+        p.achievements
+      );
 
       const updated = await query(
         `INSERT INTO user_progress (
           user_id, unlocked_level, current_level, credits, total_stars,
-          total_kills, total_bosses, levels_completed, stars_json, shop_unlocks_json, settings_json, updated_at
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::jsonb,$11::jsonb, NOW())
+          total_kills, total_bosses, levels_completed, stars_json, shop_unlocks_json, settings_json, achievements_json, achievements_count, updated_at
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::jsonb,$11::jsonb,$12::jsonb,$13, NOW())
         ON CONFLICT (user_id) DO UPDATE SET
           unlocked_level = GREATEST(user_progress.unlocked_level, EXCLUDED.unlocked_level),
           current_level = EXCLUDED.current_level,
@@ -376,6 +392,8 @@ async function handleApi(req, res, pathname) {
           stars_json = EXCLUDED.stars_json,
           shop_unlocks_json = EXCLUDED.shop_unlocks_json,
           settings_json = EXCLUDED.settings_json,
+          achievements_json = EXCLUDED.achievements_json,
+          achievements_count = EXCLUDED.achievements_count,
           updated_at = NOW()
         RETURNING *`,
         [
@@ -390,6 +408,8 @@ async function handleApi(req, res, pathname) {
           JSON.stringify(p.starsByLevel),
           JSON.stringify(p.shopUnlocks),
           JSON.stringify(p.settings),
+          JSON.stringify(p.achievements),
+          countAchievements(p.achievements),
         ]
       );
       return sendJson(res, 200, { progress: formatProgressRow(updated.rows[0]) });
@@ -453,17 +473,19 @@ async function handleApi(req, res, pathname) {
       const claims = getAuthUser(req);
       const topRes = await query(
         `SELECT
-           ROW_NUMBER() OVER (ORDER BY p.unlocked_level DESC, p.total_stars DESC, p.total_kills DESC, p.updated_at ASC) AS rank,
+           ROW_NUMBER() OVER (ORDER BY ${RANKING_SCORE_SQL} DESC, p.total_kills DESC, p.updated_at ASC) AS rank,
+           ${RANKING_SCORE_SQL} AS ranking_score,
            u.id AS user_id,
            u.username,
            p.unlocked_level,
            p.current_level,
            p.total_stars,
            p.total_kills,
-           p.levels_completed
+           p.levels_completed,
+           COALESCE(p.achievements_count, 0) AS achievements_count
          FROM user_progress p
          JOIN users u ON u.id = p.user_id
-         ORDER BY p.unlocked_level DESC, p.total_stars DESC, p.total_kills DESC, p.updated_at ASC
+         ORDER BY ranking_score DESC, p.total_kills DESC, p.updated_at ASC
          LIMIT 50`
       );
 
@@ -472,14 +494,16 @@ async function handleApi(req, res, pathname) {
         const meRes = await query(
           `SELECT * FROM (
              SELECT
-               ROW_NUMBER() OVER (ORDER BY p.unlocked_level DESC, p.total_stars DESC, p.total_kills DESC, p.updated_at ASC) AS rank,
+               ROW_NUMBER() OVER (ORDER BY ${RANKING_SCORE_SQL} DESC, p.total_kills DESC, p.updated_at ASC) AS rank,
+           ${RANKING_SCORE_SQL} AS ranking_score,
                u.id AS user_id,
                u.username,
                p.unlocked_level,
                p.current_level,
                p.total_stars,
                p.total_kills,
-               p.levels_completed
+               p.levels_completed,
+               COALESCE(p.achievements_count, 0) AS achievements_count
              FROM user_progress p
              JOIN users u ON u.id = p.user_id
            ) ranked
