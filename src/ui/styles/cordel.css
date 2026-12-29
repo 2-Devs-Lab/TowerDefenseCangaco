@@ -2090,6 +2090,16 @@ body {
   font-weight: 800;
   color: #8f5c00;
 }
+.camp-hero-buy {
+  width: 100%;
+  min-height: 44px;
+  margin-top: 6px;
+  padding: 6px 4px;
+  font-size: 13px;
+}
+.camp-hero-buy.cant-afford {
+  opacity: 0.72;
+}
 .camp-powers {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
