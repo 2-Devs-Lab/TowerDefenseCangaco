@@ -5,7 +5,7 @@ import pg from 'pg';
 
 const { Pool } = pg;
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const MIGRATION_PATH = path.resolve(__dirname, '../db/migrations/001_init.sql');
+const MIGRATIONS_DIR = path.resolve(__dirname, '../db/migrations');
 
 let _pool = null;
 let _dbReady = false;
@@ -42,7 +42,12 @@ export async function initDatabase() {
     connectionTimeoutMillis: 8000,
   });
 
-  const sql = fs.readFileSync(MIGRATION_PATH, 'utf8');
+  const sql = fs
+    .readdirSync(MIGRATIONS_DIR)
+    .filter((name) => name.endsWith('.sql'))
+    .sort()
+    .map((name) => fs.readFileSync(path.join(MIGRATIONS_DIR, name), 'utf8'))
+    .join('\n');
   const maxAttempts = 6;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
