@@ -1,0 +1,225 @@
+import * as THREE from 'three';
+import { TOWER_LIST } from '../entities/Tower.js';
+import { projectWorldToScreen, clamp } from '../utils/MathUtils.js';
+
+const TARGET_LABELS = {
+  first: 'Alvo: Primeiro',
+  strong: 'Alvo: Mais Forte',
+  close: 'Alvo: Mais Perto',
+};
+const TARGET_ORDER = ['first', 'strong', 'close'];
+
+/**
+ * Gerencia a barra inferior de construção das 4 torres e o painel flutuante
+ * de upgrade / especialização / sobrecarga / venda ancorado na torre 3D (TASK-07.3).
+ */
+export class TowerMenu {
+  constructor({
+    gameState,
+    eventBus,
+    placementSystem,
+    camera,
+    canvas,
+    callbacks,
+  }) {
+    this.gameState = gameState;
+    this.eventBus = eventBus;
+    this.placementSystem = placementSystem;
+    this.camera = camera;
+    this.canvas = canvas;
+    this.callbacks = callbacks;
+
+    this.selectedTower = null;
+    this.activePlacingType = null;
+
+    this.dockEl = document.getElementById('tower-dock');
+    this.inspectorEl = document.getElementById('tower-inspector');
+
+    this._renderDock();
+    this._bindEvents();
+  }
+
+  _renderDock() {
+    if (!this.dockEl) return;
+    this.dockEl.innerHTML = '';
+    this._cards = new Map();
+
+    for (const def of TOWER_LIST) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'tower-card';
+      btn.title = `${def.name} — ${def.description}`;
+      btn.innerHTML = `
+        <div class="tower-card-top">
+          <span><span class="tower-dot" style="background:${def.cssColor}"></span> ${def.icon}</span>
+          <span class="tower-shortcut">${def.shortcut}</span>
+        </div>
+        <div class="tower-name">${def.shortName}</div>
+        <div class="tower-cost">🪙 ${def.cost} Réis</div>
+      `;
+      btn.addEventListener('click', () => {
+        if (this.activePlacingType === def.id) {
+          this.placementSystem.cancelPlacing();
+        } else {
+          this.placementSystem.startPlacing(def.id);
+        }
+      });
+      this.dockEl.appendChild(btn);
+      this._cards.set(def.id, btn);
+    }
+
+    this._refreshAffordability();
+  }
+
+  _bindEvents() {
+    this.eventBus.on('state:reis', () => {
+      this._refreshAffordability();
+      if (this.selectedTower) this._renderInspector();
+    });
+
+    this.eventBus.on('placement:mode', ({ typeId }) => {
+      this.activePlacingType = typeId;
+      this.canvas.classList.toggle('placing', Boolean(typeId));
+      for (const [id, card] of this._cards.entries()) {
+        card.classList.toggle('selected', id === typeId);
+      }
+    });
+  }
+
+  _refreshAffordability() {
+    if (!this._cards) return;
+    for (const def of TOWER_LIST) {
+      const card = this._cards.get(def.id);
+      if (card) {
+        card.classList.toggle('cant-afford', this.gameState.reis < def.cost);
+      }
+    }
+  }
+
+  selectTower(tower, rangeMultiplier = 1.0) {
+    if (this.selectedTower && this.selectedTower !== tower) {
+      this.selectedTower.setSelected(false);
+    }
+    this.selectedTower = tower;
+    if (tower) {
+      tower.setSelected(true, rangeMultiplier);
+      this._renderInspector();
+      this.inspectorEl?.classList.remove('hidden');
+      this.updatePosition();
+    } else {
+      this.inspectorEl?.classList.add('hidden');
+    }
+  }
+
+  _renderInspector() {
+    const t = this.selectedTower;
+    if (!t || !this.inspectorEl) return;
+
+    const upCost = t.getNextUpgradeCost();
+    const canSpec = t.canSpecialize();
+    const canOc = t.canOvercharge();
+    const ocCost = t.getOverchargeCost();
+    const sellVal = t.getSellValue();
+
+    let actionHtml = '';
+    if (upCost !== null) {
+      const disabled = this.gameState.reis < upCost ? 'disabled' : '';
+      actionHtml = `
+        <button class="cordel-btn primary" id="ins-upgrade" ${disabled}>
+          ⬆ Evoluir p/ Nível ${t.level + 1} (🪙 ${upCost})
+        </button>
+      `;
+    } else if (canSpec) {
+      const specCost = t.getSpecializationCost();
+      const disabled = this.gameState.reis < specCost ? 'disabled' : '';
+      const specs = Object.values(t.def.specs);
+      actionHtml = `
+        <div style="font-size:11px;font-weight:900;color:#8f5c00;">Escolha Especialização (🪙 ${specCost}):</div>
+        ${specs
+          .map(
+            (sp) => `
+          <button class="cordel-btn gold spec-choice-btn" data-spec="${sp.id}" ${disabled}>
+            <span>⭐ ${sp.name}</span>
+            <small>${sp.desc}</small>
+          </button>
+        `
+          )
+          .join('')}
+      `;
+    } else if (canOc) {
+      const disabled = this.gameState.reis < ocCost ? 'disabled' : '';
+      actionHtml = `
+        <button class="cordel-btn gold" id="ins-overcharge" ${disabled}>
+          ⚡ Sobrecarga ★${t.overchargeRank + 1} (+48% Dano · 🪙 ${ocCost})
+        </button>
+      `;
+    } else {
+      actionHtml = `<div class="stat-chip" style="justify-content:center;">🏆 Patente Máxima Alcançada</div>`;
+    }
+
+    this.inspectorEl.innerHTML = `
+      <div class="inspector-header">
+        <div>
+          <div class="inspector-title">${t.def.icon} ${t.def.name}</div>
+          <div class="inspector-rank">${t.getRankLabel()} · ${t.kills} abates</div>
+        </div>
+        <button class="inspector-close" id="ins-close" title="Fechar">✕</button>
+      </div>
+      <div class="inspector-stats">
+        <div>⚔️ Dano<br><b>${t.stats.damage}</b></div>
+        <div>📏 Alcance<br><b>${t.stats.range.toFixed(1)}</b></div>
+        <div>⚡ Tiro/s<br><b>${t.stats.fireRate.toFixed(2)}</b></div>
+      </div>
+      <div class="inspector-actions">
+        ${actionHtml}
+        <div class="inspector-footer">
+          <button class="cordel-btn" id="ins-target">${TARGET_LABELS[t.targetMode]}</button>
+          <button class="cordel-btn danger" id="ins-sell">Vender (+🪙 ${sellVal})</button>
+        </div>
+      </div>
+    `;
+
+    this.inspectorEl.querySelector('#ins-close')?.addEventListener('click', () => this.selectTower(null));
+    this.inspectorEl.querySelector('#ins-upgrade')?.addEventListener('click', () => {
+      this.callbacks.onUpgradeTower?.(t);
+      this._renderInspector();
+    });
+    this.inspectorEl.querySelectorAll('[data-spec]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.callbacks.onSpecializeTower?.(t, btn.dataset.spec);
+        this._renderInspector();
+      });
+    });
+    this.inspectorEl.querySelector('#ins-overcharge')?.addEventListener('click', () => {
+      this.callbacks.onOverchargeTower?.(t);
+      this._renderInspector();
+    });
+    this.inspectorEl.querySelector('#ins-target')?.addEventListener('click', () => {
+      const idx = TARGET_ORDER.indexOf(t.targetMode);
+      t.targetMode = TARGET_ORDER[(idx + 1) % TARGET_ORDER.length];
+      this._renderInspector();
+    });
+    this.inspectorEl.querySelector('#ins-sell')?.addEventListener('click', () => {
+      this.callbacks.onSellTower?.(t);
+      this.selectTower(null);
+    });
+  }
+
+  /**
+   * Reposiciona o painel flutuante acompanhando câmera, zoom e rotação.
+   */
+  updatePosition() {
+    if (!this.selectedTower || !this.inspectorEl || this.inspectorEl.classList.contains('hidden')) return;
+    const worldPos = new THREE.Vector3(this.selectedTower.x, 1.8, this.selectedTower.z);
+    const screen = projectWorldToScreen(
+      worldPos,
+      this.camera,
+      this.canvas.clientWidth || window.innerWidth,
+      this.canvas.clientHeight || window.innerHeight
+    );
+    const x = clamp(screen.x, 148, (this.canvas.clientWidth || window.innerWidth) - 148);
+    const y = clamp(screen.y, 240, (this.canvas.clientHeight || window.innerHeight) - 100);
+    this.inspectorEl.style.left = `${x}px`;
+    this.inspectorEl.style.top = `${y}px`;
+  }
+}

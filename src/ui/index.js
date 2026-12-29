@@ -1,2 +1,3 @@
-// Módulo ui: HudController (PT-BR), TowerMenu (upgrade/venda), LevelSelectModal (1-100) e estilo cordel.
-export {};
+export { HudController } from './HudController.js';
+export { TowerMenu } from './TowerMenu.js';
+export { LevelSelectModal } from './LevelSelectModal.js';

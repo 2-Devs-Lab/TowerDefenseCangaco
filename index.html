@@ -4,189 +4,107 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Volante do Sertão — Tower Defense 3D</title>
-    <style>
-      :root {
-        --ink: #241610;
-        --parchment: #f4e4c1;
-        --parchment-dark: #e2c792;
-        --ochre: #d18a38;
-        --terracotta: #b94726;
-        --cactus: #4d8b31;
-      }
-
-      * {
-        box-sizing: border-box;
-        margin: 0;
-        padding: 0;
-        user-select: none;
-      }
-
-      html,
-      body {
-        width: 100%;
-        height: 100%;
-        overflow: hidden;
-        background: #c98f4b;
-        font-family: 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif;
-        color: var(--ink);
-      }
-
-      #game-root {
-        position: relative;
-        width: 100%;
-        height: 100%;
-      }
-
-      #game-canvas {
-        display: block;
-        width: 100%;
-        height: 100%;
-        cursor: grab;
-      }
-
-      #game-canvas.dragging {
-        cursor: grabbing;
-      }
-
-      /* HUD base em estilo cordel / xilogravura */
-      .hud-bar {
-        position: absolute;
-        top: 14px;
-        left: 14px;
-        right: 14px;
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px;
-        pointer-events: none;
-        z-index: 10;
-      }
-
-      .cordel-panel {
-        pointer-events: auto;
-        background: linear-gradient(180deg, var(--parchment) 0%, var(--parchment-dark) 100%);
-        border: 3px solid var(--ink);
-        border-radius: 10px;
-        box-shadow: 4px 4px 0 var(--ink);
-        padding: 8px 14px;
-        display: flex;
-        align-items: center;
-        gap: 12px;
-      }
-
-      .brand-title {
-        font-weight: 900;
-        font-size: 16px;
-        letter-spacing: 0.6px;
-        text-transform: uppercase;
-        color: var(--ink);
-      }
-
-      .brand-sub {
-        font-size: 11px;
-        font-weight: 700;
-        color: var(--terracotta);
-        text-transform: uppercase;
-        letter-spacing: 0.5px;
-      }
-
-      .controls-group {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-      }
-
-      .cordel-btn {
-        background: var(--parchment);
-        color: var(--ink);
-        border: 2.5px solid var(--ink);
-        border-radius: 7px;
-        box-shadow: 2px 2px 0 var(--ink);
-        padding: 5px 10px;
-        font-size: 12px;
-        font-weight: 800;
-        cursor: pointer;
-        transition: transform 0.08s ease, background 0.12s ease;
-      }
-
-      .cordel-btn:hover {
-        background: #fff3d6;
-        transform: translate(-1px, -1px);
-      }
-
-      .cordel-btn:active {
-        transform: translate(1px, 1px);
-        box-shadow: 1px 1px 0 var(--ink);
-      }
-
-      .cordel-btn.active {
-        background: var(--ochre);
-        color: #fff9eb;
-      }
-
-      .cordel-btn.danger {
-        background: var(--terracotta);
-        color: #fff9eb;
-      }
-
-      .stat-pill {
-        font-size: 12px;
-        font-weight: 800;
-        padding: 3px 8px;
-        border-radius: 6px;
-        background: rgba(36, 22, 16, 0.1);
-        border: 1.5px solid rgba(36, 22, 16, 0.25);
-      }
-
-      .hint-footer {
-        position: absolute;
-        bottom: 14px;
-        left: 50%;
-        transform: translateX(-50%);
-        pointer-events: none;
-        z-index: 10;
-      }
-
-      .hint-footer .cordel-panel {
-        padding: 6px 14px;
-        font-size: 12px;
-        font-weight: 700;
-        gap: 10px;
-      }
-    </style>
   </head>
   <body>
     <div id="game-root">
       <canvas id="game-canvas"></canvas>
 
-      <header class="hud-bar">
-        <div class="cordel-panel">
-          <div>
-            <div class="brand-title">Volante do Sertão</div>
-            <div class="brand-sub" id="hud-phase">EPIC-01 · Motor 3D Cel-Shaded</div>
+      <!-- HUD Superior -->
+      <header class="hud-top">
+        <div class="cordel-panel hud-stats">
+          <div class="level-badge">
+            <span class="lvl-main" id="hud-level">Nível 1/100</span>
+            <span class="lvl-biome" id="hud-biome">Caatinga Seca</span>
           </div>
-          <span class="stat-pill" id="hud-fps">60 FPS</span>
-          <span class="stat-pill" id="hud-state">PLAYING</span>
+          <span class="stat-chip lives" id="hud-lives">❤️ 20/20</span>
+          <span class="stat-chip reis" id="hud-reis">🪙 170 Réis</span>
+          <span class="stat-chip" id="hud-wave">🌊 Onda 0/10</span>
+          <span class="modifier-pill" id="hud-modifier" style="display:none;"></span>
         </div>
 
-        <div class="cordel-panel controls-group">
-          <button class="cordel-btn active" data-speed="1" id="btn-speed-1">1x</button>
-          <button class="cordel-btn" data-speed="2" id="btn-speed-2">2x</button>
-          <button class="cordel-btn" data-speed="4" id="btn-speed-4">4x</button>
-          <button class="cordel-btn" id="btn-pause">Pausar</button>
-          <button class="cordel-btn" id="btn-reset-cam">Reset Câmera</button>
+        <div class="cordel-panel hud-controls">
+          <button class="cordel-btn active" id="btn-speed-1" title="Velocidade normal">1x</button>
+          <button class="cordel-btn" id="btn-speed-2" title="Velocidade 2x">2x</button>
+          <button class="cordel-btn" id="btn-speed-4" title="Velocidade 4x">4x</button>
+          <button class="cordel-btn" id="btn-pause" title="Atalho: Espaço">⏸ Pausar</button>
+          <button class="cordel-btn" id="btn-restart" title="Reiniciar nível atual">↺ Reiniciar</button>
+          <button class="cordel-btn gold" id="btn-levels" title="Selecionar nível (1–100)">🗺️ Níveis</button>
+          <button class="cordel-btn" id="btn-reset-cam" title="Centralizar câmera (R)">🎯</button>
+          <button class="cordel-btn" id="btn-mute" title="Ativar/Silenciar áudio">🔊</button>
         </div>
       </header>
 
-      <footer class="hint-footer">
-        <div class="cordel-panel">
-          <span>Scroll: Zoom</span>
-          <span>•</span>
-          <span>Botão Direito + Arrastar: Rotacionar</span>
-          <span>•</span>
-          <span>Espaço: Pausar</span>
+      <!-- Barra de Chefe destacada (Ondas 5 e 10 / Chefes de Região) -->
+      <div class="cordel-panel boss-bar-wrap hidden" id="boss-bar-wrap">
+        <div class="boss-header">
+          <span id="boss-name">💀 Chefe de Bando</span>
+          <span class="boss-ability-tag" id="boss-ability">Chefe</span>
+          <span id="boss-hp-text">0 / 0</span>
+        </div>
+        <div class="boss-track">
+          <div class="boss-fill" id="boss-fill" style="width:100%"></div>
+          <div class="boss-shield" id="boss-shield" style="width:0%"></div>
+        </div>
+      </div>
+
+      <!-- Notificações rápidas -->
+      <div class="toast-container" id="toast-container"></div>
+
+      <!-- Painel Flutuante da Torre Selecionada -->
+      <aside class="cordel-panel tower-inspector hidden" id="tower-inspector"></aside>
+
+      <!-- Barra Inferior: Torres + Chamada de Ondas -->
+      <footer class="hud-bottom">
+        <div class="cordel-panel tower-dock" id="tower-dock"></div>
+        <div class="cordel-panel wave-cta-panel">
+          <button class="cordel-btn primary" id="btn-next-wave" title="Atalho: N">▶ Iniciar Onda 1</button>
+          <label class="autocall-row" title="Chama a próxima onda automaticamente">
+            <input type="checkbox" id="chk-autocall" />
+            <span>Auto-Call</span>
+          </label>
         </div>
       </footer>
+
+      <div class="cordel-panel camera-hint">
+        Scroll: Zoom · Botão Direito: Girar · 1–4: Torres · N: Onda
+      </div>
+
+      <!-- Modal Seletor de 100 Níveis -->
+      <div class="modal-backdrop hidden" id="levels-modal">
+        <div class="cordel-panel modal-box">
+          <div class="modal-header">
+            <div>
+              <div class="modal-title">Campanha do Sertão (100 Níveis)</div>
+              <div id="levels-total-stars" style="font-size:12px;font-weight:800;color:#8f5c00;">⭐ 0 / 300 Estrelas</div>
+            </div>
+            <button class="cordel-btn" id="btn-close-levels">✕ Fechar</button>
+          </div>
+          <div class="biome-tabs" id="biome-tabs"></div>
+          <div class="levels-grid" id="levels-grid"></div>
+          <div class="modal-footer-row">
+            <label class="autocall-row">
+              <input type="checkbox" id="chk-freeplay" />
+              <span>Modo Livre (desbloquear todos os 100 níveis)</span>
+            </label>
+            <button class="cordel-btn danger" id="btn-reset-save">Resetar Progresso</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Modal Vitória / Derrota -->
+      <div class="modal-backdrop hidden" id="result-modal">
+        <div class="cordel-panel modal-box compact">
+          <div class="modal-title" id="result-title">Vitória!</div>
+          <div class="big-stars" id="result-stars">★★★</div>
+          <p id="result-desc" style="font-size:13px;font-weight:700;"></p>
+          <div class="summary-stats" id="result-stats"></div>
+          <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:6px;">
+            <button class="cordel-btn primary" id="btn-result-primary">▶ Próximo Nível</button>
+            <button class="cordel-btn" id="btn-result-retry">↺ Repetir</button>
+            <button class="cordel-btn gold" id="btn-result-levels">🗺️ Níveis</button>
+          </div>
+        </div>
+      </div>
     </div>
 
     <script type="module" src="/src/main.js"></script>

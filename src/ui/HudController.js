@@ -1,0 +1,288 @@
+import { GAME_PHASE } from '../core/GameState.js';
+
+/**
+ * Controla a HUD superior, barra destacada de Chefe, controles de onda/velocidade,
+ * toasts e modais de Vitória / Derrota / Boas-Vindas (TASK-07.2 e TASK-07.5).
+ */
+export class HudController {
+  constructor({
+    gameState,
+    eventBus,
+    waveSystem,
+    soundManager,
+    saveManager,
+    callbacks,
+  }) {
+    this.gameState = gameState;
+    this.eventBus = eventBus;
+    this.waveSystem = waveSystem;
+    this.soundManager = soundManager;
+    this.saveManager = saveManager;
+    this.callbacks = callbacks;
+
+    this._el = {
+      lives: document.getElementById('hud-lives'),
+      reis: document.getElementById('hud-reis'),
+      level: document.getElementById('hud-level'),
+      biome: document.getElementById('hud-biome'),
+      wave: document.getElementById('hud-wave'),
+      modifier: document.getElementById('hud-modifier'),
+      btnNextWave: document.getElementById('btn-next-wave'),
+      chkAutoCall: document.getElementById('chk-autocall'),
+      btnPause: document.getElementById('btn-pause'),
+      btnRestart: document.getElementById('btn-restart'),
+      btnLevels: document.getElementById('btn-levels'),
+      btnMute: document.getElementById('btn-mute'),
+      btnResetCam: document.getElementById('btn-reset-cam'),
+      speedBtns: [1, 2, 4].map((s) => ({
+        speed: s,
+        el: document.getElementById(`btn-speed-${s}`),
+      })),
+      bossWrap: document.getElementById('boss-bar-wrap'),
+      bossName: document.getElementById('boss-name'),
+      bossAbility: document.getElementById('boss-ability'),
+      bossHpText: document.getElementById('boss-hp-text'),
+      bossFill: document.getElementById('boss-fill'),
+      bossShield: document.getElementById('boss-shield'),
+      toasts: document.getElementById('toast-container'),
+      resultModal: document.getElementById('result-modal'),
+      resultTitle: document.getElementById('result-title'),
+      resultStars: document.getElementById('result-stars'),
+      resultDesc: document.getElementById('result-desc'),
+      resultStats: document.getElementById('result-stats'),
+      btnResultPrimary: document.getElementById('btn-result-primary'),
+      btnResultRetry: document.getElementById('btn-result-retry'),
+      btnResultLevels: document.getElementById('btn-result-levels'),
+    };
+
+    this._bindControls();
+    this._bindEvents();
+    this.syncAll();
+  }
+
+  _bindControls() {
+    this._el.btnNextWave?.addEventListener('click', () => this.callbacks.onStartWave?.());
+
+    this._el.chkAutoCall?.addEventListener('change', (e) => {
+      const val = Boolean(e.target.checked);
+      this.gameState.setAutoCall(val);
+      this.saveManager.updateSettings({ autoCall: val });
+    });
+
+    for (const btn of this._el.speedBtns) {
+      btn.el?.addEventListener('click', () => {
+        this.gameState.setSpeed(btn.speed);
+        this.saveManager.updateSettings({ defaultSpeed: btn.speed });
+      });
+    }
+
+    this._el.btnPause?.addEventListener('click', () => this.gameState.togglePause());
+    this._el.btnRestart?.addEventListener('click', () => this.callbacks.onRestartLevel?.());
+    this._el.btnLevels?.addEventListener('click', () => this.callbacks.onOpenLevels?.());
+    this._el.btnResetCam?.addEventListener('click', () => this.callbacks.onResetCamera?.());
+
+    this._el.btnMute?.addEventListener('click', () => {
+      const muted = this.soundManager.toggleMute();
+      this.saveManager.updateSettings({ muted });
+      this._updateMuteBtn();
+    });
+
+    this._el.btnResultRetry?.addEventListener('click', () => {
+      this.hideResultModal();
+      this.callbacks.onRestartLevel?.();
+    });
+
+    this._el.btnResultLevels?.addEventListener('click', () => {
+      this.hideResultModal();
+      this.callbacks.onOpenLevels?.();
+    });
+  }
+
+  _bindEvents() {
+    this.eventBus.on('state:reis', () => this._updateStats());
+    this.eventBus.on('state:lives', () => this._updateStats());
+    this.eventBus.on('state:wave', () => this._updateStats());
+    this.eventBus.on('state:speed', () => this._updateSpeedBtns());
+    this.eventBus.on('state:phase', ({ phase }) => {
+      this._updatePauseBtn();
+      if (phase === GAME_PHASE.DEFEAT) {
+        this.soundManager.playDefeat();
+        this._showDefeatModal();
+      }
+    });
+    this.eventBus.on('wave:completed', ({ wave, bonus }) => {
+      this.showToast(`Onda ${wave} vencida! +${bonus} Réis`);
+    });
+    this.eventBus.on('boss:ability', ({ bossName, abilityName }) => {
+      this.showToast(`⚡ ${bossName} usou ${abilityName}!`, 'boss');
+    });
+    this.eventBus.on('ui:toast', ({ message, type }) => {
+      this.showToast(message, type);
+    });
+    this.eventBus.on('level:victory', (payload) => {
+      this._showVictoryModal(payload);
+    });
+  }
+
+  setLevelMeta(levelConfig) {
+    this.levelConfig = levelConfig;
+    if (this._el.level) {
+      this._el.level.textContent = `Nível ${levelConfig.level}/100 · ${levelConfig.title}`;
+    }
+    if (this._el.biome) {
+      this._el.biome.textContent = levelConfig.biome.name;
+    }
+    if (this._el.modifier) {
+      if (levelConfig.modifier) {
+        this._el.modifier.style.display = 'inline-flex';
+        this._el.modifier.style.background = levelConfig.modifier.badgeColor;
+        this._el.modifier.textContent = `${levelConfig.modifier.icon} ${levelConfig.modifier.shortLabel}`;
+        this._el.modifier.title = levelConfig.modifier.description;
+      } else {
+        this._el.modifier.style.display = 'none';
+      }
+    }
+    this.hideResultModal();
+    this.syncAll();
+  }
+
+  syncAll() {
+    this._updateStats();
+    this._updateSpeedBtns();
+    this._updatePauseBtn();
+    this._updateMuteBtn();
+    if (this._el.chkAutoCall) {
+      this._el.chkAutoCall.checked = this.gameState.autoCall;
+    }
+  }
+
+  _updateStats() {
+    if (this._el.lives) {
+      this._el.lives.textContent = `❤️ ${this.gameState.lives}/${this.gameState.maxLives}`;
+    }
+    if (this._el.reis) {
+      this._el.reis.textContent = `🪙 ${this.gameState.reis} Réis`;
+    }
+    if (this._el.wave) {
+      this._el.wave.textContent = `🌊 Onda ${this.gameState.wave}/${this.gameState.totalWaves}`;
+    }
+  }
+
+  _updateSpeedBtns() {
+    for (const btn of this._el.speedBtns) {
+      btn.el?.classList.toggle('active', btn.speed === this.gameState.speed);
+    }
+  }
+
+  _updatePauseBtn() {
+    if (!this._el.btnPause) return;
+    const paused = this.gameState.isPaused;
+    this._el.btnPause.textContent = paused ? '▶ Retomar' : '⏸ Pausar';
+    this._el.btnPause.classList.toggle('danger', paused);
+  }
+
+  _updateMuteBtn() {
+    if (!this._el.btnMute) return;
+    this._el.btnMute.textContent = this.soundManager.muted ? '🔇' : '🔊';
+    this._el.btnMute.title = this.soundManager.muted ? 'Ativar som' : 'Silenciar';
+  }
+
+  /**
+   * Atualiza botão da próxima onda (com contagem de auto-call) e barra do Chefe em campo.
+   */
+  updateRealtime() {
+    if (this._el.btnNextWave) {
+      const canCall = this.waveSystem.canStartNextWave();
+      this._el.btnNextWave.disabled = !canCall;
+      const nextWaveNum = this.waveSystem.currentWaveIndex + 2;
+      if (!this.waveSystem.hasNextWave()) {
+        this._el.btnNextWave.textContent = 'Última Onda';
+      } else if (this.waveSystem.autoCallTimer > 0.1) {
+        this._el.btnNextWave.textContent = `▶ Onda ${nextWaveNum} (${Math.ceil(this.waveSystem.autoCallTimer)}s)`;
+      } else if (this.waveSystem.currentWaveIndex < 0) {
+        this._el.btnNextWave.textContent = '▶ Iniciar Onda 1';
+      } else {
+        this._el.btnNextWave.textContent = `▶ Onda ${nextWaveNum}${nextWaveNum === 5 || nextWaveNum === 10 ? ' 💀' : ''}`;
+      }
+    }
+
+    const boss = this.waveSystem.getActiveBoss();
+    if (!this._el.bossWrap) return;
+    if (!boss) {
+      this._el.bossWrap.classList.add('hidden');
+      return;
+    }
+
+    this._el.bossWrap.classList.remove('hidden');
+    if (this._el.bossName) this._el.bossName.textContent = `💀 ${boss.name}`;
+    if (this._el.bossAbility) {
+      this._el.bossAbility.textContent = boss.ability
+        ? `${boss.ability.name}`
+        : 'Chefe de Bando';
+    }
+    if (this._el.bossHpText) {
+      const shieldTxt = boss.shieldHp > 0 ? ` (+${Math.round(boss.shieldHp)} Escudo)` : '';
+      this._el.bossHpText.textContent = `${Math.round(boss.hp)} / ${boss.maxHp}${shieldTxt}`;
+    }
+    const hpPct = Math.max(0, Math.min(100, (boss.hp / boss.maxHp) * 100));
+    if (this._el.bossFill) this._el.bossFill.style.width = `${hpPct}%`;
+
+    const shieldPct = boss.shieldHp > 0 ? Math.min(100, (boss.shieldHp / boss.maxHp) * 100) : 0;
+    if (this._el.bossShield) this._el.bossShield.style.width = `${shieldPct}%`;
+  }
+
+  showToast(message, type = 'normal') {
+    if (!this._el.toasts) return;
+    const div = document.createElement('div');
+    div.className = `toast-msg ${type === 'boss' ? 'boss' : ''}`;
+    div.textContent = message;
+    this._el.toasts.appendChild(div);
+    setTimeout(() => div.remove(), 3100);
+  }
+
+  _showVictoryModal({ level, stars, levelBonus, kills, livesRemaining, maxLives }) {
+    if (!this._el.resultModal) return;
+    this._el.resultTitle.textContent = level === 100 ? '🏆 Sertão Salvo! (Nível 100)' : `Vitória no Nível ${level}!`;
+    this._el.resultStars.textContent = `${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}`;
+    this._el.resultDesc.textContent =
+      level === 100
+        ? 'Você defendeu o sertão contra todas as 1.000 ondas do cangaço!'
+        : `A vila e o poço resistiram ao bando! (+${levelBonus} Réis de bônus)`;
+    this._el.resultStats.innerHTML = `
+      <div>❤️ Vida restante: <b>${livesRemaining}/${maxLives}</b></div>
+      <div>💀 Inimigos abatidos: <b>${kills}</b></div>
+      <div>⭐ Estrelas totais: <b>${this.saveManager.getTotalStars()}/300</b></div>
+      <div>🏜️ Bioma: <b>${this.levelConfig?.biome?.name || ''}</b></div>
+    `;
+
+    if (level < 100) {
+      this._el.btnResultPrimary.style.display = 'inline-flex';
+      this._el.btnResultPrimary.textContent = `▶ Próximo Nível (${level + 1})`;
+      this._el.btnResultPrimary.onclick = () => {
+        this.hideResultModal();
+        this.callbacks.onLoadLevel?.(level + 1);
+      };
+    } else {
+      this._el.btnResultPrimary.style.display = 'none';
+    }
+
+    this._el.resultModal.classList.remove('hidden');
+  }
+
+  _showDefeatModal() {
+    if (!this._el.resultModal) return;
+    this._el.resultTitle.textContent = 'Derrota na Trincheira';
+    this._el.resultStars.textContent = '☆☆☆';
+    this._el.resultDesc.textContent = `O bando alcançou o poço na Onda ${this.gameState.wave}/${this.gameState.totalWaves}. Ajuste sua estratégia de torres!`;
+    this._el.resultStats.innerHTML = `
+      <div>📍 Nível: <b>${this.gameState.level}/100</b></div>
+      <div>🌊 Onda alcançada: <b>${this.gameState.wave}/10</b></div>
+    `;
+    this._el.btnResultPrimary.style.display = 'none';
+    this._el.resultModal.classList.remove('hidden');
+  }
+
+  hideResultModal() {
+    this._el.resultModal?.classList.add('hidden');
+  }
+}

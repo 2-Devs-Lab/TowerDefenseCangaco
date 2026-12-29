@@ -8,7 +8,10 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test:core": "node scripts/test-epic01.mjs"
+    "test:core": "node scripts/test-epic01.mjs",
+    "test:balance": "node scripts/validate-balance.mjs",
+    "test:sim": "node scripts/test-simulation.mjs",
+    "test": "npm run test:core && npm run test:balance && npm run test:sim"
   },
   "dependencies": {
     "three": "^0.172.0"

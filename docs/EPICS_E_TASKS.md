@@ -57,23 +57,23 @@ Este documento organiza o desenvolvimento do **Volante do Sertão** (*Trincheira
 
 ### Tasks
 
-- [ ] **TASK-02.1** `[P0][M]` **Gerar textura procedural de solo rachado ocre e trilha de terra batida**
+- [x] **TASK-02.1** `[P0][M]` **Gerar textura procedural de solo rachado ocre e trilha de terra batida**
   - Criar `CanvasTexture` procedural para solo seco rachado e estrada de terra batida com contraste claro entre área edificável e rota dos inimigos.
   - **Aceite:** Trilha é imediatamente distinguível do terreno edificável em todos os ângulos da câmera.
 
-- [ ] **TASK-02.2** `[P0][G]` **Construir `MapBuilder` com terreno, cânions de pedra e trilha sinuosa**
+- [x] **TASK-02.2** `[P0][G]` **Construir `MapBuilder` com terreno, cânions de pedra e trilha sinuosa**
   - Gerar malha de grid/terreno, recortar/demarcação visual da trilha sinuosa a partir de waypoints, erguer cânions e rochas nas bordas/áreas não edificáveis.
   - **Aceite:** Mapa renderiza trilha contínua da entrada até a vila com cânions delimitando a arena.
 
-- [ ] **TASK-02.3** `[P0][M]` **Modelar proceduralmente vegetação da caatinga e props regionais (`AssetFactory`)**
+- [x] **TASK-02.3** `[P0][M]` **Modelar proceduralmente vegetação da caatinga e props regionais (`AssetFactory`)**
   - Criar geradores estilizados (com cache de geometria/material) para: mandacarus, xique-xiques, arbustos secos, lajedos e cercas de pau-a-pique.
   - **Aceite:** Props são distribuídos deterministicamente fora da trilha e fora dos slots centrais críticos sem impactar FPS.
 
-- [ ] **TASK-02.4** `[P0][M]` **Construir a Vila Sertaneja e o Poço Artesiano (objetivo final)**
+- [x] **TASK-02.4** `[P0][M]` **Construir a Vila Sertaneja e o Poço Artesiano (objetivo final)**
   - Modelar casario simples de taipa/barro, poço artesiano com cobertura de madeira/balde e indicador visual de dano quando a vila sofre impacto.
   - **Aceite:** Objetivo final claramente identificável ao fim da rota, com feedback visual quando um inimigo alcança a vila.
 
-- [ ] **TASK-02.5** `[P0][M]` **Implementar os 5 Biomas Progressivos (`src/scene/BiomeConfig.js`)**
+- [x] **TASK-02.5** `[P0][M]` **Implementar os 5 Biomas Progressivos (`src/scene/BiomeConfig.js`)**
   - Configurar paletas, cor de luz/névoa, intensidade de sol e densidade de props para:
     1. *Caatinga Seca* (1–20)
     2. *Pedra do Seridó* (21–40)
@@ -82,7 +82,7 @@ Este documento organiza o desenvolvimento do **Volante do Sertão** (*Trincheira
     5. *Fortaleza do Sertão* (81–100)
   - **Aceite:** Alternar entre níveis de biomas distintos transforma visivelmente terreno, luz, atmosfera e adereços.
 
-- [ ] **TASK-02.6** `[P1][P]` **Adicionar partículas atmosféricas de poeira do sertão**
+- [x] **TASK-02.6** `[P1][P]` **Adicionar partículas atmosféricas de poeira do sertão**
   - Sistema leve de partículas flutuantes ao vento (intensificado automaticamente em níveis com modificador de tempestade de poeira).
   - **Aceite:** Poeira sutil reforça a ambientação sem prejudicar a leitura tática.
 
@@ -96,19 +96,19 @@ Este documento organiza o desenvolvimento do **Volante do Sertão** (*Trincheira
 
 ### Tasks
 
-- [ ] **TASK-03.1** `[P0][G]` **Implementar `LevelGenerator` determinístico (níveis 1 a 100)**
+- [x] **TASK-03.1** `[P0][G]` **Implementar `LevelGenerator` determinístico (níveis 1 a 100)**
   - Gerar para cada nível `1..100`: bioma correspondente, seed fixa, traçado de rota (simples ou bifurcada), posições de trechos especiais (lama/cascalho), orçamento inicial de Réis e nome regional da fase.
   - **Aceite:** Todos os 100 níveis geram caminhos sem auto-interseção, com área edificável suficiente e reprodutibilidade de 100%.
 
-- [ ] **TASK-03.2** `[P0][G]` **Implementar `WaveGenerator` (10 ondas por nível = 1.000 ondas)**
+- [x] **TASK-03.2** `[P0][G]` **Implementar `WaveGenerator` (10 ondas por nível = 1.000 ondas)**
   - Fórmula determinística combinando quantidade, intervalos de spawn, mistura de arquétipos, picos de velocidade e inserção garantida de **Chefe de Bando** nas ondas 5 e 10 (e **Chefe de Região** na onda 10 dos níveis múltiplos de 10).
   - **Aceite:** Qualquer nível `1..100` retorna exatamente 10 ondas balanceadas e escalonadas sem arrays fixos de 1.000 entradas.
 
-- [ ] **TASK-03.3** `[P0][M]` **Implementar `BalanceCurves` (HP, Armadura e Velocidade 1–100)**
+- [x] **TASK-03.3** `[P0][M]` **Implementar `BalanceCurves` (HP, Armadura e Velocidade 1–100)**
   - Curva exponencial controlada nos níveis 1–40 com suavização progressiva nos níveis 41–100; introdução gradual de armadura com teto seguro e teto de velocidade.
   - **Aceite:** Script/teste de validação confirma progressão monotônica suave sem overflow ou degraus impossíveis.
 
-- [ ] **TASK-03.4** `[P0][M]` **Implementar sistema de `Modifiers` a cada 10 níveis**
+- [x] **TASK-03.4** `[P0][M]` **Implementar sistema de `Modifiers` a cada 10 níveis**
   - Suportar e aplicar modificadores especiais:
     - *Tempestade de Poeira / Vento* (reduz alcance visual/torres)
     - *Rotas Bifurcadas* (dois caminhos convergentes)
@@ -116,7 +116,7 @@ Este documento organiza o desenvolvimento do **Volante do Sertão** (*Trincheira
     - *Couro Curtido* (resistência balística/elemental)
   - **Aceite:** Níveis múltiplos de 10 exibem ícone/aviso do modificador e aplicam o efeito real na simulação.
 
-- [ ] **TASK-03.5** `[P0][M]` **Implementar `WaveSystem` (spawner, progresso e auto-call)**
+- [x] **TASK-03.5** `[P0][M]` **Implementar `WaveSystem` (spawner, progresso e auto-call)**
   - Gerenciar filas de spawn por sub-grupos, intervalo entre inimigos, disparo manual de próxima onda, modo **auto-call** opcional e detecção de vitória ao zerar a onda 10.
   - **Aceite:** Ondas respeitam `1x/2x/4x`, não vazam timers ao reiniciar nível e encerram corretamente o nível na onda 10.
 
@@ -130,33 +130,33 @@ Este documento organiza o desenvolvimento do **Volante do Sertão** (*Trincheira
 
 ### Tasks
 
-- [ ] **TASK-04.1** `[P0][M]` **Implementar `PathSystem` com suporte a rotas bifurcadas e lama/cascalho**
+- [x] **TASK-04.1** `[P0][M]` **Implementar `PathSystem` com suporte a rotas bifurcadas e lama/cascalho**
   - Seguir waypoints suavemente com orientação do modelo na direção do deslocamento, tracking de progresso total (para priorização de alvo "Primeiro/Mais Próximo da Vila") e leitura de zonas de terreno.
   - **Aceite:** Inimigos seguem ambas as ramificações em mapas bifurcados e reagem a zonas de lama/cascalho.
 
-- [ ] **TASK-04.2** `[P0][M]` **Criar arquitetura base de `Enemy` (HP, armadura, status e barra de vida)**
+- [x] **TASK-04.2** `[P0][M]` **Criar arquitetura base de `Enemy` (HP, armadura, status e barra de vida)**
   - Suporte a dano balístico/explosivo/perfurante, cálculo de armadura, debuffs acumuláveis/renovados (`slow`, `burn`, `bleed`, `stun`), barra de HP 3D acima da unidade e remoção limpa ao morrer ou atingir a vila.
   - **Aceite:** Status expiram corretamente e dano reduz HP respeitando armadura e perfuração.
 
-- [ ] **TASK-04.3** `[P0][G]` **Modelar 3D os inimigos base: Cabra/Jagunço, Coiteiro/Escoteiro e Cangaceiro de Rifle**
+- [x] **TASK-04.3** `[P0][G]` **Modelar 3D os inimigos base: Cabra/Jagunço, Coiteiro/Escoteiro e Cangaceiro de Rifle**
   - *Cabra / Jagunço:* chapéu de couro meia-lua e gibão.
   - *Coiteiro / Escoteiro:* silhueta ágil/veloz com lenço leve.
   - *Cangaceiro de Rifle:* bornais, cartucheira cruzada e armadura leve.
   - Animação procedural de caminhada/balanço para dar vida às hordas.
   - **Aceite:** Os três tipos são claramente diferenciáveis à primeira vista na câmera isométrica.
 
-- [ ] **TASK-04.4** `[P0][M]` **Modelar e integrar o Chefe de Bando (Ondas 5 e 10)**
+- [x] **TASK-04.4** `[P0][M]` **Modelar e integrar o Chefe de Bando (Ondas 5 e 10)**
   - Escala maior, lenço colorido chamativo, chapéu adornado, alta vida, resistência parcial a controle de grupo e integração com a barra destacada de chefe na HUD.
   - **Aceite:** Chefe de Bando entra com destaque visual/UI nas ondas 5 e 10 de todo nível.
 
-- [ ] **TASK-04.5** `[P0][G]` **Implementar Chefes de Região (Níveis 10, 20, ..., 100) com habilidades ativas**
+- [x] **TASK-04.5** `[P0][G]` **Implementar Chefes de Região (Níveis 10, 20, ..., 100) com habilidades ativas**
   - Implementar as 3 habilidades de Chefe de Região com telegráfia visual clara e cooldown:
     1. **Escudo Temporário** (absorve dano por X segundos)
     2. **Aceleração do Bando** (buff de velocidade em inimigos próximos)
     3. **Cura em Área** (regenera % de HP de aliados ao redor)
   - **Aceite:** Cada chefe de nível múltiplo de 10 usa sua habilidade com efeito visual legível e sem travar a simulação.
 
-- [ ] **TASK-04.6** `[P1][P]` **Feedback visual de acerto, morte e dano à vila**
+- [x] **TASK-04.6** `[P1][P]` **Feedback visual de acerto, morte e dano à vila**
   - Flash de impacto no inimigo, animação rápida de queda/fumaça ao ser abatido e alerta visual na vila quando um inimigo escapa.
   - **Aceite:** Combate tem leitura clara mesmo em velocidade `4x`.
 
@@ -170,30 +170,30 @@ Este documento organiza o desenvolvimento do **Volante do Sertão** (*Trincheira
 
 ### Tasks
 
-- [ ] **TASK-05.1** `[P0][G]` **Implementar `GridPlacementSystem` com prévia de alcance e indicador verde/vermelho**
+- [x] **TASK-05.1** `[P0][G]` **Implementar `GridPlacementSystem` com prévia de alcance e indicador verde/vermelho**
   - Raycasting sobre o terreno, validação de células livres (fora da trilha, cânions, vila e outras torres), ghost 3D da torre + anel de alcance translúcido colorido em **verde** (válido) ou **vermelho** (inválido).
   - **Aceite:** Impossível construir sobre a trilha ou sobre outra torre; feedback instantâneo ao mover o mouse.
 
-- [ ] **TASK-05.2** `[P0][G]` **Modelar 3D e implementar as 4 torres base (`src/entities/Tower.js`)**
+- [x] **TASK-05.2** `[P0][G]` **Modelar 3D e implementar as 4 torres base (`src/entities/Tower.js`)**
   - **Atirador (Volante):** rifle/carabina, tiro rápido de longo alcance em alvo único.
   - **Bacamarteiro / Morteiro:** tiro em arco com explosão AoE e nuvem de fumaça.
   - **Laçador / Cerca de Espinhos:** dano leve + desaceleração (slow) no trecho.
   - **Canhão do Sertão / Foguetão:** disparo pesado de altíssimo dano / perfurante contra chefes.
   - **Aceite:** Cada torre rotaciona para o alvo, respeita alcance/cadência e cumpre claramente seu papel tático.
 
-- [ ] **TASK-05.3** `[P0][M]` **Implementar `CombatSystem` e `Projectile` (direto, arco AoE, slow, perfurante)**
+- [x] **TASK-05.3** `[P0][M]` **Implementar `CombatSystem` e `Projectile` (direto, arco AoE, slow, perfurante)**
   - Seleção de alvo (prioridade: mais avançado na rota / foco em chefe opcional), projéteis com trajetória balística/arco, explosão em área, perfuração em linha e aplicação de debuffs.
   - **Aceite:** Projéteis atingem alvos corretamente inclusive em `4x` sem atravessar inimigos.
 
-- [ ] **TASK-05.4** `[P0][M]` **Implementar sistema de Upgrades (Níveis 1 → 2 → 3) com evolução visual 3D**
+- [x] **TASK-05.4** `[P0][M]` **Implementar sistema de Upgrades (Níveis 1 → 2 → 3) com evolução visual 3D**
   - Cada nível melhora dano, alcance, cadência ou efeito especial e adiciona detalhes visuais no modelo 3D (trincheira de madeira/pedra, bandeira, cano reforçado, adereços).
   - **Aceite:** Diferença visual entre níveis 1, 2 e 3 é perceptível diretamente no tabuleiro.
 
-- [ ] **TASK-05.5** `[P0][M]` **Implementar Patentes de Sobrecarga / Especializações para níveis altos**
+- [x] **TASK-05.5** `[P0][M]` **Implementar Patentes de Sobrecarga / Especializações para níveis altos**
   - A partir dos níveis avançados (ou ao atingir nível 3), liberar 2 caminhos de especialização por torre (*Olho de Gavião* vs *Rajada*, *Pólvora Brava* vs *Brasa Viva*, *Espinho de Mandacaru* vs *Rede de Laço*, *Quebra-Couro* vs *Foguetão de Cordel*) com upgrades extras de sobrecarga escaláveis.
   - **Aceite:** Torres especializadas conseguem acompanhar o escalonamento de HP até o nível 100.
 
-- [ ] **TASK-05.6** `[P1][P]` **Implementar `VfxSystem` de combate (explosões, fumaça, rastros e números)**
+- [x] **TASK-05.6** `[P1][P]` **Implementar `VfxSystem` de combate (explosões, fumaça, rastros e números)**
   - Efeitos leves de disparo, fumaça do bacamarte, explosão do canhão, aura de slow do laçador e indicadores discretos de crítico/escudo.
   - **Aceite:** VFX reutiliza geometrias/pools e mantém performance fluida em ondas lotadas.
 
@@ -207,19 +207,19 @@ Este documento organiza o desenvolvimento do **Volante do Sertão** (*Trincheira
 
 ### Tasks
 
-- [ ] **TASK-06.1** `[P0][M]` **Implementar `EconomySystem` em Réis (`src/systems/EconomySystem.js`)**
+- [x] **TASK-06.1** `[P0][M]` **Implementar `EconomySystem` em Réis (`src/systems/EconomySystem.js`)**
   - Gerenciar saldo de Réis, ganho por abate (com curva anti-inflação), bônus por fim de onda, bônus por chamada antecipada de onda e bônus de conclusão do nível.
   - **Aceite:** Todas as transações atualizam o estado via `EventBus` e impedem saldo negativo.
 
-- [ ] **TASK-06.2** `[P0][P]` **Implementar custo de construção, upgrade, sobrecarga e venda (reembolso parcial)**
+- [x] **TASK-06.2** `[P0][P]` **Implementar custo de construção, upgrade, sobrecarga e venda (reembolso parcial)**
   - Rastrear `totalInvested` por torre e devolver 70% em Réis ao vender, removendo a torre e liberando imediatamente a célula no grid.
   - **Aceite:** Vender uma torre devolve exatamente 70% arredondado e permite construir outra na mesma célula.
 
-- [ ] **TASK-06.3** `[P0][M]` **Criar simulador/teste de balanceamento para os 100 níveis**
+- [x] **TASK-06.3** `[P0][M]` **Criar simulador/teste de balanceamento para os 100 níveis**
   - Script Node (`scripts/validate-balance.mjs`) que avalia todos os 100 níveis × 10 ondas verificando: HP total da onda vs DPS médio esperado, renda total em Réis vs custo de torres/upgrades e integridade dos modificadores.
   - **Aceite:** Relatório automatizado valida os 100 níveis sem anomalias matemáticas (NaN, HP negativo, economia insuficiente).
 
-- [ ] **TASK-06.4** `[P1][P]` **Ajustar sistema de estrelas (1 a 3 estrelas) por desempenho**
+- [x] **TASK-06.4** `[P1][P]` **Ajustar sistema de estrelas (1 a 3 estrelas) por desempenho**
   - Calcular estrelas ao concluir o nível com base na % de vida preservada da vila e registrar o melhor resultado no progresso.
   - **Aceite:** Rejogar um nível com desempenho melhor atualiza as estrelas sem regredir recordes anteriores.
 
@@ -233,26 +233,26 @@ Este documento organiza o desenvolvimento do **Volante do Sertão** (*Trincheira
 
 ### Tasks
 
-- [ ] **TASK-07.1** `[P0][M]` **Criar identidade visual CSS de Xilogravura / Cordel (`src/ui/styles/cordel.css`)**
+- [x] **TASK-07.1** `[P0][M]` **Criar identidade visual CSS de Xilogravura / Cordel (`src/ui/styles/cordel.css`)**
   - Paleta pergaminho/ocre/nanquim/vermelho-barro, bordas entalhadas estilizadas, botões táteis responsivos e HUD que ocupa o mínimo de área sobre o canvas 3D.
   - **Aceite:** Interface legível em resoluções desktop e telas menores (1280×720+) sem obstruir o mapa.
 
-- [ ] **TASK-07.2** `[P0][M]` **Implementar HUD Superior e Barra de Controles (`HudController.js`)**
+- [x] **TASK-07.2** `[P0][M]` **Implementar HUD Superior e Barra de Controles (`HudController.js`)**
   - Exibir: **Vidas**, **Réis**, **Nível (`1–100`)**, **Onda (`1–10`)**, badge do **Bioma / Modificador Ativo**.
   - Botões: **Próxima Onda**, toggle **Auto-Call**, velocidade **`1x` / `2x` / `4x`**, **Pausa**, **Reiniciar** e **Níveis**.
   - Barra destacada de **Chefe** quando Chefe de Bando ou Chefe de Região estiver ativo.
   - **Aceite:** Todos os contadores atualizam em tempo real e todos os atalhos (`Espaço`, `1–4`, `ESC`, `N`) funcionam.
 
-- [ ] **TASK-07.3** `[P0][M]` **Implementar Barra de Torres e Painel Flutuante de Upgrade/Venda (`TowerMenu.js`)**
+- [x] **TASK-07.3** `[P0][M]` **Implementar Barra de Torres e Painel Flutuante de Upgrade/Venda (`TowerMenu.js`)**
   - Cartões das 4 torres com custo em Réis, estado desabilitado quando faltar dinheiro e tooltip breve de papel tático.
   - Ao clicar numa torre posicionada: abrir painel flutuante ancorado à posição 3D na tela com stats atuais, botão **Evoluir** (níveis 1–3), escolha de **Especialização/Sobrecarga** e botão **Vender (+Réis)**.
   - **Aceite:** Painel reposiciona-se corretamente ao rotacionar/dar zoom e fecha ao clicar fora ou apertar `ESC`.
 
-- [ ] **TASK-07.4** `[P0][M]` **Implementar Seletor Rápido dos 100 Níveis (`LevelSelectModal.js`)**
+- [x] **TASK-07.4** `[P0][M]` **Implementar Seletor Rápido dos 100 Níveis (`LevelSelectModal.js`)**
   - Modal organizado em 5 abas/blocos por bioma (1–20, 21–40, 41–60, 61–80, 81–100), mostrando número do nível, estrelas obtidas (0–3), marcação de níveis com modificador/chefe de região e bloqueio/desbloqueio progressivo (com opção opcional de "Modo Livre / Testar Nível" se desejado).
   - **Aceite:** Jogador navega rapidamente entre qualquer um dos 100 níveis e enxerga progresso total de estrelas (`X / 300`).
 
-- [ ] **TASK-07.5** `[P0][P]` **Criar telas/modais de Vitória, Derrota e Boas-Vindas**
+- [x] **TASK-07.5** `[P0][P]` **Criar telas/modais de Vitória, Derrota e Boas-Vindas**
   - Resumo de fim de nível com estrelas ganhas, bônus de Réis, inimigos abatidos e ações rápidas (**Próximo Nível**, **Repetir Nível**, **Mapa de Níveis**).
   - **Aceite:** Ciclo completo de campanha flui do Nível 1 ao 100 sem recarregar a página.
 
@@ -266,23 +266,23 @@ Este documento organiza o desenvolvimento do **Volante do Sertão** (*Trincheira
 
 ### Tasks
 
-- [ ] **TASK-08.1** `[P0][P]` **Implementar `SaveManager` com `localStorage` (`src/storage/SaveManager.js`)**
+- [x] **TASK-08.1** `[P0][P]` **Implementar `SaveManager` com `localStorage` (`src/storage/SaveManager.js`)**
   - Salvar automaticamente nível desbloqueado, estrelas por nível, preferências (`autoCall`, `speed`, `muted`) e estatísticas gerais, com fallback seguro caso `localStorage` esteja indisponível ou corrompido e opção de resetar progresso com confirmação.
   - **Aceite:** Recarregar o navegador preserva exatamente o progresso, estrelas e configurações.
 
-- [ ] **TASK-08.2** `[P2][M]` **Criar efeitos sonoros procedurais com Web Audio API (`src/audio/SoundManager.js`)**
+- [x] **TASK-08.2** `[P2][M]` **Criar efeitos sonoros procedurais com Web Audio API (`src/audio/SoundManager.js`)**
   - Sintetizar sons curtos e temáticos (disparo seco de rifle, estampido grave de bacamarte, estalo de laço, canhão grave, moedas de Réis, tambor/triângulo de início de onda/vitória) com botão de mudo na HUD.
   - **Aceite:** Áudio funciona sem assets externos, respeita autoplay policy do navegador e botão mudo.
 
-- [ ] **TASK-08.3** `[P1][M]` **Otimização de performance e gestão de memória Three.js**
+- [x] **TASK-08.3** `[P1][M]` **Otimização de performance e gestão de memória Three.js**
   - Garantir `dispose()` correto ao trocar de nível, reaproveitamento de geometrias/materiais em `AssetFactory` e capping de partículas em `4x`.
   - **Aceite:** Trocar entre 20 níveis seguidos não causa vazamento de memória WebGL nem queda perceptível de FPS.
 
-- [ ] **TASK-08.4** `[P1][M]` **Checklist de QA funcional (níveis iniciais, marcos múltiplos de 10 e nível 100)**
+- [x] **TASK-08.4** `[P1][M]` **Checklist de QA funcional (níveis iniciais, marcos múltiplos de 10 e nível 100)**
   - Testar manualmente e/ou via browser automatizado: níveis 1, 10, 20, 30, 40, 50, 60, 70, 80, 90 e 100; testar todas as torres, upgrades, sobrecargas, vendas, `1x/2x/4x`, auto-call, pausa, câmera e `localStorage`.
   - **Aceite:** Zero erros no console do navegador e todos os critérios do GDD validados.
 
-- [ ] **TASK-08.5** `[P1][P]` **Gerar e validar build final em arquivo único HTML (`dist/index.html`)**
+- [x] **TASK-08.5** `[P1][P]` **Gerar e validar build final em arquivo único HTML (`dist/index.html`)**
   - Empacotar o jogo completo em arquivo único HTML standalone e atualizar o `README.md` com instruções de execução e controles.
   - **Aceite:** `dist/index.html` abre e executa o jogo completo offline em um único arquivo.
 
