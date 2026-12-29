@@ -110,7 +110,7 @@ export class CampMenu {
       </div>
       <div class="camp-content">
         <header class="camp-header">
-          <h1 class="camp-title">🌵 Volante do Sertão</h1>
+          <h1 class="camp-title">🌵 Lampião Defense</h1>
           <p class="camp-subtitle">Acampamento da volante — prepare o bando antes da horda.</p>
           <div class="camp-wallet">
             <span class="stat-chip credits">🎖️ ${save.getCredits()} Créditos</span>
