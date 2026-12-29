@@ -167,6 +167,7 @@ function formatProgressRow(row) {
     endlessRecord: sanitizeEndlessRecord(row.endless_record_json || {}),
     stats: {
       totalKills: row.total_kills,
+      killsSpent: row.kills_spent || 0,
       totalBossesDefeated: row.total_bosses,
       levelsCompleted: row.levels_completed,
     },
@@ -326,8 +327,8 @@ async function handleApi(req, res, pathname) {
       const progRes = await query(
         `INSERT INTO user_progress (
           user_id, unlocked_level, current_level, credits, total_stars,
-          total_kills, total_bosses, levels_completed, stars_json, shop_unlocks_json, settings_json, achievements_json, achievements_count, power_stock_json, endless_record_json
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::jsonb,$11::jsonb,$12::jsonb,$13,$14::jsonb,$15::jsonb)
+          total_kills, kills_spent, total_bosses, levels_completed, stars_json, shop_unlocks_json, settings_json, achievements_json, achievements_count, power_stock_json, endless_record_json
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12::jsonb,$13::jsonb,$14,$15::jsonb,$16::jsonb)
         RETURNING *`,
         [
           user.id,
@@ -336,6 +337,7 @@ async function handleApi(req, res, pathname) {
           initial.credits,
           initial.totalStars,
           initial.totalKills,
+          initial.killsSpent,
           initial.totalBosses,
           initial.levelsCompleted,
           JSON.stringify(initial.starsByLevel),
@@ -445,19 +447,23 @@ async function handleApi(req, res, pathname) {
         p.endlessRecord
       );
       // Personagens comprados e tiers da Armaria nunca somem por save velho.
-      p.shopUnlocks = mergeShopUnlocks(existingProg.rows[0]?.shop_unlocks_json || {}, p.shopUnlocks);
+      p.shopUnlocks = mergeShopUnlocks(
+        existingProg.rows[0]?.shop_unlocks_json || {},
+        p.shopUnlocks
+      );
 
       const updated = await query(
         `INSERT INTO user_progress (
           user_id, unlocked_level, current_level, credits, total_stars,
-          total_kills, total_bosses, levels_completed, stars_json, shop_unlocks_json, settings_json, achievements_json, achievements_count, power_stock_json, endless_record_json, updated_at
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::jsonb,$11::jsonb,$12::jsonb,$13,$14::jsonb,$15::jsonb, NOW())
+          total_kills, kills_spent, total_bosses, levels_completed, stars_json, shop_unlocks_json, settings_json, achievements_json, achievements_count, power_stock_json, endless_record_json, updated_at
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12::jsonb,$13::jsonb,$14,$15::jsonb,$16::jsonb, NOW())
         ON CONFLICT (user_id) DO UPDATE SET
           unlocked_level = GREATEST(user_progress.unlocked_level, EXCLUDED.unlocked_level),
           current_level = EXCLUDED.current_level,
           credits = EXCLUDED.credits,
           total_stars = EXCLUDED.total_stars,
           total_kills = GREATEST(user_progress.total_kills, EXCLUDED.total_kills),
+          kills_spent = LEAST(GREATEST(user_progress.kills_spent, EXCLUDED.kills_spent), GREATEST(user_progress.total_kills, EXCLUDED.total_kills)),
           total_bosses = GREATEST(user_progress.total_bosses, EXCLUDED.total_bosses),
           levels_completed = GREATEST(user_progress.levels_completed, EXCLUDED.levels_completed),
           stars_json = EXCLUDED.stars_json,
@@ -476,6 +482,7 @@ async function handleApi(req, res, pathname) {
           p.credits,
           p.totalStars,
           p.totalKills,
+          p.killsSpent,
           p.totalBosses,
           p.levelsCompleted,
           JSON.stringify(p.starsByLevel),
