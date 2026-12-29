@@ -17,3 +17,12 @@ export {
   buildDailyShareText,
   dailyChallengeUrl,
 } from './DailyChallenge.js';
+export {
+  COOP_MAX_PLAYERS,
+  COOP_QUICK_CHAT,
+  coopMapSpec,
+  buildCoopRoutes,
+  scaleWavesForCoop,
+  parseCoopRoomParam,
+  coopRoomUrl,
+} from './Coop.js';
