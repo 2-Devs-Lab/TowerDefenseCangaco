@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { PALETTE } from './Palette.js';
+import { CARTOON_STYLE, PALETTE } from './Palette.js';
+
+export const OUTLINE_SCALE = CARTOON_STYLE.outlineScale;
 
 export const INK_COLOR = PALETTE.ink;
 
@@ -19,11 +21,9 @@ const _outlineGeomCache = new Map();
  */
 export function getToonGradientMap() {
   if (_gradientMap3) return _gradientMap3;
-  // 4 bandas sutis para volume rico sem perder o visual ilustrado
-  const colors = new Uint8Array([
-    130, 130, 130, 255, 185, 185, 185, 255, 235, 235, 235, 255, 255, 255, 255, 255,
-  ]);
-  const tex = new THREE.DataTexture(colors, 4, 1, THREE.RGBAFormat);
+  // 3 bandas chapadas: luz plana de desenho animado, cor saturada manda.
+  const colors = new Uint8Array([175, 175, 175, 255, 228, 228, 228, 255, 255, 255, 255, 255]);
+  const tex = new THREE.DataTexture(colors, 3, 1, THREE.RGBAFormat);
   tex.minFilter = THREE.NearestFilter;
   tex.magFilter = THREE.NearestFilter;
   tex.generateMipmaps = false;
@@ -70,7 +70,7 @@ export function getOutlineMaterial(color = INK_COLOR) {
  * Gera uma geometria inflada ao longo de normais suavizadas por posição
  * (welded-normal extrusion) para contornos cartoon contínuos sem fendas nas arestas.
  */
-export function createOutlineGeometry(sourceGeometry, thickness = 0.04) {
+export function createOutlineGeometry(sourceGeometry, thickness = CARTOON_STYLE.outlineDefault) {
   const geom = sourceGeometry.clone();
   geom.computeVertexNormals();
 
@@ -110,12 +110,18 @@ export function createOutlineGeometry(sourceGeometry, thickness = 0.04) {
 /**
  * Adiciona contorno escuro estilo xilogravura/cartoon a uma Mesh como filho direto.
  */
-export function addToonOutline(mesh, { thickness = 0.04, color = INK_COLOR } = {}) {
+export function addToonOutline(
+  mesh,
+  { thickness = CARTOON_STYLE.outlineDefault, color = INK_COLOR } = {}
+) {
+  // Contorno grosso estilo desenho: a espessura pedida é multiplicada
+  // pelo token global, então bonecos, mobs e props engrossam juntos.
+  const scaled = thickness * OUTLINE_SCALE;
   // Contorno em cache por geometria+espessura: dezenas de mobs iguais por
   // onda reaproveitam a mesma geometria inflada, sem vazar GPU por spawn.
-  const cacheKey = `${mesh.geometry.uuid}_${thickness}`;
+  const cacheKey = `${mesh.geometry.uuid}_${scaled}`;
   if (!_outlineGeomCache.has(cacheKey)) {
-    _outlineGeomCache.set(cacheKey, createOutlineGeometry(mesh.geometry, thickness));
+    _outlineGeomCache.set(cacheKey, createOutlineGeometry(mesh.geometry, scaled));
   }
   const outlineGeom = _outlineGeomCache.get(cacheKey);
   const outlineMesh = new THREE.Mesh(outlineGeom, getOutlineMaterial(color));
@@ -133,7 +139,7 @@ export function createCartoonMesh(
   geometry,
   color,
   {
-    thickness = 0.04,
+    thickness = CARTOON_STYLE.outlineDefault,
     outlineColor = INK_COLOR,
     castShadow = true,
     receiveShadow = true,
@@ -174,7 +180,11 @@ export function trimSmallMeshShadows(root, maxRadius = 0.14) {
 /**
  * Cria sombra de contato oval suave (blob shadow) no chão abaixo de personagens e props.
  */
-export function createContactShadow(radiusX = 0.55, radiusZ = 0.45, opacity = 0.34) {
+export function createContactShadow(
+  radiusX = 0.55,
+  radiusZ = 0.45,
+  opacity = CARTOON_STYLE.contactShadowOpacity
+) {
   if (!_shadowTexture) {
     const canvas = document.createElement('canvas');
     canvas.width = 64;
