@@ -1,5 +1,5 @@
 import './ui/styles/cordel.css';
-import { EventBus, GameEngine, GameState, GAME_PHASE } from './core/index.js';
+import { AdaptiveQuality, EventBus, GameEngine, GameState, GAME_PHASE } from './core/index.js';
 import { SceneManager, IsometricCamera, MapBuilder, DustParticles } from './scene/index.js';
 import { generateLevelConfig, generateWavesForLevel } from './campaign/index.js';
 import { Tower, TOWER_LIST } from './entities/index.js';
@@ -462,6 +462,15 @@ class VolanteDoSertaoApp {
       this.sceneManager.render(this.isoCamera.camera);
     });
 
+    // Qualidade adaptativa (issue #95): FPS real sobe/desce o degrau
+    // (resolução, sombras, efeitos, poeira) com histerese, alvo 60fps.
+    this.adaptiveQuality = new AdaptiveQuality();
+    this._applyQuality(this.adaptiveQuality.preset);
+    this.eventBus.on('engine:fps', ({ fps }) => {
+      const changed = this.adaptiveQuality.sample(fps);
+      if (changed) this._applyQuality(this.adaptiveQuality.preset);
+    });
+
     this.tutorial = new TutorialOverlay({ saveManager: this.saveManager });
     this._bindShortcuts();
     // Mira de poder: toque no mapa aplica Dinamite/Fogueira no ponto.
@@ -877,6 +886,13 @@ class VolanteDoSertaoApp {
     }
   }
 
+  _applyQuality(preset) {
+    this.sceneManager.setQuality(preset);
+    this.vfxSystem.setQuality(preset.effectScale);
+    this.dustParticles.setQuality(preset.dustScale);
+    this.floatingText.setQuality(preset.floatTextMax);
+  }
+
   placeTower(typeId, cell) {
     if (this.coop) {
       this._coopAct({ type: 'place_tower', typeId, row: cell.row, col: cell.col });
@@ -976,7 +992,18 @@ class VolanteDoSertaoApp {
     this.sceneManager.scene.remove(tower.mesh);
     this.towers.splice(idx, 1);
     this.placementSystem.setTowersList(this.towers);
-    this.economySystem.refundTowerSale(tower, this.saveManager.getShopSellRefundRate());
+    const refund = this.economySystem.refundTowerSale(
+      tower,
+      this.saveManager.getShopSellRefundRate()
+    );
+    this.vfxSystem.spawnRing(tower.x, tower.z, 1.2, 0xf2b33d, 0.35);
+    this.eventBus.emit('vfx:floatText', {
+      x: tower.x,
+      y: 1.6,
+      z: tower.z,
+      text: `+${refund} Réis`,
+      kind: 'coin',
+    });
   }
 
   _clearTowers() {
