@@ -358,12 +358,16 @@ export function createVillageAndWell() {
   well.add(bucket);
 
   let damageTimer = 0;
+  let shimmerTime = 0;
   return {
     group,
     triggerDamageFlash() {
       damageTimer = 0.45;
     },
     update(dt) {
+      shimmerTime += dt;
+      // Brilho suave na água do poço artesiano
+      water.position.y = 0.52 + Math.sin(shimmerTime * 3.2) * 0.015;
       if (damageTimer > 0) {
         damageTimer = Math.max(0, damageTimer - dt);
         const shake = Math.sin(damageTimer * 48) * 0.14 * (damageTimer / 0.45);

@@ -4,6 +4,11 @@ import {
   createTowerAura,
   getToonMaterial,
 } from '../scene/ToonMaterials.js';
+import {
+  getStoneMasonryTexture,
+  getWoodPlanksTexture,
+  getFaceTexture,
+} from '../scene/ProceduralTextures.js';
 
 let _nextTowerId = 1;
 
@@ -401,10 +406,10 @@ export class Tower {
     }
 
     const tier = this.level;
-    const scaleBoost = 1 + (tier - 1) * 0.065 + this.overchargeRank * 0.02;
+    const scaleBoost = 1 + (tier - 1) * 0.055 + this.overchargeRank * 0.018;
 
-    // Aura colorida no chão (marca registrada da referência!)
-    const aura = createTowerAura(this.def.auraColor, 1.15 + tier * 0.07);
+    // Aura luminosa colorida no chão (assinatura estilo Kingdom Rush!)
+    const aura = createTowerAura(this.def.auraColor, 1.18 + tier * 0.07);
     this.mesh.add(aura);
     this._aura = aura;
 
@@ -412,141 +417,243 @@ export class Tower {
     structure.scale.setScalar(scaleBoost);
     this.mesh.add(structure);
 
-    // Base octogonal robusta (evolui visualmente em pedra/madeira/ferro por nível)
-    const baseColors = {
-      volante: [0xb49f80, 0x9b876a, 0x806e58, 0x6b5848],
-      bacamarte: [0x928274, 0x7c6e63, 0x615652, 0x4b4242],
-      lacador: [0x9aa49c, 0x7d8f85, 0x627a72, 0x4b6a64],
-      canhao: [0x746d7a, 0x5d5666, 0x484252, 0x383044],
+    // Texturas artesanais pintadas à mão por arquétipo e evolução
+    const stoneHexes = {
+      volante: ['#bba689', '#a58f71', '#8e775c', '#7a634b'],
+      bacamarte: ['#9b8b7c', '#857569', '#6e6058', '#574c48'],
+      lacador: ['#9ea9a0', '#82958b', '#668178', '#506f69'],
+      canhao: ['#7c7384', '#665d70', '#51495c', '#40364c'],
     };
-    const bColor = (baseColors[this.typeId] || baseColors.volante)[Math.min(3, tier - 1)];
+    const stoneHex = (stoneHexes[this.typeId] || stoneHexes.volante)[Math.min(3, tier - 1)];
+    const stoneTex = getStoneMasonryTexture(stoneHex);
+    const woodTex = getWoodPlanksTexture('#8f5732');
 
-    const base = createCartoonMesh(
-      new THREE.CylinderGeometry(0.68, 0.84, 0.78 + (tier >= 2 ? 0.14 : 0), 8),
-      bColor,
-      { thickness: 0.052 }
-    );
-    base.position.y = (0.78 + (tier >= 2 ? 0.14 : 0)) / 2;
+    // Pedestal largo na base
+    const plinth = createCartoonMesh(new THREE.CylinderGeometry(0.84, 0.94, 0.24, 8), 0xffffff, {
+      thickness: 0.045,
+      map: stoneTex,
+    });
+    plinth.position.y = 0.12;
+    structure.add(plinth);
+
+    // Corpo principal de alvenaria texturizada
+    const bodyHeight = 0.68 + (tier >= 2 ? 0.14 : 0);
+    const base = createCartoonMesh(new THREE.CylinderGeometry(0.68, 0.78, bodyHeight, 8), 0xffffff, {
+      thickness: 0.05,
+      map: stoneTex,
+    });
+    base.position.y = 0.22 + bodyHeight / 2;
     structure.add(base);
 
-    // Ameias / reforços laterais a partir do nível 2
-    const topY = 0.82 + (tier >= 2 ? 0.14 : 0);
-    if (tier >= 2) {
-      const collar = createCartoonMesh(
-        new THREE.CylinderGeometry(0.76, 0.72, 0.24, 8),
-        this.def.auraColor,
-        { thickness: 0.04 }
-      );
-      collar.position.y = topY;
-      structure.add(collar);
+    const topY = 0.24 + bodyHeight;
+
+    // Parapeito de madeira / ferro com AMEIAS recortadas reais (estilo castelo/bastilha)
+    const rim = createCartoonMesh(new THREE.CylinderGeometry(0.76, 0.7, 0.14, 8), 0xffffff, {
+      thickness: 0.036,
+      map: tier >= 3 ? stoneTex : woodTex,
+    });
+    rim.position.y = topY + 0.05;
+    structure.add(rim);
+
+    const merlonCount = tier >= 3 ? 8 : 6;
+    for (let i = 0; i < merlonCount; i++) {
+      const ang = (i / merlonCount) * Math.PI * 2;
+      const merlon = createCartoonMesh(new THREE.BoxGeometry(0.24, 0.22, 0.18), 0xffffff, {
+        thickness: 0.028,
+        map: stoneTex,
+      });
+      merlon.position.set(Math.cos(ang) * 0.67, topY + 0.2, Math.sin(ang) * 0.67);
+      merlon.rotation.y = -ang + Math.PI / 2;
+      structure.add(merlon);
     }
 
-    // Estacas/escudos de reforço no nível 3+
+    // Brasão/escudo frontal da torre com cor do arquétipo
+    const shieldBack = createCartoonMesh(new THREE.BoxGeometry(0.38, 0.42, 0.12), 0xffffff, {
+      thickness: 0.026,
+      map: woodTex,
+    });
+    shieldBack.position.set(0, 0.56, 0.76);
+    structure.add(shieldBack);
+
+    const shieldGem = createCartoonMesh(new THREE.OctahedronGeometry(0.11, 0), this.def.auraColor, {
+      thickness: 0.018,
+      emissive: this.def.auraColor,
+      emissiveIntensity: 0.45,
+    });
+    shieldGem.position.set(0, 0.56, 0.83);
+    structure.add(shieldGem);
+
+    // Detalhes de evolução Nível 2 e 3 nos pés da torre (barris de pólvora, sacos de areia, contrafortes)
+    if (tier >= 2) {
+      for (const side of [-1, 1]) {
+        const propColor = this.typeId === 'bacamarte' ? 0x6e3b1f : this.typeId === 'lacador' ? 0x4f9134 : 0x9b8768;
+        const prop = createCartoonMesh(
+          this.typeId === 'bacamarte'
+            ? new THREE.CylinderGeometry(0.16, 0.16, 0.34, 8)
+            : new THREE.BoxGeometry(0.28, 0.22, 0.24),
+          propColor,
+          { thickness: 0.028 }
+        );
+        prop.position.set(side * 0.76, 0.2, 0.32);
+        structure.add(prop);
+      }
+    }
     if (tier >= 3) {
       for (let i = 0; i < 4; i++) {
         const ang = (i * Math.PI) / 2 + Math.PI / 4;
-        const buttress = createCartoonMesh(new THREE.BoxGeometry(0.24, 0.62, 0.24), 0x57483f, {
-          thickness: 0.032,
+        const buttress = createCartoonMesh(new THREE.BoxGeometry(0.24, 0.62, 0.24), 0x4c403a, {
+          thickness: 0.03,
         });
-        buttress.position.set(Math.cos(ang) * 0.72, 0.34, Math.sin(ang) * 0.72);
+        buttress.position.set(Math.cos(ang) * 0.75, 0.34, Math.sin(ang) * 0.75);
         structure.add(buttress);
       }
     }
 
-    // Torreta rotativa específica de cada arquétipo
+    // Torreta rotativa rica e animada por arquétipo
     const turret = new THREE.Group();
-    turret.position.y = topY + (tier >= 2 ? 0.14 : 0.02);
+    turret.position.y = topY + 0.16;
     structure.add(turret);
     this._turret = turret;
     this._floatingCrystal = null;
+    this._lassoRing = null;
 
     if (this.typeId === 'volante') {
-      // Defensor Volante com chapéu de couro e rifle apontado
-      const coat = createCartoonMesh(new THREE.CylinderGeometry(0.22, 0.28, 0.36, 8), 0x8b5a32, {
-        thickness: 0.036,
+      // Defensor Volante detalhado com rosto, gibão, chapéu de couro meia-lua e carabina longa
+      const coat = createCartoonMesh(new THREE.CylinderGeometry(0.22, 0.28, 0.36, 8), 0x8f5b32, {
+        thickness: 0.034,
       });
-      coat.position.y = 0.18;
+      coat.position.y = 0.2;
       turret.add(coat);
 
-      const head = createCartoonMesh(new THREE.SphereGeometry(0.22, 9, 7), 0xefc094, {
-        thickness: 0.036,
+      const scarf = createCartoonMesh(new THREE.TorusGeometry(0.2, 0.055, 6, 9), tier >= 4 ? 0xf5b942 : 0xd93c2a, {
+        thickness: 0.02,
       });
-      head.position.y = 0.48;
+      scarf.rotation.x = Math.PI / 2;
+      scarf.position.y = 0.38;
+      turret.add(scarf);
+
+      const head = createCartoonMesh(new THREE.SphereGeometry(0.22, 10, 8), 0xffffff, {
+        thickness: 0.034,
+        map: getFaceTexture('volante'),
+      });
+      head.position.y = 0.54;
       turret.add(head);
 
-      const hat = createCartoonMesh(new THREE.ConeGeometry(0.4, 0.28, 8), tier >= 4 ? 0xd93829 : 0x7a4722, {
-        thickness: 0.036,
+      const hatBrim = createCartoonMesh(new THREE.CylinderGeometry(0.38, 0.4, 0.06, 10), tier >= 4 ? 0xa82820 : 0x734220, {
+        thickness: 0.03,
       });
-      hat.position.y = 0.72;
-      turret.add(hat);
+      hatBrim.position.y = 0.72;
+      turret.add(hatBrim);
 
-      const rifle = createCartoonMesh(
-        new THREE.BoxGeometry(0.11, 0.11, 0.85 + (tier >= 3 ? 0.25 : 0)),
-        0x36312f,
-        { thickness: 0.026 }
-      );
-      rifle.position.set(0.24, 0.36, 0.38);
-      turret.add(rifle);
-    } else if (this.typeId === 'bacamarte') {
-      // Morteiro / Bacamarte robusto apontado para cima
+      const hatTop = createCartoonMesh(new THREE.ConeGeometry(0.24, 0.24, 8), tier >= 4 ? 0xc63628 : 0x7d4924, {
+        thickness: 0.03,
+      });
+      hatTop.position.y = 0.84;
+      turret.add(hatTop);
+
+      // Carabina com coronha de madeira e cano longo de aço
+      const stock = createCartoonMesh(new THREE.BoxGeometry(0.1, 0.12, 0.48), 0xffffff, {
+        thickness: 0.022,
+        map: woodTex,
+      });
+      stock.position.set(0.24, 0.36, 0.22);
+      turret.add(stock);
+
       const barrel = createCartoonMesh(
-        new THREE.CylinderGeometry(0.36, 0.46, 0.74 + (tier >= 3 ? 0.14 : 0), 10),
-        0x383232,
-        { thickness: 0.048 }
+        new THREE.CylinderGeometry(0.042, 0.048, 0.68 + (tier >= 3 ? 0.22 : 0), 7),
+        0x302d2c,
+        { thickness: 0.02 }
       );
-      barrel.position.set(0, 0.38, 0.08);
-      barrel.rotation.x = 0.28;
+      barrel.rotation.x = Math.PI / 2;
+      barrel.position.set(0.24, 0.38, 0.66);
+      turret.add(barrel);
+    } else if (this.typeId === 'bacamarte') {
+      // Morteiro / Bacamarte pesado com aros de latão e pavio aceso
+      const mount = createCartoonMesh(new THREE.BoxGeometry(0.62, 0.24, 0.56), 0xffffff, {
+        thickness: 0.032,
+        map: woodTex,
+      });
+      mount.position.y = 0.14;
+      turret.add(mount);
+
+      const barrel = createCartoonMesh(
+        new THREE.CylinderGeometry(0.36, 0.46, 0.72 + (tier >= 3 ? 0.14 : 0), 10),
+        0x363132,
+        { thickness: 0.046 }
+      );
+      barrel.position.set(0, 0.44, 0.06);
+      barrel.rotation.x = 0.26;
       turret.add(barrel);
 
-      const muzzle = createCartoonMesh(new THREE.CylinderGeometry(0.22, 0.22, 0.1, 10), 0xff6233, {
+      const brassBand = createCartoonMesh(new THREE.TorusGeometry(0.41, 0.05, 6, 12), 0xd8a33a, {
+        thickness: 0.02,
+      });
+      brassBand.rotation.x = Math.PI / 2 + 0.26;
+      brassBand.position.set(0, 0.52, 0.08);
+      turret.add(brassBand);
+
+      const muzzle = createCartoonMesh(new THREE.CylinderGeometry(0.24, 0.24, 0.1, 10), 0xff6233, {
         thickness: 0,
         emissive: 0xff4518,
-        emissiveIntensity: 0.7,
+        emissiveIntensity: 0.75,
       });
-      muzzle.position.set(0, 0.72, 0.2);
-      muzzle.rotation.x = 0.28;
+      muzzle.position.set(0, 0.78, 0.16);
+      muzzle.rotation.x = 0.26;
       turret.add(muzzle);
     } else if (this.typeId === 'lacador') {
-      // Totem de espinhos/corda com cristal ciano flutuante (homenagem à torre azul da referência)
-      const ring = createCartoonMesh(new THREE.TorusGeometry(0.44, 0.09, 6, 8), 0x5c7c40, {
+      // Totem de Mandacaru + Laço de Corda Giratório + Cristal Ciano (homenagem à torre azul da referência)
+      const cactusCore = createCartoonMesh(new THREE.CylinderGeometry(0.22, 0.28, 0.42, 8), 0x4c9134, {
         thickness: 0.032,
       });
-      ring.rotation.x = Math.PI / 2;
-      ring.position.y = 0.12;
-      turret.add(ring);
+      cactusCore.position.y = 0.22;
+      turret.add(cactusCore);
+
+      const lasso = createCartoonMesh(new THREE.TorusGeometry(0.5, 0.065, 6, 14), 0xe0c48b, {
+        thickness: 0.024,
+      });
+      lasso.rotation.x = Math.PI / 2 - 0.18;
+      lasso.position.y = 0.48;
+      turret.add(lasso);
+      this._lassoRing = lasso;
 
       const crystal = createCartoonMesh(
-        new THREE.OctahedronGeometry(0.38 + (tier >= 3 ? 0.08 : 0), 0),
+        new THREE.OctahedronGeometry(0.36 + (tier >= 3 ? 0.08 : 0), 0),
         0x5be3d4,
-        { thickness: 0.042, emissive: 0x26b5a5, emissiveIntensity: 0.4 }
+        { thickness: 0.04, emissive: 0x26b5a5, emissiveIntensity: 0.45 }
       );
-      crystal.scale.set(0.85, 1.3, 0.85);
-      crystal.position.y = 0.58;
+      crystal.scale.set(0.84, 1.32, 0.84);
+      crystal.position.y = 0.72;
       turret.add(crystal);
       this._floatingCrystal = crystal;
     } else {
-      // Canhão do Sertão / Foguetão pesado com cristal/pólvora roxa
-      const cradle = createCartoonMesh(new THREE.BoxGeometry(0.6, 0.34, 0.65), 0x4b4254, {
-        thickness: 0.038,
+      // Canhão do Sertão / Foguetão de Cordel com carretão blindado e anéis de bronze
+      const cradle = createCartoonMesh(new THREE.BoxGeometry(0.64, 0.34, 0.68), 0x4b4256, {
+        thickness: 0.036,
       });
-      cradle.position.y = 0.18;
+      cradle.position.y = 0.2;
       turret.add(cradle);
 
       const cannon = createCartoonMesh(
-        new THREE.CylinderGeometry(0.22, 0.3, 1.05 + (tier >= 3 ? 0.22 : 0), 9),
-        0x2e2a34,
-        { thickness: 0.045 }
+        new THREE.CylinderGeometry(0.22, 0.32, 1.08 + (tier >= 3 ? 0.24 : 0), 10),
+        0x2e2936,
+        { thickness: 0.044 }
       );
       cannon.rotation.x = Math.PI / 2;
-      cannon.position.set(0, 0.42, 0.32);
+      cannon.position.set(0, 0.45, 0.34);
       turret.add(cannon);
+
+      const ring = createCartoonMesh(new THREE.TorusGeometry(0.26, 0.045, 6, 12), 0xd9a441, {
+        thickness: 0.02,
+      });
+      ring.position.set(0, 0.45, 0.76);
+      turret.add(ring);
 
       const gem = createCartoonMesh(new THREE.OctahedronGeometry(0.24, 0), 0xd966ff, {
         thickness: 0.03,
         emissive: 0xb44cff,
-        emissiveIntensity: 0.55,
+        emissiveIntensity: 0.6,
       });
-      gem.position.set(0, 0.72, -0.08);
+      gem.position.set(0, 0.78, -0.06);
       turret.add(gem);
       this._floatingCrystal = gem;
     }
@@ -554,18 +661,18 @@ export class Tower {
     // Coroa dourada de Patente de Sobrecarga (★1..★5)
     if (this.overchargeRank > 0) {
       const halo = new THREE.Mesh(
-        new THREE.TorusGeometry(0.62, 0.055, 6, 16),
-        getToonMaterial(0xffd54f, { emissive: 0xffb300, emissiveIntensity: 0.65 })
+        new THREE.TorusGeometry(0.64, 0.055, 6, 18),
+        getToonMaterial(0xffd54f, { emissive: 0xffb300, emissiveIntensity: 0.7 })
       );
       halo.rotation.x = Math.PI / 2;
-      halo.position.y = topY + 0.92;
+      halo.position.y = topY + 1.08;
       structure.add(halo);
       this._overchargeHalo = halo;
     } else {
       this._overchargeHalo = null;
     }
 
-    // Anel sutil de seleção (visível apenas quando selecionada)
+    // Anel sutil de seleção
     const selRing = new THREE.Mesh(
       new THREE.RingGeometry(0.95, 1.12, 24),
       new THREE.MeshBasicMaterial({
@@ -582,7 +689,7 @@ export class Tower {
     this.mesh.add(selRing);
     this._selRing = selRing;
 
-    // Anel de alcance da torre selecionada
+    // Anel de alcance
     const rangeRing = new THREE.Mesh(
       new THREE.RingGeometry(this.stats.range - 0.08, this.stats.range, 48),
       new THREE.MeshBasicMaterial({
@@ -599,7 +706,6 @@ export class Tower {
     this.mesh.add(rangeRing);
     this._rangeRing = rangeRing;
 
-    // Marca todas as sub-meshes com referência à torre para raycasting de seleção
     this.mesh.traverse((child) => {
       child.userData.tower = this;
     });
@@ -625,7 +731,10 @@ export class Tower {
     }
     if (this._floatingCrystal) {
       this._floatingCrystal.rotation.y += dt * 1.8;
-      this._floatingCrystal.position.y = (this.typeId === 'lacador' ? 0.58 : 0.72) + Math.sin(this._animTime * 3.8) * 0.06;
+      this._floatingCrystal.position.y = (this.typeId === 'lacador' ? 0.72 : 0.78) + Math.sin(this._animTime * 3.8) * 0.06;
+    }
+    if (this._lassoRing) {
+      this._lassoRing.rotation.z += dt * 3.2;
     }
     if (this._overchargeHalo) {
       this._overchargeHalo.rotation.z += dt * 1.5;

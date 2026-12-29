@@ -34,6 +34,37 @@ export class DustParticles {
     this.points = new THREE.Points(geom, this.material);
     this.points.name = 'sertao_dust';
     this.scene.add(this.points);
+
+    // 3 carcarás / aves estilizadas planando alto no céu do sertão (TASK-12.4)
+    this._birdsGroup = new THREE.Group();
+    this._birds = [];
+    const birdMat = new THREE.MeshBasicMaterial({ color: 0x2b1a12, side: THREE.DoubleSide });
+    const wingGeom = new THREE.PlaneGeometry(0.42, 0.16);
+    for (let i = 0; i < 3; i++) {
+      const bird = new THREE.Group();
+      const wingL = new THREE.Mesh(wingGeom, birdMat);
+      wingL.position.x = -0.2;
+      wingL.rotation.x = -Math.PI / 2;
+      const wingR = new THREE.Mesh(wingGeom, birdMat);
+      wingR.position.x = 0.2;
+      wingR.rotation.x = -Math.PI / 2;
+      bird.add(wingL, wingR);
+      this._birdsGroup.add(bird);
+      this._birds.push({
+        group: bird,
+        wingL,
+        wingR,
+        angle: (i / 3) * Math.PI * 2,
+        radius: 6.5 + i * 2.2,
+        height: 5.8 + i * 0.7,
+        speed: 0.24 + i * 0.05,
+        phase: i * 1.9,
+      });
+    }
+    this.scene.add(this._birdsGroup);
+    this._birdMat = birdMat;
+    this._wingGeom = wingGeom;
+    this._time = 0;
   }
 
   setIntensity(intensity = 1.0, colorHex = 0xf4deb0) {
@@ -44,6 +75,7 @@ export class DustParticles {
   }
 
   update(dt) {
+    this._time += dt;
     const pos = this.points.geometry.attributes.position;
     const windX = 1.35 * this.intensity;
     const windZ = 0.45 * this.intensity;
@@ -61,11 +93,27 @@ export class DustParticles {
       pos.setXYZ(i, x, y, z);
     }
     pos.needsUpdate = true;
+
+    for (const b of this._birds) {
+      b.angle += b.speed * dt;
+      b.group.position.set(
+        Math.cos(b.angle) * b.radius,
+        b.height + Math.sin(this._time * 1.4 + b.phase) * 0.2,
+        Math.sin(b.angle) * b.radius
+      );
+      b.group.rotation.y = -b.angle;
+      const flap = Math.sin(this._time * 4.5 + b.phase) * 0.35;
+      b.wingL.rotation.z = flap;
+      b.wingR.rotation.z = -flap;
+    }
   }
 
   dispose() {
     this.scene.remove(this.points);
     this.points.geometry.dispose();
     this.material.dispose();
+    this.scene.remove(this._birdsGroup);
+    this._wingGeom.dispose();
+    this._birdMat.dispose();
   }
 }

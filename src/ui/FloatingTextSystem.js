@@ -1,0 +1,66 @@
+import * as THREE from 'three';
+import { projectWorldToScreen } from '../utils/MathUtils.js';
+
+/**
+ * Números flutuantes estilizados estilo cordel (-42, CRIT!, +12 Réis, ESCUDO) — TASK-12.4.
+ * Usa pool enxuto de elementos DOM para manter nitidez tipográfica e 60 FPS em 4x.
+ */
+export class FloatingTextSystem {
+  constructor({ container, camera, canvas, eventBus, maxItems = 26 }) {
+    this.container = container;
+    this.camera = camera;
+    this.canvas = canvas;
+    this.maxItems = maxItems;
+    this.items = [];
+
+    eventBus.on('vfx:floatText', (payload) => this.spawn(payload));
+  }
+
+  spawn({ x, y = 1.5, z, text, kind = 'dmg' }) {
+    if (!this.container) return;
+    while (this.items.length >= this.maxItems) {
+      const oldest = this.items.shift();
+      oldest.el.remove();
+    }
+
+    const el = document.createElement('div');
+    el.className = `float-text ${kind}`;
+    el.textContent = text;
+    this.container.appendChild(el);
+
+    this.items.push({
+      el,
+      pos: new THREE.Vector3(x + (Math.random() - 0.5) * 0.35, y, z + (Math.random() - 0.5) * 0.35),
+      age: 0,
+      duration: kind === 'coin' || kind === 'crit' ? 0.95 : 0.68,
+    });
+  }
+
+  update(dt) {
+    const w = this.canvas.clientWidth || window.innerWidth;
+    const h = this.canvas.clientHeight || window.innerHeight;
+
+    for (let i = this.items.length - 1; i >= 0; i--) {
+      const item = this.items[i];
+      item.age += dt;
+      item.pos.y += dt * 1.45;
+      const t = item.age / item.duration;
+
+      if (t >= 1) {
+        item.el.remove();
+        this.items.splice(i, 1);
+        continue;
+      }
+
+      const scr = projectWorldToScreen(item.pos, this.camera, w, h);
+      item.el.style.left = `${scr.x}px`;
+      item.el.style.top = `${scr.y}px`;
+      item.el.style.opacity = `${Math.max(0, 1 - t * t)}`;
+    }
+  }
+
+  clear() {
+    for (const item of this.items) item.el.remove();
+    this.items = [];
+  }
+}

@@ -94,6 +94,68 @@ export class VfxSystem {
     });
   }
 
+  spawnMuzzleFlash(x, y, z, color = 0xffe066, heavy = false) {
+    this._trimOverflow();
+    const mat = new THREE.MeshBasicMaterial({
+      color: 0xfff3b0,
+      transparent: true,
+      opacity: 0.98,
+      depthWrite: false,
+    });
+    const flash = new THREE.Mesh(this._sphereGeom, mat);
+    flash.position.set(x, y, z);
+    this.scene.add(flash);
+    this._effects.push({
+      mesh: flash,
+      age: 0,
+      duration: heavy ? 0.14 : 0.09,
+      startScale: heavy ? 0.85 : 0.48,
+      endScale: heavy ? 1.75 : 1.05,
+      rise: 0.25,
+    });
+
+    // Fumaça leve da pólvora na boca do cano
+    this._trimOverflow();
+    const smokeMat = new THREE.MeshBasicMaterial({
+      color: color === 0x36c2b4 ? 0xb5fff4 : 0xe9dec8,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false,
+    });
+    const smoke = new THREE.Mesh(this._sphereGeom, smokeMat);
+    smoke.position.set(x, y + 0.05, z);
+    this.scene.add(smoke);
+    this._effects.push({
+      mesh: smoke,
+      age: 0,
+      duration: heavy ? 0.42 : 0.24,
+      startScale: heavy ? 0.45 : 0.26,
+      endScale: heavy ? 1.55 : 0.85,
+      rise: 1.15,
+    });
+  }
+
+  spawnSmokeTrail(x, y, z, color = 0xd9cbb5) {
+    this._trimOverflow();
+    const mat = new THREE.MeshBasicMaterial({
+      color,
+      transparent: true,
+      opacity: 0.52,
+      depthWrite: false,
+    });
+    const puff = new THREE.Mesh(this._sphereGeom, mat);
+    puff.position.set(x, y, z);
+    this.scene.add(puff);
+    this._effects.push({
+      mesh: puff,
+      age: 0,
+      duration: 0.3,
+      startScale: 0.22,
+      endScale: 0.72,
+      rise: 0.55,
+    });
+  }
+
   spawnHitSpark(x, y, z, color = 0xffe066, isCrit = false) {
     this._trimOverflow();
     const mat = new THREE.MeshBasicMaterial({

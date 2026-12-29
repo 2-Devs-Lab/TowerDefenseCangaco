@@ -49,6 +49,14 @@ export class CombatSystem {
     // 2. Atualiza projéteis em voo
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const proj = this.projectiles[i];
+      if ((proj.mode === 'arc' || proj.mode === 'pierceLine') && Math.random() < dt * 22) {
+        this.vfxSystem.spawnSmokeTrail(
+          proj.pos.x,
+          proj.pos.y,
+          proj.pos.z,
+          proj.mode === 'pierceLine' ? 0xd9a8ff : 0xdccbb0
+        );
+      }
       proj.update(dt, enemies, (p, impactPos, directTarget, isFinal = true) => {
         this._resolveImpact(p, impactPos, directTarget, enemies, isFinal);
       });
@@ -134,6 +142,14 @@ export class CombatSystem {
     this.scene.add(proj.mesh);
     this.projectiles.push(proj);
     tower.triggerRecoil();
+    const muzzleDir = new THREE.Vector3(target.mesh.position.x - tower.x, 0, target.mesh.position.z - tower.z).normalize();
+    this.vfxSystem.spawnMuzzleFlash(
+      tower.x + muzzleDir.x * 0.7,
+      1.55,
+      tower.z + muzzleDir.z * 0.7,
+      tower.def.auraColor,
+      tower.typeId === 'bacamarte' || tower.typeId === 'canhao'
+    );
     this.soundManager?.playShoot(tower.typeId);
   }
 
@@ -141,12 +157,42 @@ export class CombatSystem {
     const applyHitToEnemy = (enemy, dmgMult = 1.0) => {
       if (!enemy || !enemy.alive) return;
       const bossMult = enemy.isBoss ? proj.bossBonus : 1.0;
-      const dealt = enemy.takeDamage(proj.damage * dmgMult * bossMult, {
+      const res = enemy.takeDamage(proj.damage * dmgMult * bossMult, {
         damageType: proj.damageType,
         armorPierce: proj.armorPierce,
       });
+      const dealt = typeof res === 'object' ? res.dealt : res;
+      const absorbedByShield = typeof res === 'object' && res.absorbedByShield;
 
       proj.tower.totalDamageDealt += Math.round(dealt);
+
+      if (absorbedByShield) {
+        this.soundManager?.playHit('shield');
+        this.eventBus.emit('vfx:floatText', {
+          x: enemy.mesh.position.x,
+          y: 1.7,
+          z: enemy.mesh.position.z,
+          text: 'ESCUDO',
+          kind: 'shield',
+        });
+      } else if (proj.isCrit) {
+        this.soundManager?.playHit('crit');
+        this.eventBus.emit('vfx:floatText', {
+          x: enemy.mesh.position.x,
+          y: 1.55,
+          z: enemy.mesh.position.z,
+          text: `CRIT! -${Math.round(dealt)}`,
+          kind: 'crit',
+        });
+      } else if (Math.round(dealt) >= 18) {
+        this.eventBus.emit('vfx:floatText', {
+          x: enemy.mesh.position.x,
+          y: 1.4,
+          z: enemy.mesh.position.z,
+          text: `-${Math.round(dealt)}`,
+          kind: 'dmg',
+        });
+      }
 
       if (proj.slowFactor > 0) {
         enemy.applySlow(proj.slowFactor, proj.slowDuration);
@@ -164,7 +210,14 @@ export class CombatSystem {
       if (!enemy.alive && !enemy.reachedVillage) {
         proj.tower.kills += 1;
         this.vfxSystem.spawnDeathPuff(enemy.mesh.position.x, enemy.mesh.position.z, enemy.isBoss);
-        this.economySystem.rewardKill(enemy);
+        const earned = this.economySystem.rewardKill(enemy);
+        this.eventBus.emit('vfx:floatText', {
+          x: enemy.mesh.position.x,
+          y: 1.8,
+          z: enemy.mesh.position.z,
+          text: `+${earned} Réis`,
+          kind: 'coin',
+        });
         this.eventBus.emit('enemy:killed', { enemy, tower: proj.tower });
       }
     };

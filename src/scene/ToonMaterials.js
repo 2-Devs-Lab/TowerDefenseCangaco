@@ -31,13 +31,15 @@ export function getToonGradientMap() {
 }
 
 /**
- * Retorna MeshToonMaterial com cache por cor/emissivo.
+ * Retorna MeshToonMaterial com cache por cor/emissivo/textura.
  */
-export function getToonMaterial(color, { emissive = 0x000000, emissiveIntensity = 0 } = {}) {
-  const key = `${color}_${emissive}_${emissiveIntensity}`;
+export function getToonMaterial(color, { emissive = 0x000000, emissiveIntensity = 0, map = null } = {}) {
+  const mapId = map ? map.uuid : 'none';
+  const key = `${color}_${emissive}_${emissiveIntensity}_${mapId}`;
   if (_toonMatCache.has(key)) return _toonMatCache.get(key);
   const mat = new THREE.MeshToonMaterial({
     color,
+    map,
     gradientMap: getToonGradientMap(),
     emissive,
     emissiveIntensity,
@@ -123,8 +125,9 @@ export function createCartoonMesh(geometry, color, {
   receiveShadow = true,
   emissive = 0x000000,
   emissiveIntensity = 0,
+  map = null,
 } = {}) {
-  const mesh = new THREE.Mesh(geometry, getToonMaterial(color, { emissive, emissiveIntensity }));
+  const mesh = new THREE.Mesh(geometry, getToonMaterial(color, { emissive, emissiveIntensity, map }));
   mesh.castShadow = castShadow;
   mesh.receiveShadow = receiveShadow;
   if (thickness > 0) {
