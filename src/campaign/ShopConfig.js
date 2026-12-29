@@ -174,7 +174,7 @@ export const VILLAGE_SHOP_ITEMS = Object.freeze([
     id: 'sell_refund',
     icon: '⚖️',
     name: 'Comércio Justo',
-    desc: 'Aumenta o reembolso em Réis ao vender torres posicionadas.',
+    desc: 'Aumenta o reembolso em Réis ao vender personagens posicionados.',
     ranks: [
       { bonusLabel: '75% de reembolso', value: 0.75, cost: 90 },
       { bonusLabel: '80% de reembolso', value: 0.8, cost: 180 },

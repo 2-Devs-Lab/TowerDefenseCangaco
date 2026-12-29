@@ -120,7 +120,8 @@ export class ShopModal {
 
     for (const tier of towerTab.tiers) {
       const unlocked = this.saveManager.isTowerTierUnlocked(towerTab.id, tier.key);
-      const reqMet = !tier.requires || this.saveManager.isTowerTierUnlocked(towerTab.id, tier.requires);
+      const reqMet =
+        !tier.requires || this.saveManager.isTowerTierUnlocked(towerTab.id, tier.requires);
       const canBuy = !unlocked && reqMet && credits >= tier.cost;
 
       const card = document.createElement('div');
@@ -129,7 +130,7 @@ export class ShopModal {
         <div class="shop-card-info">
           <div class="shop-card-title">${unlocked ? '✅' : reqMet ? '🔓' : '🔒'} ${tier.title}</div>
           <div class="shop-card-desc">${tier.desc}</div>
-          ${!reqMet ? `<div class="shop-req">Requer desbloqueio anterior desta torre.</div>` : ''}
+          ${!reqMet ? `<div class="shop-req">Requer desbloqueio anterior deste personagem.</div>` : ''}
         </div>
         <div class="shop-card-cta">
           ${

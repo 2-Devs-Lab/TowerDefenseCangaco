@@ -8,14 +8,14 @@ export const TUTORIAL_STEPS = [
   {
     id: 'objetivo',
     title: '🤠 Defenda a vila e o poço!',
-    text: 'Os cangaceiros vêm pela trilha. Construa torres nas casas livres do mapa para nenhum deles alcançar a vila. Você tem Réis para começar.',
+    text: 'Os cangaceiros vêm pela trilha. Posicione personagens nas casas livres do mapa para nenhum deles alcançar a vila. Você tem Réis para começar.',
     target: null,
     advanceOn: 'next',
   },
   {
     id: 'construir',
-    title: '🏗️ Construa sua primeira torre',
-    text: 'Toque numa torre aqui embaixo e depois numa casa livre perto da trilha. Perto das curvas a torre acerta por mais tempo.',
+    title: '🤠 Posicione seu primeiro personagem',
+    text: 'Toque num personagem no painel e depois numa casa livre perto da trilha. Perto das curvas ele acerta por mais tempo.',
     target: 'tower-dock',
     advanceOn: 'tower_placed',
   },

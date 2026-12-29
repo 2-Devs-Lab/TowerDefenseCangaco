@@ -6,7 +6,7 @@ export const MODIFIERS = Object.freeze({
     id: 'dust_storm',
     name: 'Tempestade de Poeira',
     shortLabel: 'Poeira (-12% Alcance)',
-    description: 'Vento forte e poeira densa reduzem o alcance das torres em 12%.',
+    description: 'Vento forte e poeira densa reduzem o alcance dos personagens em 12%.',
     towerRangeMultiplier: 0.88,
     dustIntensity: 3.2,
     icon: '🌪️',
@@ -54,7 +54,7 @@ const CYCLE_ORDER = ['dust_storm', 'bifurcated_path', 'mud_gravel', 'ballistic_r
  */
 export function getModifierForLevel(level) {
   if (level % 10 === 0) {
-    const cycleIdx = ((level / 10) - 1) % CYCLE_ORDER.length;
+    const cycleIdx = (level / 10 - 1) % CYCLE_ORDER.length;
     return MODIFIERS[CYCLE_ORDER[cycleIdx]];
   }
   if (level >= 65 && level % 10 === 5) {
