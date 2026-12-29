@@ -17,6 +17,7 @@ import {
   LevelSelectModal,
   ShopModal,
   AuthRankingModal,
+  AchievementsModal,
   FloatingTextSystem,
   TutorialOverlay,
   shouldOfferTutorial,
@@ -107,6 +108,7 @@ class VolanteDoSertaoApp {
       saveManager: this.saveManager,
       soundManager: this.soundManager,
       onShopChanged: () => {
+        this.hud.showAchievementToasts(this.saveManager.takePendingAchievementToasts());
         this.hud.syncAll();
         if (this.towerMenu.selectedTower) {
           this.towerMenu.selectTower(this.towerMenu.selectedTower, this.rangeMultiplier);
@@ -124,6 +126,8 @@ class VolanteDoSertaoApp {
       },
     });
 
+    this.achievementsModal = new AchievementsModal({ saveManager: this.saveManager });
+
     this.towerMenu = new TowerMenu({
       gameState: this.gameState,
       saveManager: this.saveManager,
@@ -137,6 +141,7 @@ class VolanteDoSertaoApp {
         onOverchargeTower: (t) => this.overchargeTower(t),
         onSellTower: (t) => this.sellTower(t),
         onOpenShop: (tabId) => this.shopModal.open(tabId),
+        onOpenAchievements: () => this.achievementsModal.open(),
       },
     });
 
@@ -153,6 +158,7 @@ class VolanteDoSertaoApp {
         onOpenLevels: () => this.levelModal.open(),
         onOpenShop: (tab) => this.shopModal.open(tab),
         onOpenRanking: () => this.authRankingModal.openRanking(),
+        onOpenAchievements: () => this.achievementsModal.open(),
         onOpenAccount: () => this.authRankingModal.openAccount(),
         onResetCamera: () => this.isoCamera.resetView(),
         onOpenHelp: () => this._openTutorial(),
@@ -171,7 +177,12 @@ class VolanteDoSertaoApp {
         return;
       }
       const durationSec = Math.max(1, Math.round((Date.now() - this._levelStartWallTime) / 1000));
-      const rewardInfo = this.saveManager.recordVictory({ ...payload, durationSec });
+      const rewardInfo = this.saveManager.recordVictory({
+        ...payload,
+        speed: this.gameState.speed,
+        durationSec,
+      });
+      this.hud.showAchievementToasts(rewardInfo.newAchievements);
       this.eventBus.emit('level:victoryProcessed', {
         ...payload,
         creditsEarned: rewardInfo.creditsEarned,
@@ -207,6 +218,7 @@ class VolanteDoSertaoApp {
           durationSec,
         };
         this.saveManager.recordDefeat(matchData);
+        this.hud.showAchievementToasts(this.saveManager.takePendingAchievementToasts());
         this._recordCloudMatch(matchData);
       }
     });
@@ -247,6 +259,13 @@ class VolanteDoSertaoApp {
       this.tutorial.start();
     }
     this.engine.start();
+    const retroactive = this.saveManager.takeRetroactiveAchievements();
+    if (retroactive.length > 0) {
+      this.hud.showToast(
+        `🏅 ${retroactive.length} conquista${retroactive.length > 1 ? 's' : ''} desbloqueada${retroactive.length > 1 ? 's' : ''} pelo seu progresso!`,
+        'achievement'
+      );
+    }
 
     // Verifica sessão PostgreSQL silenciosamente sem travar o início do jogo
     this._bootstrapSession();
@@ -262,6 +281,14 @@ class VolanteDoSertaoApp {
       }
       this.hud.setAuthUser(res.data.user);
       this.hud.syncAll();
+      const retroactive = this.saveManager.takeRetroactiveAchievements();
+      if (retroactive.length > 0) {
+        this.hud.showToast(
+          `🏅 ${retroactive.length} conquista${retroactive.length > 1 ? 's' : ''} desbloqueada${retroactive.length > 1 ? 's' : ''} pelo seu progresso!`,
+          'achievement'
+        );
+        this._syncCloudProgress();
+      }
     }
   }
 
@@ -350,6 +377,10 @@ class VolanteDoSertaoApp {
   placeTower(typeId, cell) {
     const def = TOWER_LIST.find((d) => d.id === typeId);
     if (!def || !cell || !cell.buildable || cell.tower) return false;
+    if (!this.saveManager.isTowerUnlocked(def)) {
+      this.hud.showToast(`🔒 ${def.name}: ${def.unlockLabel} para liberar.`);
+      return false;
+    }
     if (!this.economySystem.purchase(def.cost, 'build_tower')) return false;
 
     const tower = new Tower({ typeId, cell });
@@ -359,6 +390,7 @@ class VolanteDoSertaoApp {
     this.placementSystem.setTowersList(this.towers);
     this.vfxSystem.spawnRing(tower.x, tower.z, 1.35, def.auraColor, 0.35);
     this.soundManager.playBuild();
+    this.hud.showAchievementToasts(this.saveManager.noteTowerBuilt(typeId));
     this.tutorial?.notify('tower_placed');
     return true;
   }
@@ -372,6 +404,7 @@ class VolanteDoSertaoApp {
     }
     if (!this.economySystem.purchase(cost, 'upgrade_tower')) return false;
     tower.upgrade();
+    this.hud.showAchievementToasts(this.saveManager.noteTowerUpgraded(tower.level));
     tower.setSelected(true, this.rangeMultiplier);
     this.vfxSystem.spawnRing(tower.x, tower.z, 1.55, tower.def.auraColor, 0.4);
     this.soundManager.playBuild();
@@ -387,6 +420,7 @@ class VolanteDoSertaoApp {
     const cost = tower.getSpecializationCost();
     if (!this.economySystem.purchase(cost, 'specialize_tower')) return false;
     tower.specialize(specId);
+    this.hud.showAchievementToasts(this.saveManager.noteSpecialization());
     tower.setSelected(true, this.rangeMultiplier);
     this.vfxSystem.spawnRing(tower.x, tower.z, 1.9, 0xffd54f, 0.5);
     this.soundManager.playBuild();
@@ -403,6 +437,7 @@ class VolanteDoSertaoApp {
     }
     if (!this.economySystem.purchase(cost, 'overcharge_tower')) return false;
     tower.overcharge();
+    this.hud.showAchievementToasts(this.saveManager.noteOvercharge(tower.overchargeRank));
     tower.setSelected(true, this.rangeMultiplier);
     this.vfxSystem.spawnRing(tower.x, tower.z, 2.0, 0xffd54f, 0.5);
     this.soundManager.playBuild();
@@ -451,14 +486,19 @@ class VolanteDoSertaoApp {
         this.towerMenu.selectTower(null);
         this.levelModal.close();
         this.shopModal.close();
+        this.achievementsModal.close();
         this.authRankingModal.closeAll();
       } else if (e.key === 'n' || e.key === 'N') {
         this._startWave();
       } else if (e.key === 'r' || e.key === 'R') {
         this.isoCamera.resetView();
-      } else if (['1', '2', '3', '4'].includes(e.key)) {
+      } else if (['1', '2', '3', '4', '5', '6'].includes(e.key)) {
         const def = TOWER_LIST[Number(e.key) - 1];
-        if (def) this.placementSystem.startPlacing(def.id);
+        if (def && !this.saveManager.isTowerUnlocked(def)) {
+          this.hud.showToast(`🔒 ${def.name}: ${def.unlockLabel} para liberar.`);
+        } else if (def) {
+          this.placementSystem.startPlacing(def.id);
+        }
       }
     });
   }
