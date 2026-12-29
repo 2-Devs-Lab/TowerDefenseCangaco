@@ -1551,3 +1551,60 @@ body {
     white-space: nowrap;
   }
 }
+
+/* === Modo limpo: minimizar/esconder menus, torres permanentes === */
+/* O botão vive no painel da onda (essencial, nunca escondido) ao lado do
+   Auto-Call; o dock de torres e o botão de onda ficam sempre visíveis. */
+#btn-toggle-menus {
+  min-height: 44px;
+  min-width: 44px;
+  white-space: nowrap;
+}
+#game-root.menus-hidden .hud-top,
+#game-root.menus-hidden .daily-card,
+#game-root.menus-hidden .camera-hint,
+#game-root.menus-hidden .tutorial-card,
+#game-root.menus-hidden .autocall-row {
+  display: none !important;
+}
+/* Sem menus, o painel da onda vira uma fileira enxuta: onda + mostrar. */
+#game-root.menus-hidden .wave-cta-panel {
+  flex-direction: row;
+  align-items: center;
+}
+
+/* Cartão do Desafio do Dia minimizado: só um botãozinho para reabrir. */
+.daily-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.daily-minimize-btn {
+  flex: 0 0 auto;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 4px 10px;
+  font-size: 16px;
+  line-height: 1;
+}
+.daily-card.minimized {
+  width: auto;
+  padding: 0;
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+.daily-expand-btn {
+  min-height: 44px;
+  min-width: 44px;
+  white-space: nowrap;
+}
+@media (max-width: 720px) {
+  .daily-card.minimized {
+    bottom: calc(196px + env(safe-area-inset-bottom));
+  }
+  #game-root.menus-hidden .wave-cta-panel #btn-next-wave {
+    flex: 1;
+  }
+}
