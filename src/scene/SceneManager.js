@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { PALETTE } from './Palette.js';
 
 /**
  * Gerenciador da cena 3D (WebGLRenderer, iluminação quente do sertão, sombras e atmosfera).
@@ -12,8 +13,8 @@ export class SceneManager {
     this.scene = new THREE.Scene();
 
     // Atmosfera quente de sertão com poeira leve
-    this.scene.background = new THREE.Color(0xcfa05a);
-    this.scene.fog = new THREE.FogExp2(0xd8ae6d, 0.0085);
+    this.scene.background = new THREE.Color(PALETTE.skyWarm);
+    this.scene.fog = new THREE.FogExp2(PALETTE.fogWarm, 0.0055);
 
     this.renderer = new THREE.WebGLRenderer({
       canvas,
@@ -35,12 +36,12 @@ export class SceneManager {
 
   _setupLights() {
     // Luz hemisférica: céu quente claro + rebote terroso ocre
-    this.hemiLight = new THREE.HemisphereLight(0xfff4d6, 0x9b6b3a, 0.95);
+    this.hemiLight = new THREE.HemisphereLight(PALETTE.hemiSky, PALETTE.hemiGround, 1.0);
     this.hemiLight.position.set(0, 25, 0);
     this.scene.add(this.hemiLight);
 
     // Sol forte do sertão com sombras marcadas
-    this.sunLight = new THREE.DirectionalLight(0xfff1cf, 1.35);
+    this.sunLight = new THREE.DirectionalLight(PALETTE.sun, 1.35);
     this.sunLight.position.set(16, 26, 14);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(2048, 2048);
@@ -56,7 +57,7 @@ export class SceneManager {
     this.scene.add(this.sunLight);
 
     // Luz de contorno sutil para destacar silhuetas
-    this.rimLight = new THREE.DirectionalLight(0xffcf87, 0.35);
+    this.rimLight = new THREE.DirectionalLight(PALETTE.gold, 0.3);
     this.rimLight.position.set(-14, 12, -14);
     this.scene.add(this.rimLight);
   }
@@ -64,7 +65,15 @@ export class SceneManager {
   /**
    * Permite atualizar clima/atmosfera ao trocar de bioma (EPIC-02).
    */
-  applyAtmosphere({ background, fogColor, fogDensity, sunColor, sunIntensity, hemiSky, hemiGround }) {
+  applyAtmosphere({
+    background,
+    fogColor,
+    fogDensity,
+    sunColor,
+    sunIntensity,
+    hemiSky,
+    hemiGround,
+  }) {
     if (background !== undefined) this.scene.background.set(background);
     if (fogColor !== undefined) this.scene.fog.color.set(fogColor);
     if (fogDensity !== undefined) this.scene.fog.density = fogDensity;
@@ -72,6 +81,42 @@ export class SceneManager {
     if (sunIntensity !== undefined) this.sunLight.intensity = sunIntensity;
     if (hemiSky !== undefined) this.hemiLight.color.set(hemiSky);
     if (hemiGround !== undefined) this.hemiLight.groundColor.set(hemiGround);
+  }
+
+  /**
+   * Aplica um preset de qualidade adaptativa (issue #95): resolução,
+   * sombra projetada e mapa de sombra. A sombra redonda de contato dos
+   * bonecos é separada e continua sempre (é o que ancora no chão).
+   */
+  setQuality(preset) {
+    if (!preset) return;
+    this.qualityPreset = preset;
+    const dpr = Math.min(window.devicePixelRatio || 1, preset.pixelRatioCap);
+    if (this.renderer.getPixelRatio() !== dpr) {
+      this.renderer.setPixelRatio(dpr);
+      this.resize();
+    }
+    const shadowsOn = Boolean(preset.shadows);
+    if (this.renderer.shadowMap.enabled !== shadowsOn) {
+      this.renderer.shadowMap.enabled = shadowsOn;
+      // Trocar shadowMap em runtime exige recompilar materiais.
+      this.scene.traverse((obj) => {
+        if (obj.material) obj.material.needsUpdate = true;
+      });
+    }
+    this.sunLight.castShadow = shadowsOn;
+    if (shadowsOn && this.sunLight.shadow.mapSize.x !== preset.shadowMapSize) {
+      this.sunLight.shadow.mapSize.set(preset.shadowMapSize, preset.shadowMapSize);
+      if (this.sunLight.shadow.map) {
+        this.sunLight.shadow.map.dispose();
+        this.sunLight.shadow.map = null;
+      }
+    }
+  }
+
+  /** Draw calls do último frame (medição p/ qualidade adaptativa). */
+  get drawCalls() {
+    return this.renderer.info?.render?.calls ?? 0;
   }
 
   resize() {
