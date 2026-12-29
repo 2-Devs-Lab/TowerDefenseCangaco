@@ -1,0 +1,251 @@
+import { Enemy } from '../entities/Enemy.js';
+import { GAME_PHASE } from '../core/GameState.js';
+import { computeStars } from '../campaign/BalanceCurves.js';
+
+/**
+ * Gerenciador das 10 ondas de um nível:
+ * - Spawn determinístico por grupos e intervalos
+ * - Chamada manual ("Próxima Onda") + modo Auto-Call opcional
+ * - Detecção de fim de onda, bônus de onda e vitória do nível (com cálculo de 1–3 estrelas)
+ */
+export class WaveSystem {
+  constructor({ scene, pathSystem, gameState, economySystem, soundManager, eventBus }) {
+    this.scene = scene;
+    this.pathSystem = pathSystem;
+    this.gameState = gameState;
+    this.economySystem = economySystem;
+    this.soundManager = soundManager;
+    this.eventBus = eventBus;
+
+    this.levelConfig = null;
+    this.waves = [];
+    this.enemies = [];
+
+    this.currentWaveIndex = -1; // 0..9
+    this.waveActive = false;
+    this.spawnQueue = [];
+    this.spawnTimer = 0;
+    this.autoCallTimer = 0;
+    this.autoCallDelay = 4.5;
+    this._routeAlternate = 0;
+    this.levelKills = 0;
+    this.levelBossKills = 0;
+  }
+
+  loadLevel(levelConfig, waves) {
+    this.clear();
+    this.levelConfig = levelConfig;
+    this.waves = waves;
+    this.currentWaveIndex = -1;
+    this.waveActive = false;
+    this.autoCallTimer = 0;
+    this.levelKills = 0;
+    this.levelBossKills = 0;
+  }
+
+  hasNextWave() {
+    return this.currentWaveIndex + 1 < this.waves.length;
+  }
+
+  canStartNextWave() {
+    if (!this.hasNextWave()) return false;
+    if (this.gameState.phase === GAME_PHASE.VICTORY || this.gameState.phase === GAME_PHASE.DEFEAT) return false;
+    // Permite chamar próxima onda quando a atual acabou de spawnar ou não está ativa
+    return !this.waveActive || this.spawnQueue.length === 0;
+  }
+
+  startNextWave(isManual = true) {
+    if (!this.canStartNextWave()) return false;
+
+    // Bônus por chamar onda antecipadamente se ainda havia contagem de auto-call ou inimigos em campo
+    if (isManual && this.currentWaveIndex >= 0 && (this.autoCallTimer > 0.5 || this.enemies.length > 0)) {
+      const earlySec = this.autoCallTimer > 0 ? this.autoCallTimer : 2.5;
+      const bonus = this.economySystem.rewardEarlyCall(this.levelConfig.level, earlySec);
+      this.eventBus.emit('ui:toast', { message: `Chamada antecipada! +${bonus} Réis` });
+    }
+
+    this.autoCallTimer = 0;
+    this.currentWaveIndex += 1;
+    const waveDef = this.waves[this.currentWaveIndex];
+    this.waveActive = true;
+
+    this.gameState.setWave(waveDef.wave);
+    if (this.gameState.phase === GAME_PHASE.PREPARING) {
+      this.gameState.setPhase(GAME_PHASE.PLAYING);
+    }
+
+    // Monta fila plana de spawns com timestamps relativos
+    let cursor = 0;
+    const queue = [];
+    for (const group of waveDef.groups) {
+      cursor += group.delayBefore || 0;
+      for (let i = 0; i < group.count; i++) {
+        queue.push({
+          delay: i === 0 ? (group.delayBefore || 0) : group.interval,
+          typeId: group.typeId,
+          stats: group.stats,
+          routeMode: group.routeMode,
+          bossTitle: group.bossTitle || null,
+          ability: group.ability || null,
+        });
+        cursor += group.interval;
+      }
+    }
+    this.spawnQueue.push(...queue);
+    this.spawnTimer = 0.05;
+
+    this.soundManager?.playWaveStart(waveDef.hasBoss);
+    this.eventBus.emit('wave:started', {
+      wave: waveDef.wave,
+      totalWaves: this.waves.length,
+      hasBoss: waveDef.hasBoss,
+      hasRegionalBoss: waveDef.hasRegionalBoss,
+    });
+
+    if (waveDef.hasRegionalBoss) {
+      this.eventBus.emit('ui:toast', {
+        message: `⚠️ Chefe de Região: ${this.levelConfig.regionalBoss?.title || 'Líder do Bando'}!`,
+        type: 'boss',
+      });
+    } else if (waveDef.hasBoss) {
+      this.eventBus.emit('ui:toast', {
+        message: `⚠️ Chefe de Bando na Onda ${waveDef.wave}!`,
+        type: 'boss',
+      });
+    }
+
+    return true;
+  }
+
+  _spawnNextEnemy() {
+    const item = this.spawnQueue.shift();
+    if (!item) return;
+
+    const routeCount = this.pathSystem.getRouteCount();
+    let routeIndex = 0;
+    if (routeCount > 1) {
+      routeIndex = this._routeAlternate % routeCount;
+      this._routeAlternate += 1;
+    }
+
+    const enemy = new Enemy({
+      typeId: item.typeId,
+      stats: item.stats,
+      routeIndex,
+      bossTitle: item.bossTitle,
+      ability: item.ability,
+    });
+
+    const start = this.pathSystem.sample(routeIndex, 0);
+    enemy.mesh.position.set(start.x, 0, start.z);
+    enemy.mesh.rotation.y = start.yaw;
+
+    this.scene.add(enemy.mesh);
+    this.enemies.push(enemy);
+  }
+
+  update(dt, vfxSystem, villageController, camera) {
+    // 1. Spawner da onda atual
+    if (this.spawnQueue.length > 0) {
+      this.spawnTimer -= dt;
+      while (this.spawnQueue.length > 0 && this.spawnTimer <= 0) {
+        this._spawnNextEnemy();
+        if (this.spawnQueue.length > 0) {
+          this.spawnTimer += Math.max(0.08, this.spawnQueue[0].delay);
+        }
+      }
+    }
+
+    // 2. Atualiza todos os inimigos em campo
+    for (let i = this.enemies.length - 1; i >= 0; i--) {
+      const e = this.enemies[i];
+      if (e.alive) {
+        e.update(dt, this.pathSystem, this.enemies, vfxSystem, this.eventBus);
+        e.updateHealthBarVisual(camera);
+      }
+
+      if (!e.alive) {
+        if (e.reachedVillage) {
+          this.gameState.damageVillage(e.villageDamage);
+          villageController?.triggerDamageFlash();
+          this.soundManager?.playVillageHit();
+          this.eventBus.emit('village:damaged', {
+            enemy: e,
+            damage: e.villageDamage,
+            lives: this.gameState.lives,
+          });
+        } else {
+          this.levelKills += 1;
+          if (e.isBoss) this.levelBossKills += 1;
+        }
+        e.dispose(this.scene);
+        this.enemies.splice(i, 1);
+      }
+    }
+
+    // 3. Verifica conclusão da onda atual
+    if (this.waveActive && this.spawnQueue.length === 0 && this.enemies.length === 0) {
+      this.waveActive = false;
+      const finishedWave = this.waves[this.currentWaveIndex];
+      if (finishedWave && this.gameState.lives > 0) {
+        const bonus = this.economySystem.rewardWaveCompletion(finishedWave.completionBonus);
+        this.eventBus.emit('wave:completed', {
+          wave: finishedWave.wave,
+          bonus,
+        });
+
+        if (!this.hasNextWave()) {
+          // Vitória do nível!
+          const levelBonus = this.economySystem.rewardLevelCompletion(this.levelConfig.level);
+          const stars = computeStars(this.gameState.lives, this.gameState.maxLives);
+          this.gameState.setPhase(GAME_PHASE.VICTORY);
+          this.soundManager?.playVictory();
+          this.eventBus.emit('level:victory', {
+            level: this.levelConfig.level,
+            stars,
+            levelBonus,
+            kills: this.levelKills,
+            bossKills: this.levelBossKills,
+            livesRemaining: this.gameState.lives,
+            maxLives: this.gameState.maxLives,
+          });
+        } else if (this.gameState.autoCall) {
+          this.autoCallTimer = this.autoCallDelay;
+        }
+      }
+    }
+
+    // 4. Contagem regressiva de Auto-Call
+    if (!this.waveActive && this.gameState.autoCall && this.hasNextWave() && this.currentWaveIndex >= 0) {
+      if (this.autoCallTimer <= 0) {
+        this.autoCallTimer = this.autoCallDelay;
+      }
+      this.autoCallTimer -= dt;
+      if (this.autoCallTimer <= 0) {
+        this.startNextWave(false);
+      }
+    }
+  }
+
+  getActiveBoss() {
+    let best = null;
+    for (const e of this.enemies) {
+      if (e.alive && e.isBoss) {
+        if (!best || e.isRegionalBoss || e.progress > best.progress) {
+          best = e;
+        }
+      }
+    }
+    return best;
+  }
+
+  clear() {
+    for (const e of this.enemies) {
+      e.dispose(this.scene);
+    }
+    this.enemies = [];
+    this.spawnQueue = [];
+    this.waveActive = false;
+    this.autoCallTimer = 0;
+  }
+}
