@@ -10,7 +10,7 @@
       <canvas
         id="game-canvas"
         role="img"
-        aria-label="Mapa 3D do jogo Volante do Sertão. Use os botões da tela para construir torres e iniciar ondas."
+        aria-label="Mapa 3D do jogo Volante do Sertão. Use os botões da tela para posicionar personagens e iniciar ondas."
       ></canvas>
 
       <!-- Camada de números flutuantes (dano, crítico, +Réis) -->
@@ -80,7 +80,7 @@
             class="cordel-btn gold"
             id="btn-shop"
             aria-label="Abrir a Armaria"
-            title="Armaria: desbloquear níveis de torres com Créditos"
+            title="Armaria: desbloquear evoluções dos personagens com Créditos"
           >
             🏪 Armaria
           </button>
@@ -171,10 +171,10 @@
       <!-- Notificações rápidas -->
       <div class="toast-container" id="toast-container"></div>
 
-      <!-- Painel Flutuante da Torre Selecionada -->
+      <!-- Painel Flutuante do Personagem Selecionado -->
       <aside class="cordel-panel tower-inspector hidden" id="tower-inspector"></aside>
 
-      <!-- Barra Inferior: Torres + Chamada de Ondas -->
+      <!-- Painel lateral de personagens (roster) + Chamada de Ondas -->
       <footer class="hud-bottom">
         <div class="cordel-panel tower-dock" id="tower-dock"></div>
         <div class="cordel-panel wave-cta-panel">
@@ -193,9 +193,9 @@
           <button
             class="cordel-btn"
             id="btn-toggle-menus"
-            aria-label="Esconder menus, deixando só as torres e o botão de onda"
+            aria-label="Esconder menus, deixando só os personagens e o botão de onda"
             aria-pressed="false"
-            title="Esconder/mostrar menus (H). Torres e onda ficam sempre visíveis."
+            title="Esconder/mostrar menus (H). Personagens e onda ficam sempre visíveis."
           >
             🙈 Esconder menus
           </button>
@@ -203,7 +203,7 @@
       </footer>
 
       <div class="cordel-panel camera-hint">
-        Scroll ou pinça: Zoom · Botão direito ou dois dedos: Girar · 1–6: Torres · N: Onda
+        Ângulo travado · Scroll ou pinça: Zoom · 1–6: Personagens · N: Onda · H: Menus
       </div>
 
       <!-- Modal Seletor de 100 Níveis -->
