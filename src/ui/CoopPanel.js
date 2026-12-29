@@ -28,6 +28,10 @@ export class CoopPanel {
 
   setRoom(room, meId) {
     this.room = room;
+    if (!room) {
+      this.chatLog = [];
+      this.meId = null;
+    }
     if (meId) this.meId = meId;
     if (this.visible) this.render();
     this._renderBattleBar();
