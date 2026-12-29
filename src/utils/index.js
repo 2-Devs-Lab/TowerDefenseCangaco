@@ -9,3 +9,4 @@ export {
   lerpAngle,
   projectWorldToScreen,
 } from './MathUtils.js';
+export { elasticOut, easeOutCubic, popScale, prefersReducedMotion } from './Juice.js';

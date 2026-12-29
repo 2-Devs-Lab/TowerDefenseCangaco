@@ -17,6 +17,7 @@ export class HudController {
 
     this._el = {
       lives: document.getElementById('hud-lives'),
+      damageFlash: document.getElementById('damage-flash'),
       reis: document.getElementById('hud-reis'),
       credits: document.getElementById('hud-credits'),
       level: document.getElementById('hud-level'),
@@ -288,7 +289,27 @@ export class HudController {
     );
   }
 
+  _pulse(el, cls) {
+    if (!el) return;
+    el.classList.remove(cls);
+    // Reinicia a animação mesmo em pulsos seguidos.
+    void el.offsetWidth;
+    el.classList.add(cls);
+    setTimeout(() => el.classList.remove(cls), 380);
+  }
+
   _updateStats() {
+    // Juice (issue #95): chip pula ao ganhar réis; vida perdida pulsa
+    // em vermelho e acende a vinheta de dano.
+    if (this._lastReis !== undefined && this.gameState.reis > this._lastReis) {
+      this._pulse(this._el.reis, 'pop-gain');
+    }
+    if (this._lastLives !== undefined && this.gameState.lives < this._lastLives) {
+      this._pulse(this._el.lives, 'pop-hurt');
+      this._pulse(this._el.damageFlash, 'on');
+    }
+    this._lastReis = this.gameState.reis;
+    this._lastLives = this.gameState.lives;
     if (this._el.lives) {
       this._el.lives.textContent = `❤️ ${this.gameState.lives}/${this.gameState.maxLives}`;
     }

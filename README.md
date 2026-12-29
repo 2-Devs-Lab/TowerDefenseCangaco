@@ -81,6 +81,14 @@ Na partida coop o **mapa é maior** (26×26 a 34×34 conforme o bando, grade mai
 
 O servidor é a autoridade da sala: valida login, posicionamento, Réis, poderes (estoque baixado no banco), ondas, vidas e resultado, com rate limit de criação/entrada e salas expirando. O tempo real usa SSE + POST no servidor atual, sem dependência nova; recarregar a página volta para a sala pelo link com código.
 
+## Visual Harmonizado e Fluidez (issue #95)
+
+O jogo usa uma **paleta fechada do sertão** ([src/scene/Palette.js](src/scene/Palette.js)) como fonte única de cor: neutros quentes (areia, couro, nanquim, pergaminho) seguram mapa e interface, e acentos saturados identificam cada personagem (aura, lenço e cartão na mesma cor), os mobs e os estados (vida, escudo, perigo). Os 5 biomas foram clareados e harmonizados, com **caminho claro, largo e legível** cuja largura escala no mapa maior do coop, fundo com menos ruído e vinheta suave — nada compete com a ação.
+
+Personagens e mobs têm **contorno escuro fino consistente**, **sombra redonda suave** no chão e proporções um pouco mais fofas (cabeça maior, corpo mais largo), mantendo a evolução visual por nível/especialização. A interface ganhou **micro-animações elásticas**: pop ao colocar/evoluir/vender personagem, chip de Réis pulando ao ganhar, vinheta vermelha e chip de vidas ao tomar dano, botões e cartões que respondem ao toque, modais e telas entrando com pop e números flutuantes com entrada elástica — tudo respeitando `prefers-reduced-motion`.
+
+A **qualidade é adaptativa automática** ([src/core/AdaptiveQuality.js](src/core/AdaptiveQuality.js)): o FPS real sobe/desce degraus (resolução, sombra projetada e tamanho do mapa de sombra, teto de efeitos, poeira/aves e números flutuantes) com histerese para não oscilar, mirando 60fps em onda cheia e no coop. No degrau baixo a sombra projetada sai, mas a sombra redonda de contato continua ancorando os bonecos.
+
 ## Desafio Diário Compartilhado (issue #76)
 
 Todo dia um desafio novo, **igual para todo mundo**: a seed deriva só da data civil em `America/Sao_Paulo`, então mapa, modificador e ondas são os mesmos para quem jogar naquele dia. O cartão **Desafio do Dia** na HUD mostra nível equivalente, modificador, seu melhor resultado, contagem regressiva para o próximo desafio e os contadores da comunidade. Dá para compartilhar o resultado em versos de cordel (Web Share API, com copiar texto como fallback) e o link `?desafio=AAAA-MM-DD` abre direto o desafio daquela data — histórico vale, data futura não. O resultado **não afeta a campanha** (sem créditos, estrelas ou progresso), mas alimenta três conquistas próprias: primeiro desafio, primeira vitória e 3 dias seguidos.

@@ -1,10 +1,13 @@
 import * as THREE from 'three';
 import {
   createCartoonMesh,
+  createContactShadow,
   createTowerAura,
   getToonMaterial,
   trimSmallMeshShadows,
 } from '../scene/ToonMaterials.js';
+import { ARCHETYPE_COLORS, cssColor } from '../scene/Palette.js';
+import { popScale, prefersReducedMotion } from '../utils/Juice.js';
 import { getWoodPlanksTexture, getFaceTexture } from '../scene/ProceduralTextures.js';
 
 let _nextTowerId = 1;
@@ -28,8 +31,8 @@ export const TOWER_DEFS = Object.freeze({
     icon: '🤠',
     description: 'Rifle rápido de longo alcance contra alvo único.',
     damageType: 'ballistic',
-    auraColor: 0xf5b942,
-    cssColor: '#f5b942',
+    auraColor: ARCHETYPE_COLORS.volante,
+    cssColor: '#b97a12',
     cost: 60,
     upgradeCosts: [75, 125],
     specCost: 220,
@@ -78,8 +81,8 @@ export const TOWER_DEFS = Object.freeze({
     icon: '💥',
     description: 'Explosão em área com fumaça densa contra grupos.',
     damageType: 'explosive',
-    auraColor: 0xe84a27,
-    cssColor: '#e84a27',
+    auraColor: ARCHETYPE_COLORS.bacamarte,
+    cssColor: cssColor(ARCHETYPE_COLORS.bacamarte),
     cost: 90,
     upgradeCosts: [105, 165],
     specCost: 270,
@@ -126,8 +129,8 @@ export const TOWER_DEFS = Object.freeze({
     icon: '🪢',
     description: 'Dano leve e reduz a velocidade dos invasores no trecho.',
     damageType: 'control',
-    auraColor: 0x36c2b4,
-    cssColor: '#36c2b4',
+    auraColor: ARCHETYPE_COLORS.lacador,
+    cssColor: cssColor(ARCHETYPE_COLORS.lacador),
     cost: 70,
     upgradeCosts: [80, 130],
     specCost: 225,
@@ -177,8 +180,8 @@ export const TOWER_DEFS = Object.freeze({
     icon: '💣',
     description: 'Dano massivo e perfurante contra blindados e chefes.',
     damageType: 'pierce',
-    auraColor: 0xb44cff,
-    cssColor: '#b44cff',
+    auraColor: ARCHETYPE_COLORS.canhao,
+    cssColor: cssColor(ARCHETYPE_COLORS.canhao),
     cost: 125,
     upgradeCosts: [145, 220],
     specCost: 340,
@@ -224,8 +227,8 @@ export const TOWER_DEFS = Object.freeze({
     icon: '🔭',
     description: 'Tiro lento de alcance enorme e crítico alto contra alvos valiosos.',
     damageType: 'ballistic',
-    auraColor: 0x4da3ff,
-    cssColor: '#4da3ff',
+    auraColor: ARCHETYPE_COLORS.luneta,
+    cssColor: cssColor(ARCHETYPE_COLORS.luneta),
     unlockAchievementId: 'nivel-25',
     unlockLabel: 'Conclua o nível 25',
     cost: 150,
@@ -276,8 +279,8 @@ export const TOWER_DEFS = Object.freeze({
     icon: '🙏',
     description: 'Jatos de água em área que encharcam e desaceleram o bando inteiro.',
     damageType: 'control',
-    auraColor: 0x2ec4b6,
-    cssColor: '#2ec4b6',
+    auraColor: ARCHETYPE_COLORS.cisterna,
+    cssColor: cssColor(ARCHETYPE_COLORS.cisterna),
     unlockAchievementId: 'nivel-50',
     unlockLabel: 'Conclua o nível 50',
     cost: 110,
@@ -332,8 +335,8 @@ export const TOWER_DEFS = Object.freeze({
     icon: '🔫',
     description: 'Dois revólveres e tiro rapidíssimo de perto. Mudou de lado, não de mira.',
     damageType: 'ballistic',
-    auraColor: 0xff8c42,
-    cssColor: '#ff8c42',
+    auraColor: ARCHETYPE_COLORS.arrependido,
+    cssColor: cssColor(ARCHETYPE_COLORS.arrependido),
     unlockAchievementId: 'nivel-10',
     unlockLabel: 'Conclua o nível 10',
     cost: 95,
@@ -385,8 +388,8 @@ export const TOWER_DEFS = Object.freeze({
     description: 'O baião acelera o gatilho dos aliados no alcance. Tiro fraco, moral alta.',
     damageType: 'support',
     role: 'buff',
-    auraColor: 0xffd23f,
-    cssColor: '#e8b400',
+    auraColor: ARCHETYPE_COLORS.sanfoneiro,
+    cssColor: '#c23a6b',
     unlockAchievementId: 'nivel-35',
     unlockLabel: 'Conclua o nível 35',
     cost: 120,
@@ -435,8 +438,8 @@ export const TOWER_DEFS = Object.freeze({
     description: 'Chá de ervas e reza forte: recupera vidas da vila aos poucos.',
     damageType: 'support',
     role: 'heal',
-    auraColor: 0x7bc950,
-    cssColor: '#5da83a',
+    auraColor: ARCHETYPE_COLORS.curandeira,
+    cssColor: '#3d7a1e',
     unlockAchievementId: 'nivel-65',
     unlockLabel: 'Conclua o nível 65',
     cost: 130,
@@ -488,8 +491,8 @@ export const TOWER_DEFS = Object.freeze({
     damageType: 'ballistic',
     role: 'hero',
     maxPerMatch: 1,
-    auraColor: 0xffd700,
-    cssColor: '#c99700',
+    auraColor: ARCHETYPE_COLORS.lampiao,
+    cssColor: '#b8860b',
     unlockAchievementId: 'nivel-85',
     unlockLabel: 'Conclua o nível 85',
     cost: 450,
@@ -762,7 +765,8 @@ export class Tower {
         { thickness: 0.026, ...opts }
       );
 
-    // Aura + esteira de palha onde o personagem pisa (pegada da antiga torre).
+    // Sombra redonda suave + aura + esteira onde o personagem pisa.
+    this.mesh.add(createContactShadow(0.62, 0.52, 0.36));
     const aura = createTowerAura(this.def.auraColor, 1.05 + tier * 0.06);
     this.mesh.add(aura);
     this._aura = aura;
@@ -787,23 +791,51 @@ export class Tower {
 
     // Paleta por arquétipo: gibão, chapéu e lenço bem distintos no mapa.
     const look = {
-      volante: { coat: 0x8f5b32, hat: 0x734220, scarf: 0xd93c2a, pants: 0x5a4632 },
-      bacamarte: { coat: 0x7a3320, hat: 0x4c2c18, scarf: 0xf5b942, pants: 0x4a3826 },
-      lacador: { coat: 0x9a6a35, hat: 0x6b4423, scarf: 0x36c2b4, pants: 0x6e5638 },
-      canhao: { coat: 0x51495c, hat: 0x38303f, scarf: 0xb44cff, pants: 0x40364c },
-      luneta: { coat: 0x35506b, hat: 0xd9c28f, scarf: 0x4da3ff, pants: 0x3c4a55 },
-      cisterna: { coat: 0xf0e6d2, hat: 0xd9c28f, scarf: 0x2ec4b6, pants: 0x8a7a5c },
-      arrependido: { coat: 0x6e3b1f, hat: 0x3d2413, scarf: 0xff8c42, pants: 0x4a3826 },
-      sanfoneiro: { coat: 0xb03a5b, hat: 0xe8dcc0, scarf: 0xffd23f, pants: 0x5a4632 },
-      curandeira: { coat: 0x4e7a3a, hat: 0xe8dcc0, scarf: 0x7bc950, pants: 0x6e5638 },
-      lampiao: { coat: 0x2e4a3a, hat: 0x1f3328, scarf: 0xffd700, pants: 0x3a3a2e },
+      volante: { coat: 0x8f5b32, hat: 0x734220, scarf: ARCHETYPE_COLORS.volante, pants: 0x5a4632 },
+      bacamarte: {
+        coat: 0x7a3320,
+        hat: 0x4c2c18,
+        scarf: ARCHETYPE_COLORS.bacamarte,
+        pants: 0x4a3826,
+      },
+      lacador: { coat: 0x9a6a35, hat: 0x6b4423, scarf: ARCHETYPE_COLORS.lacador, pants: 0x6e5638 },
+      canhao: { coat: 0x51495c, hat: 0x38303f, scarf: ARCHETYPE_COLORS.canhao, pants: 0x40364c },
+      luneta: { coat: 0x35506b, hat: 0xd9c28f, scarf: ARCHETYPE_COLORS.luneta, pants: 0x3c4a55 },
+      cisterna: {
+        coat: 0xf0e6d2,
+        hat: 0xd9c28f,
+        scarf: ARCHETYPE_COLORS.cisterna,
+        pants: 0x8a7a5c,
+      },
+      arrependido: {
+        coat: 0x6e3b1f,
+        hat: 0x3d2413,
+        scarf: ARCHETYPE_COLORS.arrependido,
+        pants: 0x4a3826,
+      },
+      sanfoneiro: {
+        coat: 0xb03a5b,
+        hat: 0xe8dcc0,
+        scarf: ARCHETYPE_COLORS.sanfoneiro,
+        pants: 0x5a4632,
+      },
+      curandeira: {
+        coat: 0x4e7a3a,
+        hat: 0xe8dcc0,
+        scarf: ARCHETYPE_COLORS.curandeira,
+        pants: 0x6e5638,
+      },
+      lampiao: { coat: 0x2e4a3a, hat: 0x1f3328, scarf: ARCHETYPE_COLORS.lampiao, pants: 0x3a3a2e },
     }[this.typeId];
     const kneeling = this.typeId === 'luneta';
     const robe = this.typeId === 'cisterna' || this.typeId === 'curandeira';
 
     const hero = new THREE.Group();
     const scaleBoost = 1 + (tier - 1) * 0.05 + this.overchargeRank * 0.016;
-    hero.scale.setScalar(scaleBoost);
+    // Proporção mais fofa/legível: um pouco mais largo que alto.
+    this._heroBaseScale = { x: scaleBoost * 1.05, y: scaleBoost * 0.97, z: scaleBoost * 1.05 };
+    hero.scale.set(this._heroBaseScale.x, this._heroBaseScale.y, this._heroBaseScale.z);
+    this._popAge = 0; // pop elástico ao colocar/evoluir (issue #95)
     this.mesh.add(hero);
     this._turret = hero;
     this._turretBaseY = 0;
@@ -897,7 +929,7 @@ export class Tower {
     scarf.rotation.x = Math.PI / 2;
     scarf.position.y = shoulderY + 0.04;
     hero.add(scarf);
-    const head = M('char_head', new THREE.SphereGeometry(0.24, 11, 9), 0xffffff, {
+    const head = M('char_head', new THREE.SphereGeometry(0.27, 11, 9), 0xffffff, {
       thickness: 0.034,
       map: getFaceTexture('volante'),
     });
@@ -1221,10 +1253,15 @@ export class Tower {
       this._crystalBaseY = shoulderY + 0.85;
     } else if (this.typeId === 'curandeira') {
       // Cesto de ervas, garrafada verde e cruz de palha: cura da vila.
-      const basket = M('char_herb_basket', new THREE.CylinderGeometry(0.3, 0.22, 0.3, 9), 0xffffff, {
-        thickness: 0.026,
-        map: woodTex,
-      });
+      const basket = M(
+        'char_herb_basket',
+        new THREE.CylinderGeometry(0.3, 0.22, 0.3, 9),
+        0xffffff,
+        {
+          thickness: 0.026,
+          map: woodTex,
+        }
+      );
       basket.position.set(-0.58, 0.18, 0.34);
       hero.add(basket);
       for (let i = 0; i < 5; i++) {
@@ -1258,17 +1295,27 @@ export class Tower {
       addStock(0.52);
       addBarrel(1.05 + (tier >= 3 ? 0.2 : 0), 0.05, 0, 0.04, 0.58);
       for (const rot of [0.62, -0.62]) {
-        const band = M('char_lampiao_bandolier', new THREE.TorusGeometry(0.38, 0.06, 6, 14), 0xd8a33a, {
-          thickness: 0.02,
-        });
+        const band = M(
+          'char_lampiao_bandolier',
+          new THREE.TorusGeometry(0.38, 0.06, 6, 14),
+          0xd8a33a,
+          {
+            thickness: 0.02,
+          }
+        );
         band.rotation.set(Math.PI / 2.35, 0, rot);
         band.position.y = hipY + 0.34;
         hero.add(band);
       }
       for (const side of [-1, 1]) {
-        const lens = M('char_lampiao_glasses', new THREE.TorusGeometry(0.085, 0.018, 6, 12), 0x2c2c30, {
-          thickness: 0.008,
-        });
+        const lens = M(
+          'char_lampiao_glasses',
+          new THREE.TorusGeometry(0.085, 0.018, 6, 12),
+          0x2c2c30,
+          {
+            thickness: 0.008,
+          }
+        );
         lens.position.set(side * 0.11, shoulderY + 0.3, 0.23);
         hero.add(lens);
       }
@@ -1420,12 +1467,18 @@ export class Tower {
     if (this._weapon) {
       this._weapon.position.z = this._weaponBaseZ - this._recoil * 0.12;
     }
-    if (this._recoil > 0 && this._turret) {
-      this._recoil = Math.max(0, this._recoil - dt * 6);
+    if (this._turret) {
+      if (this._recoil > 0) this._recoil = Math.max(0, this._recoil - dt * 6);
+      this._popAge = (this._popAge ?? 1) + dt;
+      const reduced = prefersReducedMotion();
+      const pop = reduced ? 1 : popScale(this._popAge, 0.34, 0.16);
       const kick = 1 + this._recoil * 0.14;
-      this._turret.scale.set(1 / Math.sqrt(kick), kick, 1 / Math.sqrt(kick));
-    } else if (this._turret) {
-      this._turret.scale.set(1, 1, 1);
+      const base = this._heroBaseScale || { x: 1, y: 1, z: 1 };
+      this._turret.scale.set(
+        (base.x * pop) / Math.sqrt(kick),
+        base.y * pop * kick,
+        (base.z * pop) / Math.sqrt(kick)
+      );
     }
   }
 }

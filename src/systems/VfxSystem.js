@@ -10,6 +10,7 @@ export class VfxSystem {
     this.reducedMotion =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    this._baseMaxEffects = maxEffects;
     this.maxEffects = this.reducedMotion ? Math.min(maxEffects, 36) : maxEffects;
     this._effects = [];
     this._pool = [];
@@ -17,6 +18,13 @@ export class VfxSystem {
     this._sphereGeom = new THREE.SphereGeometry(0.32, 8, 6);
     this._ringGeom = new THREE.RingGeometry(0.65, 1.0, 20);
     this._ringGeom.rotateX(-Math.PI / 2);
+  }
+
+  /** Qualidade adaptativa: escala o teto de efeitos simultâneos. */
+  setQuality(effectScale = 1) {
+    const cap = Math.max(12, Math.round(this._baseMaxEffects * effectScale));
+    this.maxEffects = this.reducedMotion ? Math.min(cap, 36) : cap;
+    this._trimOverflow();
   }
 
   _acquire(geom) {

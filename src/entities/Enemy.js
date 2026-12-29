@@ -5,6 +5,7 @@ import {
   trimSmallMeshShadows,
 } from '../scene/ToonMaterials.js';
 import { getFaceTexture, getLeatherTexture } from '../scene/ProceduralTextures.js';
+import { ENEMY_COLORS, PALETTE, STATE_COLORS } from '../scene/Palette.js';
 
 let _nextEnemyId = 1;
 const _geomCache = new Map();
@@ -104,11 +105,21 @@ export class Enemy {
 
     // Cores bem distintas por tipo (issue #81): dá para ler a horda de longe.
     const palettes = {
-      cabra: { coat: '#9a5a2e', pants: 0x6b4426, scarf: 0xe03a26, hat: 0x7a4a22 },
-      coiteiro: { coat: '#5f7a4a', pants: 0x44543a, scarf: 0x2fb8d9, hat: 0x6b4a26 },
-      rifle: { coat: '#4a3f52', pants: 0x332b3a, scarf: 0xf2a41c, hat: 0x3d2c1c },
-      chefe_bando: { coat: '#5c2418', pants: 0x331812, scarf: 0xe01f1f, hat: 0x4a2410 },
-      chefe_regiao: { coat: '#2e1a24', pants: 0x1d1016, scarf: 0xffc21c, hat: 0x331a0d },
+      cabra: { coat: '#9a5a2e', pants: 0x6b4426, scarf: ENEMY_COLORS.cabra, hat: 0x7a4a22 },
+      coiteiro: { coat: '#5f7a4a', pants: 0x44543a, scarf: ENEMY_COLORS.coiteiro, hat: 0x6b4a26 },
+      rifle: { coat: '#4a3f52', pants: 0x332b3a, scarf: ENEMY_COLORS.rifle, hat: 0x3d2c1c },
+      chefe_bando: {
+        coat: '#5c2418',
+        pants: 0x331812,
+        scarf: ENEMY_COLORS.chefe_bando,
+        hat: 0x4a2410,
+      },
+      chefe_regiao: {
+        coat: '#2e1a24',
+        pants: 0x1d1016,
+        scarf: ENEMY_COLORS.chefe_regiao,
+        hat: 0x331a0d,
+      },
     };
     const pal = palettes[this.typeId] || palettes.cabra;
     const leatherTex = getLeatherTexture(pal.coat);
@@ -650,7 +661,7 @@ export class Enemy {
       }
     }
     // Manta colorida listrada sobre o lombo do boi.
-    const blanketColors = [0xc92c28, 0xf2a41c, 0x2fa8c9];
+    const blanketColors = [PALETTE.red, PALETTE.gold, PALETTE.sky];
     blanketColors.forEach((color, i) => {
       const stripe = createCartoonMesh(
         cachedGeom('ox_blanket_stripe', () => new THREE.BoxGeometry(0.78, 0.07, 0.3)),
@@ -842,14 +853,14 @@ export class Enemy {
 
     const bg = new THREE.Mesh(
       new THREE.PlaneGeometry(width + 0.08, height + 0.06),
-      new THREE.MeshBasicMaterial({ color: 0x241610, side: THREE.DoubleSide })
+      new THREE.MeshBasicMaterial({ color: PALETTE.ink, side: THREE.DoubleSide })
     );
     group.add(bg);
 
     const fill = new THREE.Mesh(
       new THREE.PlaneGeometry(width, height),
       new THREE.MeshBasicMaterial({
-        color: this.isBoss ? 0xe53935 : 0x52c445,
+        color: this.isBoss ? STATE_COLORS.hpLow : STATE_COLORS.hpGood,
         side: THREE.DoubleSide,
       })
     );
@@ -876,15 +887,15 @@ export class Enemy {
     this._hpFill.position.x = -((1 - ratio) * this._hpBarWidth) / 2;
 
     if (this.shieldHp > 0) {
-      this._hpFill.material.color.setHex(0xf7cf47);
+      this._hpFill.material.color.setHex(STATE_COLORS.shield);
     } else if (this.isBoss) {
-      this._hpFill.material.color.setHex(0xe53935);
+      this._hpFill.material.color.setHex(STATE_COLORS.hpLow);
     } else if (ratio > 0.5) {
-      this._hpFill.material.color.setHex(0x52c445);
+      this._hpFill.material.color.setHex(STATE_COLORS.hpGood);
     } else if (ratio > 0.25) {
-      this._hpFill.material.color.setHex(0xf2a922);
+      this._hpFill.material.color.setHex(STATE_COLORS.hpMid);
     } else {
-      this._hpFill.material.color.setHex(0xe04030);
+      this._hpFill.material.color.setHex(STATE_COLORS.hpLow);
     }
   }
 
