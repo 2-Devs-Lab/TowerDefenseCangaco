@@ -37,17 +37,8 @@ export class IsometricCamera {
     this.zoom = this.defaultZoom;
     this.targetZoom = this.defaultZoom;
 
-    const aspect =
-      (canvas.clientWidth || window.innerWidth) /
-      Math.max(1, canvas.clientHeight || window.innerHeight);
-    this.camera = new THREE.OrthographicCamera(
-      (-this.frustumSize * aspect) / 2,
-      (this.frustumSize * aspect) / 2,
-      this.frustumSize / 2,
-      -this.frustumSize / 2,
-      0.1,
-      120
-    );
+    this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 120);
+    this.resize(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight);
 
     this._isRotating = false;
     this._lastPointerX = 0;
@@ -153,10 +144,16 @@ export class IsometricCamera {
 
   resize(width, height) {
     const aspect = width / Math.max(1, height);
-    this.camera.left = (-this.frustumSize * aspect) / 2;
-    this.camera.right = (this.frustumSize * aspect) / 2;
-    this.camera.top = this.frustumSize / 2;
-    this.camera.bottom = -this.frustumSize / 2;
+    // Em retrato estreito, amplia o frustum para a largura útil do mapa
+    // não ficar cortada (o jogador ainda pode dar zoom com pinça/scroll).
+    const effectiveFrustum =
+      aspect < 1
+        ? Math.min(30, Math.max(this.frustumSize, 13 / Math.max(aspect, 0.4)))
+        : this.frustumSize;
+    this.camera.left = (-effectiveFrustum * aspect) / 2;
+    this.camera.right = (effectiveFrustum * aspect) / 2;
+    this.camera.top = effectiveFrustum / 2;
+    this.camera.bottom = -effectiveFrustum / 2;
     this.camera.updateProjectionMatrix();
   }
 
