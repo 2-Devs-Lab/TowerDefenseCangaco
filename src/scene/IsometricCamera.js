@@ -15,6 +15,7 @@ export class IsometricCamera {
   constructor(canvas, options = {}) {
     this.canvas = canvas;
     this.frustumSize = options.frustumSize ?? 19.5;
+    this.mapSize = options.mapSize ?? 22;
     this.distance = options.distance ?? 34;
     this.target = new THREE.Vector3(0, 0, 0);
 
@@ -84,11 +85,19 @@ export class IsometricCamera {
     this.canvas.addEventListener('wheel', this._onWheel, { passive: false });
   }
 
+  /** Coop: mapa maior continua inteiro na tela (frustum acompanha). */
+  setMapSize(mapSize) {
+    this.mapSize = Math.max(22, Math.min(40, Number(mapSize) || 22));
+    this.frustumSize = 19.5 * (this.mapSize / 22);
+    this.resize(this.canvas.clientWidth || window.innerWidth, this.canvas.clientHeight || window.innerHeight);
+  }
+
   resize(width, height) {
     const aspect = width / Math.max(1, height);
     // Mapa inteiro sempre enquadrado: em retrato estreito o frustum cresce
-    // para caber a largura do tabuleiro (22) sem cortar as bordas.
-    const effectiveFrustum = Math.min(54, Math.max(this.frustumSize, 23.6 / Math.max(aspect, 0.4)));
+    // para caber a largura do tabuleiro sem cortar as bordas.
+    const boardWidth = this.mapSize * 1.073;
+    const effectiveFrustum = Math.min(72, Math.max(this.frustumSize, boardWidth / Math.max(aspect, 0.4)));
     this.camera.left = (-effectiveFrustum * aspect) / 2;
     this.camera.right = (effectiveFrustum * aspect) / 2;
     this.camera.top = effectiveFrustum / 2;
@@ -96,7 +105,7 @@ export class IsometricCamera {
     this.camera.updateProjectionMatrix();
     // No desktop o painel lateral de personagens ocupa a direita:
     // desloca o mapa um pouco para a esquerda para não ficar atrás dele.
-    this.target.x = width > 900 ? 1.7 : 0;
+    this.target.x = width > 900 ? 1.7 * (this.mapSize / 22) : 0;
     this.target.z = width > 900 ? 0 : 0.6;
   }
 
