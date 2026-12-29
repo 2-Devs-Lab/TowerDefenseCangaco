@@ -14,15 +14,7 @@ const TARGET_ORDER = ['first', 'strong', 'close'];
  * de upgrade / especialização / sobrecarga / venda ancorado na torre 3D (TASK-07.3).
  */
 export class TowerMenu {
-  constructor({
-    gameState,
-    saveManager,
-    eventBus,
-    placementSystem,
-    camera,
-    canvas,
-    callbacks,
-  }) {
+  constructor({ gameState, saveManager, eventBus, placementSystem, camera, canvas, callbacks }) {
     this.gameState = gameState;
     this.saveManager = saveManager;
     this.eventBus = eventBus;
@@ -124,11 +116,14 @@ export class TowerMenu {
     const refundRate = this.saveManager ? this.saveManager.getShopSellRefundRate() : 0.7;
     const sellVal = Math.round(t.totalInvested * refundRate);
 
-    const lvl3Unlocked = !this.saveManager || this.saveManager.isTowerTierUnlocked(t.typeId, 'lvl3');
-    const specUnlocked = !this.saveManager || this.saveManager.isTowerTierUnlocked(t.typeId, 'spec');
-    const ocUnlocked = !this.saveManager || this.saveManager.isTowerTierUnlocked(t.typeId, 'overcharge');
+    const lvl3Unlocked =
+      !this.saveManager || this.saveManager.isTowerTierUnlocked(t.typeId, 'lvl3');
+    const specUnlocked =
+      !this.saveManager || this.saveManager.isTowerTierUnlocked(t.typeId, 'spec');
+    const ocUnlocked =
+      !this.saveManager || this.saveManager.isTowerTierUnlocked(t.typeId, 'overcharge');
 
-    let actionHtml = '';
+    let actionHtml;
     if (upCost !== null) {
       if (t.level === 2 && !lvl3Unlocked) {
         actionHtml = `
@@ -210,7 +205,9 @@ export class TowerMenu {
       </div>
     `;
 
-    this.inspectorEl.querySelector('#ins-close')?.addEventListener('click', () => this.selectTower(null));
+    this.inspectorEl
+      .querySelector('#ins-close')
+      ?.addEventListener('click', () => this.selectTower(null));
     this.inspectorEl.querySelector('#ins-open-shop')?.addEventListener('click', () => {
       this.callbacks.onOpenShop?.(t.typeId);
     });
@@ -243,7 +240,8 @@ export class TowerMenu {
    * Reposiciona o painel flutuante acompanhando câmera, zoom e rotação.
    */
   updatePosition() {
-    if (!this.selectedTower || !this.inspectorEl || this.inspectorEl.classList.contains('hidden')) return;
+    if (!this.selectedTower || !this.inspectorEl || this.inspectorEl.classList.contains('hidden'))
+      return;
     const worldPos = new THREE.Vector3(this.selectedTower.x, 1.8, this.selectedTower.z);
     const screen = projectWorldToScreen(
       worldPos,
