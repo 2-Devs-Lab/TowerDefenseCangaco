@@ -8,6 +8,8 @@
  * sem quebrar saves legítimos do cliente atual.
  */
 
+import { normalizeAchievementState } from '../src/core/Achievements.js';
+
 export const LIMITS = Object.freeze({
   credits: 50_000,
   totalKills: 5_000_000,
@@ -20,7 +22,7 @@ export const LIMITS = Object.freeze({
   matchDurationSec: 6 * 60 * 60,
 });
 
-const TOWER_IDS = ['volante', 'bacamarte', 'lacador', 'canhao'];
+const TOWER_IDS = ['volante', 'bacamarte', 'lacador', 'canhao', 'luneta', 'cisterna'];
 const TOWER_TIERS = ['lvl3', 'spec', 'overcharge'];
 const VILLAGE_RANK_CAPS = { village_hp: 3, starting_reis: 3, sell_refund: 2 };
 
@@ -76,6 +78,14 @@ export function sanitizeSettings(input) {
   };
 }
 
+/**
+ * Conquistas: só ids do catálogo, datas válidas e contadores com teto.
+ * Valores absurdos são cortados, nunca confiados como estão.
+ */
+export function sanitizeAchievements(input) {
+  return normalizeAchievementState(input);
+}
+
 export function sanitizeProgressInput(body = {}) {
   const raw = isPlainObject(body) ? body : {};
   const starsByLevel = sanitizeStarsByLevel(raw.starsByLevel);
@@ -100,6 +110,7 @@ export function sanitizeProgressInput(body = {}) {
     starsByLevel,
     shopUnlocks: sanitizeShopUnlocks(raw.shopUnlocks),
     settings: sanitizeSettings(raw.settings),
+    achievements: sanitizeAchievements(raw.achievements),
   };
 }
 
