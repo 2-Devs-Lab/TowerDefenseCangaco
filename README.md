@@ -43,7 +43,7 @@ npm test
 - **Armaria / Loja Permanente com Créditos:** Concluir fases e conquistar novas estrelas concede Créditos permanentes para desbloquear Nível 3, Especializações (Nível 4), Patentes de Sobrecarga (`★1–★5`) e melhorias da Vila (*Muralha de Taipa*, *Cofre do Delegado* e *Comércio Justo*).
 - **Login, Histórico de Partidas e Ranking Global (PostgreSQL):** Backend REST em [server.mjs](server.mjs) + schema SQL em [db/migrations/001_init.sql](db/migrations/001_init.sql) via `DATABASE_URL` (com fallback automático para `localStorage` quando offline).
 - **5 Biomas Progressivos (20 níveis cada):** *Caatinga Seca* (1–20), *Pedra do Seridó* (21–40), *Encosta do Riacho* (41–60), *Serra Queimada* (61–80) e *Fortaleza do Sertão* (81–100).
-- **Conquistas e Progresso:** 29 conquistas em campanha, combate, economia, torres e sessão, com progresso, data de desbloqueio, retroativo para saves antigos e sincronização na nuvem. Concluir o nível 25 libera a **Carabina de Luneta** (longo alcance) e o nível 50 libera a **Cisterna do Beato** (controle em área); no Modo Livre tudo fica disponível sem gravar progresso.
+- **Conquistas e Progresso:** 32 conquistas em campanha, combate, economia, torres, sessão e desafio diário, com progresso, data de desbloqueio, retroativo para saves antigos e sincronização na nuvem. Concluir o nível 25 libera a **Carabina de Luneta** (longo alcance) e o nível 50 libera a **Cisterna do Beato** (controle em área); no Modo Livre tudo fica disponível sem gravar progresso.
 - **Campanha Determinística (100 Níveis × 10 Ondas = 1.000 Ondas):** Curva suave após o nível 40, modificadores a cada 10 níveis e 10 Chefes de Região com habilidades ativas.
 
 ## Balanceamento e Dificuldade (issue #77)
@@ -53,6 +53,15 @@ Curva extrema progressiva: inimigos mais resistentes e rápidos, ondas finais be
 O **Carro de Boi do Bando** estreia no nível 8: lento, muito resistente e com recompensa proporcional; ao ser destruído, **4 cangaceiros descem e seguem a pé**.
 
 A régua é reproduzível em [scripts/balance-simulation.mjs](scripts/balance-simulation.mjs) e cobrada em `npm run test:balance`: nos níveis 50, 80 e 100, 3 torres no máximo perdem a onda 10, enquanto uma defesa completa dentro do orçamento do nível vence vazando dano, mas sem perder a vila.
+
+## Desafio Diário Compartilhado (issue #76)
+
+Todo dia um desafio novo, **igual para todo mundo**: a seed deriva só da data civil em `America/Sao_Paulo`, então mapa, modificador e ondas são os mesmos para quem jogar naquele dia. O cartão **Desafio do Dia** na HUD mostra nível equivalente, modificador, seu melhor resultado, contagem regressiva para o próximo desafio e os contadores da comunidade. Dá para compartilhar o resultado em versos de cordel (Web Share API, com copiar texto como fallback) e o link `?desafio=AAAA-MM-DD` abre direto o desafio daquela data — histórico vale, data futura não. O resultado **não afeta a campanha** (sem créditos, estrelas ou progresso), mas alimenta três conquistas próprias: primeiro desafio, primeira vitória e 3 dias seguidos.
+
+Os contadores do servidor são agregados e anônimos, como a telemetria: só data, resultado, ondas e duração somados na tabela `daily_challenge_counters` ([db/migrations/005_daily_challenge.sql](db/migrations/005_daily_challenge.sql)), com validação (sem data futura) e rate limit. Nenhum identificador de jogador é gravado.
+
+- `POST /api/daily-challenge/result` — registra um resultado (`{ date, result, wavesCleared, stars, durationSec }`).
+- `GET /api/daily-challenge/summary` — tentativas, vitórias, taxa de vitória, ondas e duração médias por data.
 
 ## Ranking Global
 
