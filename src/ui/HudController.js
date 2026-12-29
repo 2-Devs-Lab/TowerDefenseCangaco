@@ -1,5 +1,6 @@
 import { GAME_PHASE } from '../core/GameState.js';
 import { TOWER_LIST } from '../entities/Tower.js';
+import { POWER_LIST } from '../core/Powers.js';
 
 /**
  * Controla a HUD superior, barra destacada de Chefe, controles de onda/velocidade,
@@ -58,6 +59,12 @@ export class HudController {
       btnResultShare: document.getElementById('btn-result-share'),
       btnResultRetry: document.getElementById('btn-result-retry'),
       btnResultLevels: document.getElementById('btn-result-levels'),
+      btnResultCamp: document.getElementById('btn-result-camp'),
+      btnResultEndless: document.getElementById('btn-result-endless'),
+      btnExitCamp: document.getElementById('btn-exit-camp'),
+      btnSpeedCycle: document.getElementById('btn-speed-cycle'),
+      btnPauseSide: document.getElementById('btn-pause-side'),
+      powerBar: document.getElementById('power-bar'),
     };
 
     this._bindControls();
@@ -125,6 +132,23 @@ export class HudController {
       this.hideResultModal();
       this.callbacks.onOpenLevels?.();
     });
+
+    this._el.btnResultCamp?.addEventListener('click', () => {
+      this.hideResultModal();
+      this.callbacks.onExitToCamp?.();
+    });
+    this._el.btnResultEndless?.addEventListener('click', () => {
+      this.hideResultModal();
+      this.callbacks.onStartEndless?.();
+    });
+    this._el.btnExitCamp?.addEventListener('click', () => this.callbacks.onExitToCamp?.());
+    this._el.btnSpeedCycle?.addEventListener('click', () => {
+      const next = this.gameState.speed === 1 ? 2 : this.gameState.speed === 2 ? 4 : 1;
+      this.gameState.setSpeed(next);
+      this.saveManager.updateSettings({ defaultSpeed: next });
+    });
+    this._el.btnPauseSide?.addEventListener('click', () => this.gameState.togglePause());
+    this._renderPowerBar();
   }
 
   _bindEvents() {
@@ -197,6 +221,7 @@ export class HudController {
     this._updateMuteBtn();
     this._updateMusicBtn();
     this._applyMenusHidden(Boolean(this.saveManager.data.settings.menusHidden));
+    this._renderPowerBar();
     if (this._el.chkAutoCall) {
       this._el.chkAutoCall.checked = this.gameState.autoCall;
     }
@@ -239,7 +264,10 @@ export class HudController {
       this._el.credits.textContent = `🎖️ ${this.saveManager.getCredits()} Cr.`;
     }
     if (this._el.wave) {
-      this._el.wave.textContent = `🌊 Onda ${this.gameState.wave}/${this.gameState.totalWaves}`;
+      this._el.wave.textContent =
+        this.gameState.wave > 10
+          ? `♾️ Sem limites · onda ${this.gameState.wave - 10}`
+          : `🌊 Onda ${this.gameState.wave}/${this.gameState.totalWaves}`;
     }
   }
 
@@ -247,13 +275,57 @@ export class HudController {
     for (const btn of this._el.speedBtns) {
       btn.el?.classList.toggle('active', btn.speed === this.gameState.speed);
     }
+    if (this._el.btnSpeedCycle) {
+      this._el.btnSpeedCycle.textContent = `⏩ ${this.gameState.speed}x`;
+      this._el.btnSpeedCycle.classList.toggle('active', this.gameState.speed > 1);
+    }
+  }
+
+  /**
+   * Barra de poderes em estoque na lateral da batalha (issue #86).
+   * `cooldowns` é {powerId: segundosRestantes}; `targetingId` marca o
+   * poder mirado aguardando toque no mapa. Modo Livre: estoque infinito.
+   */
+  renderPowerBar(cooldowns = {}, targetingId = null) {
+    this._powerCooldowns = cooldowns;
+    this._powerTargetingId = targetingId;
+    this._renderPowerBar();
+  }
+
+  _renderPowerBar() {
+    if (!this._el.powerBar) return;
+    const freePlay = this.saveManager.data.settings.freePlayUnlocked;
+    const cooldowns = this._powerCooldowns || {};
+    this._el.powerBar.innerHTML = '';
+    for (const def of POWER_LIST) {
+      const stock = freePlay ? '∞' : this.saveManager.getPowerStock(def.id);
+      const cd = Math.ceil(cooldowns[def.id] || 0);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `cordel-btn power-btn${cd > 0 ? ' cooldown' : ''}${this._powerTargetingId === def.id ? ' targeting' : ''}`;
+      btn.disabled = (!freePlay && stock <= 0) || cd > 0;
+      btn.title = `${def.name} — ${def.description}${def.needsTarget ? ' Toque no mapa para mirar.' : ''}`;
+      btn.setAttribute(
+        'aria-label',
+        `${def.name}, estoque ${stock}${cd > 0 ? `, recarregando ${cd} segundos` : ''}`
+      );
+      btn.innerHTML = `<span aria-hidden="true">${def.icon}</span><small>${cd > 0 ? `${cd}s` : `×${stock}`}</small>`;
+      btn.addEventListener('click', () => this.callbacks.onUsePower?.(def.id));
+      this._el.powerBar.appendChild(btn);
+    }
   }
 
   _updatePauseBtn() {
-    if (!this._el.btnPause) return;
     const paused = this.gameState.isPaused;
-    this._el.btnPause.textContent = paused ? '▶ Retomar' : '⏸ Pausar';
-    this._el.btnPause.classList.toggle('danger', paused);
+    if (this._el.btnPause) {
+      this._el.btnPause.textContent = paused ? '▶ Retomar' : '⏸ Pausar';
+      this._el.btnPause.classList.toggle('danger', paused);
+    }
+    if (this._el.btnPauseSide) {
+      this._el.btnPauseSide.textContent = paused ? '▶' : '⏸';
+      this._el.btnPauseSide.classList.toggle('danger', paused);
+      this._el.btnPauseSide.setAttribute('aria-label', paused ? 'Retomar batalha' : 'Pausar batalha');
+    }
   }
 
   _updateMuteBtn() {
@@ -282,6 +354,8 @@ export class HudController {
         this._el.btnNextWave.textContent = 'Última Onda';
       } else if (this.waveSystem.autoCallTimer > 0.1) {
         this._el.btnNextWave.textContent = `▶ Onda ${nextWaveNum} (${Math.ceil(this.waveSystem.autoCallTimer)}s)`;
+      } else if (this.waveSystem.endless) {
+        this._el.btnNextWave.textContent = `▶ Sem limites ${nextWaveNum - 10}${(nextWaveNum - 10) % 5 === 0 ? ' 💀' : ''}`;
       } else if (this.waveSystem.currentWaveIndex < 0) {
         this._el.btnNextWave.textContent = '▶ Iniciar Onda 1';
       } else {
@@ -338,6 +412,9 @@ export class HudController {
     if (this._el.btnResultShare) {
       this._el.btnResultShare.style.display = daily ? 'inline-flex' : 'none';
     }
+    if (this._el.btnResultEndless) {
+      this._el.btnResultEndless.style.display = daily ? 'none' : 'inline-flex';
+    }
     if (daily) {
       this._el.resultTitle.textContent = `🏆 Desafio vencido! (${daily.label})`;
       this._el.resultStars.textContent = `${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}`;
@@ -376,7 +453,7 @@ export class HudController {
       this._el.btnResultPrimary.textContent = `▶ Próximo Nível (${level + 1})`;
       this._el.btnResultPrimary.onclick = () => {
         this.hideResultModal();
-        this.callbacks.onLoadLevel?.(level + 1);
+        (this.callbacks.onNextLevelCamp || this.callbacks.onLoadLevel)?.(level + 1);
       };
     } else {
       this._el.btnResultPrimary.style.display = 'none';
@@ -387,19 +464,31 @@ export class HudController {
 
   _showDefeatModal() {
     if (!this._el.resultModal) return;
+    if (this._el.btnResultEndless) this._el.btnResultEndless.style.display = 'none';
     const daily = this.dailyContext;
+    const endless = this.callbacks.getEndlessSummary?.();
     if (this._el.btnResultShare) {
       this._el.btnResultShare.style.display = daily ? 'inline-flex' : 'none';
     }
-    this._el.resultTitle.textContent = daily
-      ? `Derrota no Desafio (${daily.label})`
-      : 'Derrota na Trincheira';
+    this._el.resultTitle.textContent = endless
+      ? '♾️ Fim da corrida sem limites'
+      : daily
+        ? `Derrota no Desafio (${daily.label})`
+        : 'Derrota na Trincheira';
     this._el.resultStars.textContent = '☆☆☆';
-    this._el.resultDesc.textContent = daily
-      ? `O bando alcançou o poço na Onda ${this.gameState.wave}/${this.gameState.totalWaves}. O desafio de hoje continua aberto: tenta de novo ou compartilha a queda!`
-      : `O bando alcançou o poço na Onda ${this.gameState.wave}/${this.gameState.totalWaves}. Ajuste sua estratégia de personagens!`;
-    this._el.resultStats.innerHTML = daily
+    this._el.resultDesc.textContent = endless
+      ? `A horda infinita venceu na onda sem limites ${endless.wavesSurvived + 1}. ${endless.isNewRecord ? '🏆 Novo recorde!' : `Recorde: ${endless.record.bestWaves} ondas.`}`
+      : daily
+        ? `O bando alcançou o poço na Onda ${this.gameState.wave}/${this.gameState.totalWaves}. O desafio de hoje continua aberto: tenta de novo ou compartilha a queda!`
+        : `O bando alcançou o poço na Onda ${this.gameState.wave}/${this.gameState.totalWaves}. Ajuste sua estratégia de personagens!`;
+    this._el.resultStats.innerHTML = endless
       ? `
+      <div>♾️ Ondas sem limites sobrevividas: <b>${endless.wavesSurvived}</b></div>
+      <div>🏆 Recorde: <b>${endless.record.bestWaves} ondas</b>${endless.record.bestLevel ? ` (nível ${endless.record.bestLevel})` : ''}</div>
+      <div>🎖️ Créditos da corrida: <b>+${endless.creditsAwarded}</b></div>
+    `
+      : daily
+        ? `
       <div>📅 Desafio: <b>${daily.label}</b></div>
       <div>🌊 Onda alcançada: <b>${this.gameState.wave}/10</b></div>
     `
