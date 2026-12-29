@@ -4,7 +4,15 @@
 
 Para conciliar **organização de código durante o desenvolvimento** e o requisito de **execução direta no navegador / arquivo único HTML com Three.js**, adotamos:
 
-- **Engine 3D:** `Three.js` (renderização WebGL com câmera ortográfica isométrica e geometrias procedurais estilizadas — sem dependência obrigatória de assets pesados externos).
+- **Engine 3D:** `Three.js` (renderização WebGL com câmera ortográfica 3/4 top-down/isométrica e geometrias procedurais estilizadas com **cel-shading + contorno escuro**, sem dependência obrigatória de assets pesados externos).
+
+### Pipeline Visual Cartoon / Cel-Shaded (Estilo Referência)
+Para alcançar o visual ilustrado de alto contraste da referência (`docs/assets/referencia_visual.jpg`) em 3D no Three.js mantendo 60 FPS:
+- **Toon Shading:** `THREE.MeshToonMaterial` alimentado por um `DataTexture` de gradiente de 3–4 degraus (`NearestFilter`) para sombreamento estilizado em bandas limpas.
+- **Contornos em Nanquim (Inverted-Hull Outlines):** Helper `addToonOutline(mesh, thickness, color = 0x241610)` usando malha levemente inflada com `THREE.BackSide` (`MeshBasicMaterial`) em torres, cangaceiros, chefes, mandacarus, pedras, cercas e vila.
+- **Sombras de Contato (Blob Shadows):** Disco/oval escuro translúcido abaixo de cada inimigo e prop para leitura imediata de profundidade (além de shadow map suave direcional).
+- **Auras de Base nas Torres:** Anel/disco aditivo suave na base de cada torre com cor exclusiva por arquétipo (Âmbar, Laranja-Fogo, Ciano/Verde-Cacto e Carmesim/Roxo) reforçando a leitura tática.
+- **Terreno e Trilha Pintados via Canvas 2D:** `CanvasTexture` de alta resolução pintando solo ocre com gradiente suave, pedrinhas, rachaduras leves e a trilha sinuosa com **borda recortada e contorno nanquim** ao longo de curvas Catmull-Rom.
 - **Linguagem:** JavaScript ES Modules (`ESM`) ou TypeScript leve, organizado em módulos desacoplados sob `src/`.
 - **Build & Empacotamento:** `Vite` + `vite-plugin-singlefile` para compilar todo o projeto em um **único arquivo `dist/index.html`** autossuficiente quando desejado, mantendo desenvolvimento rápido com HMR.
 - **Persistência:** `localStorage` com versionamento de schema (`volante_sertao_save_v1`).

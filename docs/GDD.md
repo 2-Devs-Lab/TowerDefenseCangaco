@@ -23,11 +23,22 @@ O jogador comanda a defesa de uma **vila sertaneja e seu poço artesiano** no co
 
 ## 2. Cenário, Estética e 5 Biomas
 
-### Direção Visual
-- **Projeção:** Câmera ortográfica isométrica 3D (zoom via scroll, rotação via arraste com botão direito).
-- **Iluminação:** Sol quente direcional com sombras projetadas bem definidas, luz hemisférica terrosa e névoa atmosférica leve simulando poeira suspensa.
-- **Elementos Base:** Solo rachado ocre, trilha de terra batida rebaixada/delimitada, cânions de pedra, mandacarus, xique-xiques, arbustos secos, cercas de pau-a-pique e a vila/poço artesiano no ponto final da rota.
-- **Identidade Cordel/Xilogravura:** Molduras em alto contraste (preto nanquim, papel envelhecido/pergaminho, ocre queimado, vermelho barro), tipografia com caráter de folheto de cordel e ícones estilizados.
+### Direção Visual (Cartoon Estilizado / Cel-Shaded com Contorno Nanquim)
+Referência visual: [referencia_visual.jpg](assets/referencia_visual.jpg) — estética **2.5D/3D top-down estilizada estilo Kingdom Rush**, combinada com **xilogravura e cordel nordestino**:
+
+- **Cel-Shading + Contorno Escuro (Ink Outline):** Todos os personagens, torres, mandacarus, pedras, cercas de pau-a-pique e bordas da trilha possuem contorno escuro marcante (`#241610`) e sombreamento em faixas (cartoon/toon), criando alta legibilidade e identidade visual forte.
+- **Proporções Chunky / Chibi Expressivas:**
+  - Inimigos com silhuetas compactas e cabeças/chapéus de couro bem destacados, lenços coloridos, sombras ovais suaves no chão e animações vivas de marcha.
+  - Chefes maiores carregando **estandarte/bandeira do cangaço** e ombreiras/chapéus adornados.
+- **Torres com Aura Colorida na Base (Leitura Instantânea):** Cada arquétipo de torre tem silhueta robusta em pedra/madeira/metal e um **halo luminoso colorido na base** para identificação imediata no campo:
+  - **Atirador (Volante):** Âmbar / Dourado (`#f5b942`)
+  - **Bacamarteiro / Morteiro:** Laranja-Fogo / Vermelho-Barro (`#e84a27`)
+  - **Laçador / Cerca de Espinhos:** Ciano / Verde-Cacto (`#36c2b4`)
+  - **Canhão do Sertão / Foguetão:** Roxo-Pólvora / Carmesim (`#c0392b` / `#b44cff`)
+- **Trilha Orgânica com Borda Desenhada:** Caminho sinuoso de terra batida em curvas suaves com recorte desenhado e contorno escuro na junção com o terreno ocre/caatinga (evitando aspecto rígido de blocos quadrados).
+- **Projeção e Câmera:** Câmera ortográfica em ângulo elevado top-down / isométrico 3/4 (~55°–60° de inclinação) para leitura imediata estilo clássico de Tower Defense, mantendo zoom via scroll e rotação orbital via arraste com o botão direito.
+- **Iluminação e Atmosfera:** Sol quente direcional com sombras suaves no solo, paleta vibrante porém terrosa, pedrinhas e tufos de vegetação espalhados, cercas de pau-a-pique amarradas com corda e poeira leve no ar.
+- **Identidade Cordel/Xilogravura na HUD:** Molduras em alto contraste (preto nanquim, papel pergaminho, ocre queimado, vermelho barro) harmonizando perfeitamente com os contornos escuros da arte 3D.
 
 ### Progressão de Biomas (blocos de 20 níveis)
 
