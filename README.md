@@ -1,4 +1,4 @@
-# Volante do Sertão
+# Lampião Defense
 
 > Tower Defense 3D isométrico cel-shaded ambientado no sertão nordestino, com estética inspirada no universo do cangaço, xilogravura/cordel e visual cartoon de alto contraste.
 
