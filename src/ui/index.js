@@ -7,3 +7,4 @@ export { FloatingTextSystem } from './FloatingTextSystem.js';
 export { TutorialOverlay, TutorialFlow, shouldOfferTutorial } from './Tutorial.js';
 export { AchievementsModal } from './AchievementsModal.js';
 export { DailyChallengeCard } from './DailyChallengeCard.js';
+export { CampMenu } from './CampMenu.js';
