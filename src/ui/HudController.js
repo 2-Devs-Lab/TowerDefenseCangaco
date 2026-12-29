@@ -1,4 +1,5 @@
 import { GAME_PHASE } from '../core/GameState.js';
+import { TOWER_LIST } from '../entities/Tower.js';
 
 /**
  * Controla a HUD superior, barra destacada de Chefe, controles de onda/velocidade,
@@ -28,6 +29,7 @@ export class HudController {
       btnLevels: document.getElementById('btn-levels'),
       btnShop: document.getElementById('btn-shop'),
       btnRanking: document.getElementById('btn-ranking'),
+      btnAchievements: document.getElementById('btn-achievements'),
       btnAccount: document.getElementById('btn-account'),
       btnMute: document.getElementById('btn-mute'),
       btnHelp: document.getElementById('btn-help'),
@@ -80,6 +82,9 @@ export class HudController {
     this._el.btnLevels?.addEventListener('click', () => this.callbacks.onOpenLevels?.());
     this._el.btnShop?.addEventListener('click', () => this.callbacks.onOpenShop?.());
     this._el.btnRanking?.addEventListener('click', () => this.callbacks.onOpenRanking?.());
+    this._el.btnAchievements?.addEventListener('click', () =>
+      this.callbacks.onOpenAchievements?.()
+    );
     this._el.btnAccount?.addEventListener('click', () => this.callbacks.onOpenAccount?.());
     this._el.btnResetCam?.addEventListener('click', () => this.callbacks.onResetCamera?.());
     this._el.btnHelp?.addEventListener('click', () => this.callbacks.onOpenHelp?.());
@@ -248,10 +253,22 @@ export class HudController {
     if (this._el.bossShield) this._el.bossShield.style.width = `${shieldPct}%`;
   }
 
+  showAchievementToasts(achievements = []) {
+    for (const item of achievements) {
+      const tower = TOWER_LIST.find((def) => def.unlockAchievementId === item.id);
+      this.showToast(
+        tower
+          ? `🏅 ${item.title}! Nova torre liberada: ${tower.icon} ${tower.name}!`
+          : `🏅 Conquista desbloqueada: ${item.icon} ${item.title}!`,
+        'achievement'
+      );
+    }
+  }
+
   showToast(message, type = 'normal') {
     if (!this._el.toasts) return;
     const div = document.createElement('div');
-    div.className = `toast-msg ${type === 'boss' ? 'boss' : ''}`;
+    div.className = `toast-msg ${type === 'boss' ? 'boss' : type === 'achievement' ? 'achievement' : ''}`;
     div.textContent = message;
     this._el.toasts.appendChild(div);
     setTimeout(() => div.remove(), 3100);

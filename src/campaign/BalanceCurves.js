@@ -1,8 +1,11 @@
 /**
  * Curvas matemáticas determinísticas de balanceamento para a campanha de 100 níveis × 10 ondas.
- * - HP: exponencial suave do nível 1 ao 40, desacelerado após o nível 40 para manter jogabilidade.
- * - Armadura: introduzida a partir do nível 11 com teto seguro de 58%.
- * - Economia (Réis): crescimento sub-linear anti-inflação para manter torres e upgrades relevantes.
+ * - HP: curva extrema progressiva (issue #77): base mais resistente, ondas
+ *   finais bem mais pesadas e crescimento forte até o nível 40, com
+ *   desaceleração depois para a defesa completa continuar viável.
+ * - Armadura: introduzida a partir do nível 6 com teto seguro de 58%.
+ * - Economia (Réis): recompensas maiores no meio/fim para obrigar e permitir
+ *   construir mais torres e evoluir durante as ondas, sem inflar o início.
  */
 
 export const ENEMY_BASE_STATS = Object.freeze({
@@ -10,8 +13,8 @@ export const ENEMY_BASE_STATS = Object.freeze({
     id: 'cabra',
     name: 'Cabra / Jagunço',
     role: 'Infantaria básica',
-    hp: 46,
-    speed: 2.3,
+    hp: 60,
+    speed: 2.45,
     armor: 0.0,
     reward: 10,
     villageDamage: 1,
@@ -21,8 +24,8 @@ export const ENEMY_BASE_STATS = Object.freeze({
     id: 'coiteiro',
     name: 'Coiteiro / Escoteiro',
     role: 'Corredor veloz',
-    hp: 28,
-    speed: 3.65,
+    hp: 38,
+    speed: 3.85,
     armor: 0.0,
     reward: 11,
     villageDamage: 1,
@@ -32,9 +35,9 @@ export const ENEMY_BASE_STATS = Object.freeze({
     id: 'rifle',
     name: 'Cangaceiro de Rifle',
     role: 'Armadura leve',
-    hp: 94,
-    speed: 1.82,
-    armor: 0.14,
+    hp: 128,
+    speed: 1.95,
+    armor: 0.16,
     reward: 17,
     villageDamage: 1,
     isBoss: false,
@@ -43,10 +46,10 @@ export const ENEMY_BASE_STATS = Object.freeze({
     id: 'chefe_bando',
     name: 'Chefe de Bando',
     role: 'Chefe de Onda',
-    hp: 360,
-    speed: 1.32,
-    armor: 0.16,
-    reward: 70,
+    hp: 500,
+    speed: 1.38,
+    armor: 0.18,
+    reward: 85,
     villageDamage: 3,
     isBoss: true,
     slowResistance: 0.35,
@@ -55,18 +58,32 @@ export const ENEMY_BASE_STATS = Object.freeze({
     id: 'chefe_regiao',
     name: 'Chefe de Região',
     role: 'Líder com Habilidade Ativa',
-    hp: 580,
-    speed: 1.2,
-    armor: 0.22,
-    reward: 130,
+    hp: 780,
+    speed: 1.26,
+    armor: 0.24,
+    reward: 160,
     villageDamage: 5,
     isBoss: true,
     isRegionalBoss: true,
     slowResistance: 0.5,
   },
+  carro_boi: {
+    id: 'carro_boi',
+    name: 'Carro de Boi do Bando',
+    role: 'Transporte blindado lento',
+    hp: 760,
+    speed: 0.92,
+    armor: 0.28,
+    reward: 95,
+    villageDamage: 4,
+    isBoss: false,
+    slowResistance: 0.55,
+    // Ao ser destruído, os cangaceiros descem e seguem a pé.
+    spawnOnDeath: { typeId: 'cabra', count: 4 },
+  },
 });
 
-const HP_AT_40 = Math.pow(1.072, 39); // ~15.05x
+const HP_AT_40 = Math.pow(1.085, 39); // ~24.1x
 
 /**
  * Multiplicador de HP por nível (1..100).
@@ -75,10 +92,10 @@ const HP_AT_40 = Math.pow(1.072, 39); // ~15.05x
 export function getLevelHpMultiplier(level) {
   const L = Math.max(1, Math.min(100, level));
   if (L <= 40) {
-    return Math.pow(1.072, L - 1);
+    return Math.pow(1.085, L - 1);
   }
   const d = L - 40;
-  return HP_AT_40 * (1 + 0.042 * d + 0.00055 * d * d);
+  return HP_AT_40 * (1 + 0.015 * d + 0.00016 * d * d);
 }
 
 /**
@@ -86,24 +103,24 @@ export function getLevelHpMultiplier(level) {
  */
 export function getWaveHpMultiplier(wave) {
   const W = Math.max(1, Math.min(10, wave));
-  return 1 + 0.13 * (W - 1);
+  return 1 + 0.15 * (W - 1);
 }
 
 /**
  * Armadura adicional pelo nível (0 até nível 10; escala suavemente até teto seguro).
  */
 export function getLevelArmorBonus(level) {
-  if (level <= 10) return 0;
-  return Math.min(0.36, (level - 10) * 0.0042);
+  if (level <= 5) return 0;
+  return Math.min(0.42, (level - 5) * 0.005);
 }
 
 /**
  * Multiplicador de velocidade leve com teto seguro para manter legibilidade.
  */
 export function getSpeedMultiplier(level, wave) {
-  const levelFactor = 1 + Math.min(0.28, (level - 1) * 0.0032);
-  const waveBurst = wave === 4 || wave === 8 ? 1.08 : 1.0;
-  return Math.min(1.42, levelFactor * waveBurst);
+  const levelFactor = 1 + Math.min(0.38, (level - 1) * 0.0042);
+  const waveBurst = wave === 4 || wave === 8 ? 1.12 : wave >= 9 ? 1.06 : 1.0;
+  return Math.min(1.55, levelFactor * waveBurst);
 }
 
 /**
@@ -111,7 +128,7 @@ export function getSpeedMultiplier(level, wave) {
  */
 export function getRewardMultiplier(level) {
   const L = Math.max(1, Math.min(100, level));
-  return Math.pow(1 + 0.038 * (L - 1), 0.72);
+  return Math.pow(1 + 0.07 * (L - 1), 0.85);
 }
 
 /**
@@ -120,14 +137,14 @@ export function getRewardMultiplier(level) {
 export function getStartingReis(level) {
   const L = Math.max(1, Math.min(100, level));
   const biomeTier = Math.floor((L - 1) / 20);
-  return Math.round(170 + (L - 1) * 10 + biomeTier * 55);
+  return Math.round(185 + (L - 1) * 20 + biomeTier * 120);
 }
 
 /**
  * Bônus em Réis ao concluir a onda W do nível L.
  */
 export function getWaveCompletionBonus(level, wave) {
-  const base = 24 + wave * 5 + (wave === 5 ? 25 : 0) + (wave === 10 ? 50 : 0);
+  const base = 36 + wave * 8 + (wave === 5 ? 45 : 0) + (wave === 10 ? 90 : 0);
   return Math.round(base * getRewardMultiplier(level));
 }
 

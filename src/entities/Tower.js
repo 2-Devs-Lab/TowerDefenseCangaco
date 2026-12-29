@@ -9,7 +9,8 @@ import {
 let _nextTowerId = 1;
 
 /**
- * Definição completa das 4 Torres de Defesa temáticas, níveis 1–3, especializações (Nível 4) e sobrecarga.
+ * Definição completa das Torres de Defesa temáticas, níveis 1–3, especializações (Nível 4) e sobrecarga.
+ * Luneta e Cisterna são desbloqueadas por conquistas de campanha (issue #75).
  */
 export const TOWER_DEFS = Object.freeze({
   volante: {
@@ -208,6 +209,113 @@ export const TOWER_DEFS = Object.freeze({
       },
     },
   },
+  luneta: {
+    id: 'luneta',
+    name: 'Carabina de Luneta',
+    shortName: 'Luneta',
+    shortcut: '5',
+    icon: '🔭',
+    description: 'Tiro lento de alcance enorme e crítico alto contra alvos valiosos.',
+    damageType: 'ballistic',
+    auraColor: 0x4da3ff,
+    cssColor: '#4da3ff',
+    unlockAchievementId: 'nivel-25',
+    unlockLabel: 'Conclua o nível 25',
+    cost: 150,
+    upgradeCosts: [165, 245],
+    specCost: 360,
+    overchargeBaseCost: 350,
+    baseStats: {
+      damage: 95,
+      range: 6.4,
+      fireRate: 0.42,
+      armorPierce: 0.35,
+      critChance: 0.25,
+      critMult: 2.2,
+      aoeRadius: 0,
+      slowFactor: 0,
+      slowDuration: 0,
+    },
+    specs: {
+      deadeye: {
+        id: 'deadeye',
+        name: 'Tiro Certeiro',
+        desc: '+65% dano, 45% de Crítico (2.8×) e perfura quase toda a armadura.',
+        damageMult: 1.65,
+        rangeMult: 1.08,
+        fireRateMult: 1.0,
+        critChance: 0.45,
+        critMult: 2.8,
+        armorPierce: 0.85,
+      },
+      horizon_watch: {
+        id: 'horizon_watch',
+        name: 'Olho no Horizonte',
+        desc: '+35% alcance e +45% cadência para cobrir a trilha inteira.',
+        damageMult: 1.3,
+        rangeMult: 1.35,
+        fireRateMult: 1.45,
+        critChance: 0.3,
+        critMult: 2.2,
+        armorPierce: 0.5,
+      },
+    },
+  },
+  cisterna: {
+    id: 'cisterna',
+    name: 'Cisterna do Beato',
+    shortName: 'Cisterna',
+    shortcut: '6',
+    icon: '💧',
+    description: 'Jatos de água em área que encharcam e desaceleram o bando inteiro.',
+    damageType: 'control',
+    auraColor: 0x2ec4b6,
+    cssColor: '#2ec4b6',
+    unlockAchievementId: 'nivel-50',
+    unlockLabel: 'Conclua o nível 50',
+    cost: 110,
+    upgradeCosts: [125, 190],
+    specCost: 300,
+    overchargeBaseCost: 300,
+    baseStats: {
+      damage: 16,
+      range: 4.3,
+      fireRate: 0.75,
+      armorPierce: 0.15,
+      aoeRadius: 2.3,
+      slowFactor: 0.45,
+      slowDuration: 3.0,
+      stunDuration: 0,
+      bleedDps: 0,
+    },
+    specs: {
+      flood: {
+        id: 'flood',
+        name: 'Enxurrada',
+        desc: 'Área maior, 58% de lentidão e dano contínuo de arrasto.',
+        damageMult: 1.45,
+        rangeMult: 1.12,
+        fireRateMult: 1.1,
+        aoeMult: 1.35,
+        slowFactor: 0.58,
+        slowDuration: 3.6,
+        bleedFactor: 0.5,
+      },
+      deep_well: {
+        id: 'deep_well',
+        name: 'Poço Fundo',
+        desc: 'Jato concentrado que imobiliza brevemente e castiga chefes.',
+        damageMult: 1.7,
+        rangeMult: 1.18,
+        fireRateMult: 1.05,
+        aoeMult: 1.1,
+        slowFactor: 0.52,
+        slowDuration: 3.4,
+        stunDuration: 0.5,
+        bossBonus: 1.3,
+      },
+    },
+  },
 });
 
 export const TOWER_LIST = Object.freeze([
@@ -215,10 +323,89 @@ export const TOWER_LIST = Object.freeze([
   TOWER_DEFS.bacamarte,
   TOWER_DEFS.lacador,
   TOWER_DEFS.canhao,
+  TOWER_DEFS.luneta,
+  TOWER_DEFS.cisterna,
 ]);
 
 export const MAX_STANDARD_LEVEL = 3;
 export const MAX_OVERCHARGE_RANK = 5;
+
+export function computeTowerStats(def, level = 1, specId = null, overchargeRank = 0) {
+  const b = def.baseStats;
+  // Escalonamento Nível 1 -> 2 -> 3
+  const lvlDmg = level === 1 ? 1.0 : level === 2 ? 1.75 : 2.9;
+  const lvlRange = level === 1 ? 1.0 : level === 2 ? 1.08 : 1.16;
+  const lvlRate = level === 1 ? 1.0 : level === 2 ? 1.12 : 1.25;
+
+  let damage = b.damage * lvlDmg;
+  let range = b.range * lvlRange;
+  let fireRate = b.fireRate * lvlRate;
+  let armorPierce = b.armorPierce || 0;
+  let critChance = b.critChance || 0;
+  let critMult = b.critMult || 1.5;
+  let aoeRadius = b.aoeRadius || 0;
+  let slowFactor = b.slowFactor ? Math.min(0.52, b.slowFactor + (level - 1) * 0.05) : 0;
+  let slowDuration = b.slowDuration ? b.slowDuration + (level - 1) * 0.3 : 0;
+  let stunDuration = b.stunDuration || 0;
+  let burnDps = 0;
+  let burnDuration = 0;
+  let bleedDps = 0;
+  let bossBonus = b.bossBonus || 1.0;
+  let pierceCount = b.pierceCount || 1;
+
+  // Aplica Especialização (Nível 4)
+  if (specId && def.specs[specId]) {
+    const sp = def.specs[specId];
+    damage *= sp.damageMult ?? 1.45;
+    range *= sp.rangeMult ?? 1.12;
+    fireRate *= sp.fireRateMult ?? 1.1;
+    if (sp.aoeMult) aoeRadius *= sp.aoeMult;
+    if (sp.aoeRadius !== undefined) aoeRadius = sp.aoeRadius;
+    if (sp.armorPierce !== undefined) armorPierce = sp.armorPierce;
+    if (sp.critChance !== undefined) critChance = sp.critChance;
+    if (sp.critMult !== undefined) critMult = sp.critMult;
+    if (sp.slowFactor !== undefined) slowFactor = sp.slowFactor;
+    if (sp.slowDuration !== undefined) slowDuration = sp.slowDuration;
+    if (sp.stunDuration !== undefined) stunDuration = sp.stunDuration;
+    if (sp.burnFactor) {
+      burnDps = damage * sp.burnFactor;
+      burnDuration = sp.burnDuration || 3.5;
+    }
+    if (sp.bleedFactor) {
+      bleedDps = damage * sp.bleedFactor;
+    }
+    if (sp.bossBonus !== undefined) bossBonus = sp.bossBonus;
+    if (sp.pierceCount !== undefined) pierceCount = sp.pierceCount;
+  }
+
+  // Aplica Patentes de Sobrecarga (★1..★5) para acompanhar níveis 30–100
+  if (overchargeRank > 0) {
+    const ocDmg = Math.pow(1.24, overchargeRank);
+    damage *= ocDmg;
+    range *= 1 + overchargeRank * 0.025;
+    fireRate *= 1 + overchargeRank * 0.04;
+    if (burnDps > 0) burnDps *= ocDmg;
+    if (bleedDps > 0) bleedDps *= ocDmg;
+  }
+
+  return {
+    damage: Math.round(damage),
+    range: Number(range.toFixed(2)),
+    fireRate: Number(fireRate.toFixed(2)),
+    armorPierce,
+    critChance,
+    critMult,
+    aoeRadius: Number(aoeRadius.toFixed(2)),
+    slowFactor,
+    slowDuration,
+    stunDuration,
+    burnDps: Math.round(burnDps),
+    burnDuration,
+    bleedDps: Math.round(bleedDps),
+    bossBonus,
+    pierceCount,
+  };
+}
 
 export class Tower {
   constructor({ typeId, cell }) {
@@ -253,80 +440,7 @@ export class Tower {
   }
 
   _computeStats() {
-    const b = this.def.baseStats;
-    // Escalonamento Nível 1 -> 2 -> 3
-    const lvlDmg = this.level === 1 ? 1.0 : this.level === 2 ? 1.75 : 2.9;
-    const lvlRange = this.level === 1 ? 1.0 : this.level === 2 ? 1.08 : 1.16;
-    const lvlRate = this.level === 1 ? 1.0 : this.level === 2 ? 1.12 : 1.25;
-
-    let damage = b.damage * lvlDmg;
-    let range = b.range * lvlRange;
-    let fireRate = b.fireRate * lvlRate;
-    let armorPierce = b.armorPierce || 0;
-    let critChance = b.critChance || 0;
-    let critMult = b.critMult || 1.5;
-    let aoeRadius = b.aoeRadius || 0;
-    let slowFactor = b.slowFactor ? Math.min(0.52, b.slowFactor + (this.level - 1) * 0.05) : 0;
-    let slowDuration = b.slowDuration ? b.slowDuration + (this.level - 1) * 0.3 : 0;
-    let stunDuration = b.stunDuration || 0;
-    let burnDps = 0;
-    let burnDuration = 0;
-    let bleedDps = 0;
-    let bossBonus = b.bossBonus || 1.0;
-    let pierceCount = b.pierceCount || 1;
-
-    // Aplica Especialização (Nível 4)
-    if (this.specId && this.def.specs[this.specId]) {
-      const sp = this.def.specs[this.specId];
-      damage *= sp.damageMult ?? 1.45;
-      range *= sp.rangeMult ?? 1.12;
-      fireRate *= sp.fireRateMult ?? 1.1;
-      if (sp.aoeMult) aoeRadius *= sp.aoeMult;
-      if (sp.aoeRadius !== undefined) aoeRadius = sp.aoeRadius;
-      if (sp.armorPierce !== undefined) armorPierce = sp.armorPierce;
-      if (sp.critChance !== undefined) critChance = sp.critChance;
-      if (sp.critMult !== undefined) critMult = sp.critMult;
-      if (sp.slowFactor !== undefined) slowFactor = sp.slowFactor;
-      if (sp.slowDuration !== undefined) slowDuration = sp.slowDuration;
-      if (sp.stunDuration !== undefined) stunDuration = sp.stunDuration;
-      if (sp.burnFactor) {
-        burnDps = damage * sp.burnFactor;
-        burnDuration = sp.burnDuration || 3.5;
-      }
-      if (sp.bleedFactor) {
-        bleedDps = damage * sp.bleedFactor;
-      }
-      if (sp.bossBonus !== undefined) bossBonus = sp.bossBonus;
-      if (sp.pierceCount !== undefined) pierceCount = sp.pierceCount;
-    }
-
-    // Aplica Patentes de Sobrecarga (★1..★5) para acompanhar níveis 30–100
-    if (this.overchargeRank > 0) {
-      const ocDmg = Math.pow(1.48, this.overchargeRank);
-      damage *= ocDmg;
-      range *= 1 + this.overchargeRank * 0.04;
-      fireRate *= 1 + this.overchargeRank * 0.06;
-      if (burnDps > 0) burnDps *= ocDmg;
-      if (bleedDps > 0) bleedDps *= ocDmg;
-    }
-
-    return {
-      damage: Math.round(damage),
-      range: Number(range.toFixed(2)),
-      fireRate: Number(fireRate.toFixed(2)),
-      armorPierce,
-      critChance,
-      critMult,
-      aoeRadius: Number(aoeRadius.toFixed(2)),
-      slowFactor,
-      slowDuration,
-      stunDuration,
-      burnDps: Math.round(burnDps),
-      burnDuration,
-      bleedDps: Math.round(bleedDps),
-      bossBonus,
-      pierceCount,
-    };
+    return computeTowerStats(this.def, this.level, this.specId, this.overchargeRank);
   }
 
   getNextUpgradeCost() {
@@ -350,7 +464,7 @@ export class Tower {
 
   getOverchargeCost() {
     if (!this.canOvercharge()) return null;
-    return Math.round(this.def.overchargeBaseCost * Math.pow(1.42, this.overchargeRank));
+    return Math.round(this.def.overchargeBaseCost * Math.pow(1.55, this.overchargeRank));
   }
 
   getSellValue() {
@@ -419,6 +533,8 @@ export class Tower {
       bacamarte: ['#9b8b7c', '#857569', '#6e6058', '#574c48'],
       lacador: ['#9ea9a0', '#82958b', '#668178', '#506f69'],
       canhao: ['#7c7384', '#665d70', '#51495c', '#40364c'],
+      luneta: ['#8fa3b8', '#758ca3', '#5d748c', '#475d73'],
+      cisterna: ['#8fb8ad', '#749c90', '#5b8276', '#46685e'],
     };
     const stoneHex = (stoneHexes[this.typeId] || stoneHexes.volante)[Math.min(3, tier - 1)];
     const stoneTex = getStoneMasonryTexture(stoneHex);
@@ -487,7 +603,11 @@ export class Tower {
     if (tier >= 2) {
       for (const side of [-1, 1]) {
         const propColor =
-          this.typeId === 'bacamarte' ? 0x6e3b1f : this.typeId === 'lacador' ? 0x4f9134 : 0x9b8768;
+          this.typeId === 'bacamarte'
+            ? 0x6e3b1f
+            : this.typeId === 'lacador' || this.typeId === 'cisterna'
+              ? 0x4f9134
+              : 0x9b8768;
         const prop = createCartoonMesh(
           this.typeId === 'bacamarte'
             ? new THREE.CylinderGeometry(0.16, 0.16, 0.34, 8)
@@ -643,6 +763,94 @@ export class Tower {
       crystal.position.y = 0.72;
       turret.add(crystal);
       this._floatingCrystal = crystal;
+    } else if (this.typeId === 'luneta') {
+      // Mirante alto com carabina longa de luneta e defensor de chapéu claro
+      const post = createCartoonMesh(new THREE.CylinderGeometry(0.16, 0.22, 0.62, 8), 0xffffff, {
+        thickness: 0.03,
+        map: woodTex,
+      });
+      post.position.y = 0.3;
+      turret.add(post);
+
+      const coat = createCartoonMesh(new THREE.CylinderGeometry(0.2, 0.26, 0.34, 8), 0x35506b, {
+        thickness: 0.032,
+      });
+      coat.position.y = 0.72;
+      turret.add(coat);
+
+      const head = createCartoonMesh(new THREE.SphereGeometry(0.2, 10, 8), 0xffffff, {
+        thickness: 0.032,
+        map: getFaceTexture('volante'),
+      });
+      head.position.y = 1.04;
+      turret.add(head);
+
+      const hat = createCartoonMesh(new THREE.CylinderGeometry(0.36, 0.38, 0.06, 10), 0xd9c28f, {
+        thickness: 0.028,
+      });
+      hat.position.y = 1.2;
+      turret.add(hat);
+
+      const barrel = createCartoonMesh(
+        new THREE.CylinderGeometry(0.035, 0.045, 1.15 + (tier >= 3 ? 0.25 : 0), 7),
+        0x23272c,
+        { thickness: 0.018 }
+      );
+      barrel.rotation.x = Math.PI / 2;
+      barrel.position.set(0.22, 0.9, 0.55);
+      turret.add(barrel);
+
+      const scope = createCartoonMesh(new THREE.CylinderGeometry(0.07, 0.07, 0.3, 8), 0x4da3ff, {
+        thickness: 0.02,
+        emissive: 0x1d6fd1,
+        emissiveIntensity: 0.5,
+      });
+      scope.rotation.x = Math.PI / 2;
+      scope.position.set(0.22, 1.02, 0.42);
+      turret.add(scope);
+    } else if (this.typeId === 'cisterna') {
+      // Cisterna de pedra com água brilhante e balde giratório
+      const tank = createCartoonMesh(new THREE.CylinderGeometry(0.58, 0.5, 0.52, 10), 0xffffff, {
+        thickness: 0.04,
+        map: stoneTex,
+      });
+      tank.position.y = 0.28;
+      turret.add(tank);
+
+      const water = createCartoonMesh(new THREE.CylinderGeometry(0.5, 0.5, 0.08, 12), 0x35b6e8, {
+        thickness: 0.02,
+        emissive: 0x0e7fb8,
+        emissiveIntensity: 0.55,
+      });
+      water.position.y = 0.56;
+      turret.add(water);
+
+      const frame = createCartoonMesh(new THREE.BoxGeometry(0.1, 0.78, 0.1), 0xffffff, {
+        thickness: 0.024,
+        map: woodTex,
+      });
+      frame.position.set(-0.42, 0.72, 0);
+      turret.add(frame);
+      const frame2 = frame.clone();
+      frame2.position.x = 0.42;
+      turret.add(frame2);
+
+      const bucket = createCartoonMesh(new THREE.CylinderGeometry(0.2, 0.15, 0.28, 8), 0x8f5732, {
+        thickness: 0.028,
+      });
+      bucket.position.set(0, 0.92, 0.18);
+      turret.add(bucket);
+      this._lassoRing = bucket;
+
+      const drop = createCartoonMesh(new THREE.OctahedronGeometry(0.24, 0), 0x5be3d4, {
+        thickness: 0.03,
+        emissive: 0x149e8f,
+        emissiveIntensity: 0.6,
+      });
+      drop.scale.set(0.8, 1.35, 0.8);
+      drop.position.y = 1.28;
+      turret.add(drop);
+      this._floatingCrystal = drop;
     } else {
       // Canhão do Sertão / Foguetão de Cordel com carretão blindado e anéis de bronze
       const cradle = createCartoonMesh(new THREE.BoxGeometry(0.64, 0.34, 0.68), 0x4b4256, {
@@ -750,7 +958,8 @@ export class Tower {
     if (this._floatingCrystal) {
       this._floatingCrystal.rotation.y += dt * 1.8;
       this._floatingCrystal.position.y =
-        (this.typeId === 'lacador' ? 0.72 : 0.78) + Math.sin(this._animTime * 3.8) * 0.06;
+        (this.typeId === 'lacador' ? 0.72 : this.typeId === 'cisterna' ? 1.28 : 0.78) +
+        Math.sin(this._animTime * 3.8) * 0.06;
     }
     if (this._lassoRing) {
       this._lassoRing.rotation.z += dt * 3.2;

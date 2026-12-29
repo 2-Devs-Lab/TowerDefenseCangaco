@@ -1361,3 +1361,135 @@ body {
     flex: 0 0 auto;
   }
 }
+
+/* === Conquistas e Progresso (issue #75) + torres desbloqueáveis === */
+.toast-msg.achievement {
+  background: #6b3b00;
+  border-color: #ffd54f;
+  color: #fff8e1;
+}
+.tower-card.locked {
+  opacity: 0.72;
+  filter: saturate(0.55);
+}
+.tower-card.locked .tower-cost {
+  color: #7a3b12;
+  white-space: normal;
+  line-height: 1.25;
+}
+.achievements-body {
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding-right: 2px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.achievements-category {
+  font-size: 14px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  border-bottom: 2px solid rgba(36, 22, 16, 0.2);
+  padding-bottom: 4px;
+}
+.achievements-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+.achievement-card {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 10px;
+  border: 2.5px solid var(--ink);
+  border-radius: 9px;
+  background: rgba(255, 249, 232, 0.85);
+  box-shadow: 2px 2px 0 var(--ink);
+}
+.achievement-card.unlocked {
+  background: rgba(255, 224, 148, 0.75);
+}
+.achievement-card.locked {
+  opacity: 0.78;
+}
+.achievement-icon {
+  font-size: 26px;
+  line-height: 1;
+  flex: 0 0 auto;
+}
+.achievement-content {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.achievement-title {
+  font-size: 13px;
+  font-weight: 900;
+}
+.achievement-desc {
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.88;
+}
+.achievement-reward {
+  font-size: 12px;
+  font-weight: 900;
+  color: #8f5c00;
+}
+.achievement-bar {
+  height: 10px;
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+  background: rgba(36, 22, 16, 0.14);
+  overflow: hidden;
+  margin-top: 3px;
+}
+.achievement-fill {
+  height: 100%;
+  background: linear-gradient(90deg, #d49600, #ffd54f);
+  transition: width 0.25s ease;
+}
+.achievement-meta {
+  font-size: 11px;
+  font-weight: 800;
+  color: #6b3b00;
+}
+@media (max-width: 720px) {
+  .achievements-grid {
+    grid-template-columns: 1fr;
+  }
+  .achievement-card {
+    min-height: 44px;
+  }
+  #achievements-tabs {
+    flex-wrap: wrap;
+  }
+  #achievements-tabs::-webkit-scrollbar {
+    display: none;
+  }
+  #achievements-tabs .cordel-btn {
+    flex: 0 0 auto;
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 720px) {
+  .cordel-table {
+    font-size: 10.5px;
+  }
+  .cordel-table th,
+  .cordel-table td {
+    padding: 6px 3px;
+    white-space: nowrap;
+  }
+  .cordel-table td:nth-child(2) {
+    max-width: 92px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}

@@ -75,31 +75,34 @@ export class AuthRankingModal {
           <tr class="${isMe ? 'me-row' : ''}">
             <td><b>${badge}</b></td>
             <td><b>${this._escape(row.username)}</b>${isMe ? ' (Você)' : ''}</td>
-            <td>Nível ${row.unlocked_level}/100</td>
+            <td title="Nível máximo ${row.unlocked_level}/100">${row.levels_completed ?? 0} · Nv.${row.unlocked_level}</td>
             <td>⭐ ${row.total_stars}/300</td>
-            <td>💀 ${Number(row.total_kills).toLocaleString('pt-BR')}</td>
+            <td>🏅 ${row.achievements_count ?? 0}/29</td>
+            <td><b>${Number(row.ranking_score ?? 0).toLocaleString('pt-BR')}</b></td>
           </tr>
         `;
       })
       .join('');
 
     const mySummary = me
-      ? `<div class="my-rank-banner">Sua posição atual: <b>#${me.rank}</b> · Nível <b>${me.unlocked_level}/100</b> · ⭐ <b>${me.total_stars}/300</b></div>`
+      ? `<div class="my-rank-banner">Sua posição atual: <b>#${me.rank}</b> · <b>${me.levels_completed ?? 0}</b> fases · ⭐ <b>${me.total_stars}/300</b> · 🏅 <b>${me.achievements_count ?? 0}/29</b> conquistas · <b>${Number(me.ranking_score ?? 0).toLocaleString('pt-BR')}</b> pontos</div>`
       : !this.apiClient.user
         ? `<div class="my-rank-banner">Entre ou crie uma conta para aparecer no Ranking Global!</div>`
         : '';
 
     this.rankingBody.innerHTML = `
       ${mySummary}
+      <div class="muted-note">Pontos = nível × 40 + estrelas × 10 + conquistas × 30 + fases × 5. Com a dificuldade nova, fechar fase com 3 estrelas e caçar conquistas pesa de verdade.</div>
       <div class="table-scroll">
         <table class="cordel-table">
           <thead>
             <tr>
               <th>Pos.</th>
               <th>Comandante</th>
-              <th>Nível Máx.</th>
-              <th>Estrelas</th>
-              <th>Abates</th>
+              <th>Fases</th>
+              <th>⭐</th>
+              <th>🏅</th>
+              <th>Pontos</th>
             </tr>
           </thead>
           <tbody>${rowsHtml}</tbody>
