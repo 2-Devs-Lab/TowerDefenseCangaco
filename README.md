@@ -45,6 +45,13 @@ npm test
 - **5 Biomas Progressivos (20 níveis cada):** *Caatinga Seca* (1–20), *Pedra do Seridó* (21–40), *Encosta do Riacho* (41–60), *Serra Queimada* (61–80) e *Fortaleza do Sertão* (81–100).
 - **Campanha Determinística (100 Níveis × 10 Ondas = 1.000 Ondas):** Curva suave após o nível 40, modificadores a cada 10 níveis e 10 Chefes de Região com habilidades ativas.
 
+## Telemetria de Playtest (agregada e anônima)
+
+Para medir em quais níveis os jogadores abandonam, o cliente envia apenas três eventos — `level_start`, `level_complete` (vitória ou derrota) e `level_abandon` (saiu/trocou de nível sem concluir) — com número do nível e duração. **Nenhum identificador de jogador, IP ou sessão é gravado**: o servidor mantém só contadores por nível/evento na tabela `telemetry_level_counters` ([db/migrations/002_telemetry.sql](db/migrations/002_telemetry.sql)), com validação e rate limit. Modo Livre não gera telemetria e falha de envio é silenciosa (offline não afeta o jogo).
+
+- `POST /api/telemetry` — registra um evento (`{ event, level, durationSec }`).
+- `GET /api/telemetry/summary` — contadores públicos por nível: inícios, conclusões, abandonos, taxa de abandono e duração média de conclusão. É a leitura para achar o nível onde o playtest trava.
+
 ## Deploy na Discloud + PostgreSQL
 
 1. Copie `.env.example` para `.env` (ou configure as variáveis no painel da Discloud):

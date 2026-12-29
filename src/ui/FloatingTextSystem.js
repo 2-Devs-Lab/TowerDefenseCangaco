@@ -12,6 +12,10 @@ export class FloatingTextSystem {
     this.canvas = canvas;
     this.maxItems = maxItems;
     this.items = [];
+    this._pool = [];
+    this.reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
     eventBus.on('vfx:floatText', (payload) => this.spawn(payload));
   }
@@ -21,9 +25,10 @@ export class FloatingTextSystem {
     while (this.items.length >= this.maxItems) {
       const oldest = this.items.shift();
       oldest.el.remove();
+      this._pool.push(oldest.el);
     }
 
-    const el = document.createElement('div');
+    const el = this._pool.pop() || document.createElement('div');
     el.className = `float-text ${kind}`;
     el.textContent = text;
     this.container.appendChild(el);
@@ -32,7 +37,7 @@ export class FloatingTextSystem {
       el,
       pos: new THREE.Vector3(x + (Math.random() - 0.5) * 0.35, y, z + (Math.random() - 0.5) * 0.35),
       age: 0,
-      duration: kind === 'coin' || kind === 'crit' ? 0.95 : 0.68,
+      duration: (kind === 'coin' || kind === 'crit' ? 0.95 : 0.68) * (this.reducedMotion ? 0.7 : 1),
     });
   }
 
@@ -43,11 +48,12 @@ export class FloatingTextSystem {
     for (let i = this.items.length - 1; i >= 0; i--) {
       const item = this.items[i];
       item.age += dt;
-      item.pos.y += dt * 1.45;
+      item.pos.y += dt * (this.reducedMotion ? 0.35 : 1.45);
       const t = item.age / item.duration;
 
       if (t >= 1) {
         item.el.remove();
+        this._pool.push(item.el);
         this.items.splice(i, 1);
         continue;
       }
@@ -62,5 +68,9 @@ export class FloatingTextSystem {
   clear() {
     for (const item of this.items) item.el.remove();
     this.items = [];
+    this._pool = [];
+    this.reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   }
 }

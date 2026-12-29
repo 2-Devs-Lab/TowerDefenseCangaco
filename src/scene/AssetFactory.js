@@ -173,19 +173,15 @@ export function createCanyonMesa(biome, prng, isFortress = false) {
 
   const h = prng.range(1.1, 2.05);
   const r = prng.range(0.75, 1.15);
-  const body = createCartoonMesh(
-    new THREE.CylinderGeometry(r * 0.68, r, h, 7),
-    baseColor,
-    { thickness: 0.06 }
-  );
+  const body = createCartoonMesh(new THREE.CylinderGeometry(r * 0.68, r, h, 7), baseColor, {
+    thickness: 0.06,
+  });
   body.position.y = h / 2;
   g.add(body);
 
-  const cap = createCartoonMesh(
-    new THREE.CylinderGeometry(r * 0.62, r * 0.72, 0.26, 7),
-    topColor,
-    { thickness: 0.045 }
-  );
+  const cap = createCartoonMesh(new THREE.CylinderGeometry(r * 0.62, r * 0.72, 0.26, 7), topColor, {
+    thickness: 0.045,
+  });
   cap.position.y = h + 0.1;
   g.add(cap);
   return g;
@@ -357,6 +353,35 @@ export function createVillageAndWell() {
   bucket.position.set(0, 0.92, 0);
   well.add(bucket);
 
+  // Aves do sertão circulando a vila (vida ambiente, TASK-12.4)
+  const birds = [];
+  const reducedMotion =
+    typeof window !== 'undefined' &&
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  if (!reducedMotion) {
+    for (let i = 0; i < 3; i++) {
+      const bird = new THREE.Group();
+      const wingGeom = cachedGeom('bird_wing', () => new THREE.ConeGeometry(0.09, 0.42, 4));
+      const wingL = createCartoonMesh(wingGeom, 0x3a2c20, { thickness: 0.015 });
+      const wingR = createCartoonMesh(wingGeom, 0x3a2c20, { thickness: 0.015 });
+      wingL.rotation.z = Math.PI / 2.4;
+      wingL.position.x = -0.2;
+      wingR.rotation.z = -Math.PI / 2.4;
+      wingR.position.x = 0.2;
+      bird.add(wingL, wingR);
+      bird.userData = {
+        wingL,
+        wingR,
+        phase: i * 2.1,
+        radius: 2.6 + i * 0.7,
+        height: 3.1 + i * 0.45,
+        speed: 0.32 + i * 0.07,
+      };
+      group.add(bird);
+      birds.push(bird);
+    }
+  }
+
   let damageTimer = 0;
   let shimmerTime = 0;
   return {
@@ -366,6 +391,19 @@ export function createVillageAndWell() {
     },
     update(dt) {
       shimmerTime += dt;
+      for (const bird of birds) {
+        const u = bird.userData;
+        const ang = shimmerTime * u.speed + u.phase;
+        bird.position.set(
+          Math.cos(ang) * u.radius,
+          u.height + Math.sin(shimmerTime * 1.7 + u.phase) * 0.18,
+          Math.sin(ang) * u.radius
+        );
+        bird.rotation.y = -ang;
+        const flap = Math.sin(shimmerTime * 9 + u.phase) * 0.55;
+        u.wingL.rotation.z = Math.PI / 2.4 + flap;
+        u.wingR.rotation.z = -Math.PI / 2.4 - flap;
+      }
       // Brilho suave na água do poço artesiano
       water.position.y = 0.52 + Math.sin(shimmerTime * 3.2) * 0.015;
       if (damageTimer > 0) {

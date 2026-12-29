@@ -30,6 +30,7 @@ export class HudController {
       btnRanking: document.getElementById('btn-ranking'),
       btnAccount: document.getElementById('btn-account'),
       btnMute: document.getElementById('btn-mute'),
+      btnHelp: document.getElementById('btn-help'),
       btnResetCam: document.getElementById('btn-reset-cam'),
       speedBtns: [1, 2, 4].map((s) => ({
         speed: s,
@@ -81,6 +82,7 @@ export class HudController {
     this._el.btnRanking?.addEventListener('click', () => this.callbacks.onOpenRanking?.());
     this._el.btnAccount?.addEventListener('click', () => this.callbacks.onOpenAccount?.());
     this._el.btnResetCam?.addEventListener('click', () => this.callbacks.onResetCamera?.());
+    this._el.btnHelp?.addEventListener('click', () => this.callbacks.onOpenHelp?.());
 
     this._el.btnMute?.addEventListener('click', () => {
       const muted = this.soundManager.toggleMute();

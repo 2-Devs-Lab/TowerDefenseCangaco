@@ -19,6 +19,8 @@ import {
   getClientIp,
   sanitizeMatchInput,
   sanitizeProgressInput,
+  sanitizeTelemetryInput,
+  summarizeTelemetryRows,
 } from './server/security.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -79,6 +81,7 @@ function sendJson(res, status, data, extraHeaders = {}) {
 
 const loginLimiter = new RateLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
 const registerLimiter = new RateLimiter({ windowMs: 15 * 60 * 1000, max: 5 });
+const telemetryLimiter = new RateLimiter({ windowMs: 15 * 60 * 1000, max: 120 });
 
 function rateLimitOr429(req, res, limiter, identifier) {
   const key = `${getClientIp(req)}:${String(identifier || '')
@@ -160,6 +163,46 @@ async function handleApi(req, res, pathname) {
       game: 'Volante do Sertão',
       postgres: { connected: db.connected },
     });
+  }
+
+  // --- TELEMETRIA AGREGADA DE PLAYTEST (anônima, só contadores) ---
+  if (pathname === '/api/telemetry' && method === 'POST') {
+    const limit = rateLimitOr429(req, res, telemetryLimiter, 'telemetry');
+    if (limit.blocked) return;
+    let event;
+    try {
+      event = sanitizeTelemetryInput(await readBodyJson(req, 4 * 1024));
+    } catch {
+      return sendJson(res, 400, { error: 'Evento de telemetria inválido.' });
+    }
+    if (!event) return sendJson(res, 400, { error: 'Evento de telemetria inválido.' });
+    if (!isDbReady()) return sendJson(res, 202, { ok: true, stored: false });
+    try {
+      await query(
+        `INSERT INTO telemetry_level_counters (level, event, event_count, total_duration_sec, updated_at)
+         VALUES ($1, $2, 1, $3, NOW())
+         ON CONFLICT (level, event) DO UPDATE SET
+           event_count = telemetry_level_counters.event_count + 1,
+           total_duration_sec = telemetry_level_counters.total_duration_sec + EXCLUDED.total_duration_sec,
+           updated_at = NOW()`,
+        [event.level, event.event, event.durationSec]
+      );
+      return sendJson(res, 202, { ok: true, stored: true });
+    } catch {
+      return sendJson(res, 202, { ok: true, stored: false });
+    }
+  }
+
+  if (pathname === '/api/telemetry/summary' && method === 'GET') {
+    if (!isDbReady()) return sendJson(res, 200, { levels: [] });
+    try {
+      const rows = await query(
+        'SELECT level, event, event_count, total_duration_sec FROM telemetry_level_counters ORDER BY level'
+      );
+      return sendJson(res, 200, { levels: summarizeTelemetryRows(rows.rows) });
+    } catch {
+      return sendJson(res, 200, { levels: [] });
+    }
   }
 
   if (!isDbReady()) {
