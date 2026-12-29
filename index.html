@@ -191,13 +191,28 @@
             <span>Auto-Call</span>
           </label>
           <div class="battle-side-controls" aria-label="Controles da batalha">
-            <button class="cordel-btn" id="btn-exit-camp" aria-label="Sair para o acampamento" title="Voltar ao acampamento (menu)">
+            <button
+              class="cordel-btn"
+              id="btn-exit-camp"
+              aria-label="Sair para o acampamento"
+              title="Voltar ao acampamento (menu)"
+            >
               🏕️ Menu
             </button>
-            <button class="cordel-btn" id="btn-speed-cycle" aria-label="Aumentar velocidade" title="Velocidade da batalha">
+            <button
+              class="cordel-btn"
+              id="btn-speed-cycle"
+              aria-label="Aumentar velocidade"
+              title="Velocidade da batalha"
+            >
               ⏩ 1x
             </button>
-            <button class="cordel-btn" id="btn-pause-side" aria-label="Pausar ou retomar" title="Pausar/retomar (Espaço)">
+            <button
+              class="cordel-btn"
+              id="btn-pause-side"
+              aria-label="Pausar ou retomar"
+              title="Pausar/retomar (Espaço)"
+            >
               ⏸
             </button>
           </div>
@@ -220,10 +235,18 @@
 
       <!-- Coop em salas (issue #90) -->
       <section id="coop-panel" class="coop-panel hidden" aria-label="Coop em sala"></section>
-      <div id="coop-battle-bar" class="cordel-panel coop-battle-bar hidden" aria-label="Sala coop"></div>
+      <div
+        id="coop-battle-bar"
+        class="cordel-panel coop-battle-bar hidden"
+        aria-label="Sala coop"
+      ></div>
 
       <!-- Acampamento: menu pré-nível (issue #86) -->
-      <section id="camp-menu" class="camp-menu hidden" aria-label="Acampamento, menu antes do nível"></section>
+      <section
+        id="camp-menu"
+        class="camp-menu hidden"
+        aria-label="Acampamento, menu antes do nível"
+      ></section>
 
       <!-- Modal Seletor de 100 Níveis -->
       <div class="modal-backdrop hidden" id="levels-modal">
@@ -347,7 +370,9 @@
             "
           >
             <button class="cordel-btn primary" id="btn-result-primary">▶ Próximo Nível</button>
-            <button class="cordel-btn gold" id="btn-result-endless" style="display: none">♾️ Sem limites: continuar neste mapa</button>
+            <button class="cordel-btn gold" id="btn-result-endless" style="display: none">
+              ♾️ Sem limites: continuar neste mapa
+            </button>
             <button class="cordel-btn gold" id="btn-result-share" style="display: none">
               📣 Compartilhar
             </button>
@@ -355,6 +380,34 @@
             <button class="cordel-btn" id="btn-result-retry">↺ Repetir</button>
             <button class="cordel-btn" id="btn-result-levels">🗺️ Níveis</button>
             <button class="cordel-btn" id="btn-result-camp">🏕️ Acampamento</button>
+          </div>
+        </div>
+      </div>
+      <!-- Confirmação de saída da sala coop (issue #92) -->
+      <div
+        class="modal-backdrop hidden"
+        id="coop-leave-modal"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="coop-leave-title"
+      >
+        <div class="cordel-panel modal-box compact">
+          <div class="modal-title" id="coop-leave-title">👥 Sair da sala?</div>
+          <p style="font-size: 14px; font-weight: 700">
+            Você perde o vínculo com esta partida coop e volta ao acampamento. Para jogar de novo
+            com o bando, será preciso entrar em outra sala com um novo código.
+          </p>
+          <div
+            style="
+              display: flex;
+              gap: 8px;
+              justify-content: center;
+              flex-wrap: wrap;
+              margin-top: 6px;
+            "
+          >
+            <button class="cordel-btn danger" id="btn-coop-leave-confirm">Sair da sala</button>
+            <button class="cordel-btn primary" id="btn-coop-leave-cancel">Continuar jogando</button>
           </div>
         </div>
       </div>
