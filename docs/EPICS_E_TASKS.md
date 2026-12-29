@@ -1,6 +1,6 @@
-# Backlog — Epics e Tasks | Volante do Sertão
+# Backlog — Epics e Tasks | Lampião Defense
 
-Este documento organiza o desenvolvimento do **Volante do Sertão** (*Trincheira da Caatinga*) em **8 Epics** e **42 Tasks** ordenadas por dependência técnica, priorização (`P0` Crítica, `P1` Alta, `P2` Média) e porte (`P` Pequeno, `M` Médio, `G` Grande).
+Este documento organiza o desenvolvimento do **Lampião Defense** (*Trincheira da Caatinga*) em **8 Epics** e **42 Tasks** ordenadas por dependência técnica, priorização (`P0` Crítica, `P1` Alta, `P2` Média) e porte (`P` Pequeno, `M` Médio, `G` Grande).
 
 ---
 
