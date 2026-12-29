@@ -10,6 +10,8 @@
 
 import { normalizeAchievementState } from '../src/core/Achievements.js';
 import { getDailyDateString, isValidDailyDateString } from '../src/core/DailyChallenge.js';
+import { normalizePowerStock } from '../src/core/Powers.js';
+import { normalizeEndlessRecord } from '../src/core/EndlessMode.js';
 
 export const LIMITS = Object.freeze({
   credits: 50_000,
@@ -23,7 +25,18 @@ export const LIMITS = Object.freeze({
   matchDurationSec: 6 * 60 * 60,
 });
 
-const TOWER_IDS = ['volante', 'bacamarte', 'lacador', 'canhao', 'luneta', 'cisterna'];
+const TOWER_IDS = [
+  'volante',
+  'bacamarte',
+  'lacador',
+  'canhao',
+  'luneta',
+  'cisterna',
+  'arrependido',
+  'sanfoneiro',
+  'curandeira',
+  'lampiao',
+];
 const TOWER_TIERS = ['lvl3', 'spec', 'overcharge'];
 const VILLAGE_RANK_CAPS = { village_hp: 3, starting_reis: 3, sell_refund: 2 };
 
@@ -65,6 +78,16 @@ export function sanitizeShopUnlocks(input) {
   }
 
   return { towers, village };
+}
+
+/** Estoque de poderes: só ids do catálogo, teto por poder (issue #86). */
+export function sanitizePowerStock(input) {
+  return normalizePowerStock(input);
+}
+
+/** Recorde sem limites: tetos plausíveis por campo (issue #87). */
+export function sanitizeEndlessRecord(input) {
+  return normalizeEndlessRecord(input);
 }
 
 export function sanitizeSettings(input) {
@@ -115,6 +138,8 @@ export function sanitizeProgressInput(body = {}) {
     shopUnlocks: sanitizeShopUnlocks(raw.shopUnlocks),
     settings: sanitizeSettings(raw.settings),
     achievements: sanitizeAchievements(raw.achievements),
+    powerStock: sanitizePowerStock(raw.powerStock),
+    endlessRecord: sanitizeEndlessRecord(raw.endlessRecord),
   };
 }
 

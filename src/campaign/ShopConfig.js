@@ -145,6 +145,26 @@ export const TOWER_SHOP_TIERS = Object.freeze({
       requires: 'spec',
     },
   ],
+  arrependido: [
+    { key: 'lvl3', title: 'Arrependido Nível 3', desc: 'Libera evolução para Nível 3 do Cangaceiro Arrependido.', cost: 90, requires: null },
+    { key: 'spec', title: 'Especializações (Nível 4)', desc: 'Libera Gatilho Relâmpago e Bala de Prata.', cost: 185, requires: 'lvl3' },
+    { key: 'overcharge', title: 'Patentes de Sobrecarga (★1–★5)', desc: 'Libera sobrecarga dos dois revólveres.', cost: 300, requires: 'spec' },
+  ],
+  sanfoneiro: [
+    { key: 'lvl3', title: 'Sanfoneiro Nível 3', desc: 'Libera evolução para Nível 3 do Sanfoneiro.', cost: 95, requires: null },
+    { key: 'spec', title: 'Especializações (Nível 4)', desc: 'Libera Forró Pesado e Xote da Coragem.', cost: 195, requires: 'lvl3' },
+    { key: 'overcharge', title: 'Patentes de Sobrecarga (★1–★5)', desc: 'Libera sobrecarga do baião aliado.', cost: 310, requires: 'spec' },
+  ],
+  curandeira: [
+    { key: 'lvl3', title: 'Curandeira Nível 3', desc: 'Libera evolução para Nível 3 da Curandeira.', cost: 100, requires: null },
+    { key: 'spec', title: 'Especializações (Nível 4)', desc: 'Libera Reza Forte e Parteira do Sertão.', cost: 205, requires: 'lvl3' },
+    { key: 'overcharge', title: 'Patentes de Sobrecarga (★1–★5)', desc: 'Libera sobrecarga da cura da vila.', cost: 320, requires: 'spec' },
+  ],
+  lampiao: [
+    { key: 'lvl3', title: 'Lampião Nível 3', desc: 'Libera evolução para Nível 3 do Rei do Cangaço.', cost: 180, requires: null },
+    { key: 'spec', title: 'Especializações (Nível 4)', desc: 'Libera Rei do Sertão e Bando Inteiro.', cost: 340, requires: 'lvl3' },
+    { key: 'overcharge', title: 'Patentes de Sobrecarga (★1–★5)', desc: 'Libera sobrecarga lendária do herói.', cost: 460, requires: 'spec' },
+  ],
 });
 
 export const VILLAGE_SHOP_ITEMS = Object.freeze([

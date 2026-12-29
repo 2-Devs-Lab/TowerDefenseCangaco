@@ -19,6 +19,8 @@ import {
   getClientIp,
   sanitizeMatchInput,
   sanitizeProgressInput,
+  sanitizePowerStock,
+  sanitizeEndlessRecord,
   sanitizeAchievements,
   sanitizeTelemetryInput,
   summarizeTelemetryRows,
@@ -28,6 +30,7 @@ import {
 import { RANKING_SCORE_SQL, countAchievements } from './server/ranking.mjs';
 
 import { mergeAchievementStates } from './src/core/Achievements.js';
+import { mergeEndlessRecords } from './src/core/EndlessMode.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8080);
@@ -152,6 +155,8 @@ function formatProgressRow(row) {
     },
     settings: row.settings_json || {},
     achievements: sanitizeAchievements(row.achievements_json || {}),
+    powerStock: sanitizePowerStock(row.power_stock_json || {}),
+    endlessRecord: sanitizeEndlessRecord(row.endless_record_json || {}),
     stats: {
       totalKills: row.total_kills,
       totalBossesDefeated: row.total_bosses,
@@ -313,8 +318,8 @@ async function handleApi(req, res, pathname) {
       const progRes = await query(
         `INSERT INTO user_progress (
           user_id, unlocked_level, current_level, credits, total_stars,
-          total_kills, total_bosses, levels_completed, stars_json, shop_unlocks_json, settings_json, achievements_json, achievements_count
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::jsonb,$11::jsonb,$12::jsonb,$13)
+          total_kills, total_bosses, levels_completed, stars_json, shop_unlocks_json, settings_json, achievements_json, achievements_count, power_stock_json, endless_record_json
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::jsonb,$11::jsonb,$12::jsonb,$13,$14::jsonb,$15::jsonb)
         RETURNING *`,
         [
           user.id,
@@ -330,6 +335,8 @@ async function handleApi(req, res, pathname) {
           JSON.stringify(initial.settings),
           JSON.stringify(initial.achievements),
           countAchievements(initial.achievements),
+          JSON.stringify(initial.powerStock),
+          JSON.stringify(initial.endlessRecord),
         ]
       );
 
@@ -425,12 +432,16 @@ async function handleApi(req, res, pathname) {
         existingProg.rows[0]?.achievements_json || {},
         p.achievements
       );
+      p.endlessRecord = mergeEndlessRecords(
+        existingProg.rows[0]?.endless_record_json || {},
+        p.endlessRecord
+      );
 
       const updated = await query(
         `INSERT INTO user_progress (
           user_id, unlocked_level, current_level, credits, total_stars,
-          total_kills, total_bosses, levels_completed, stars_json, shop_unlocks_json, settings_json, achievements_json, achievements_count, updated_at
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::jsonb,$11::jsonb,$12::jsonb,$13, NOW())
+          total_kills, total_bosses, levels_completed, stars_json, shop_unlocks_json, settings_json, achievements_json, achievements_count, power_stock_json, endless_record_json, updated_at
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb,$10::jsonb,$11::jsonb,$12::jsonb,$13,$14::jsonb,$15::jsonb, NOW())
         ON CONFLICT (user_id) DO UPDATE SET
           unlocked_level = GREATEST(user_progress.unlocked_level, EXCLUDED.unlocked_level),
           current_level = EXCLUDED.current_level,
@@ -444,6 +455,8 @@ async function handleApi(req, res, pathname) {
           settings_json = EXCLUDED.settings_json,
           achievements_json = EXCLUDED.achievements_json,
           achievements_count = EXCLUDED.achievements_count,
+          power_stock_json = EXCLUDED.power_stock_json,
+          endless_record_json = EXCLUDED.endless_record_json,
           updated_at = NOW()
         RETURNING *`,
         [
@@ -460,6 +473,8 @@ async function handleApi(req, res, pathname) {
           JSON.stringify(p.settings),
           JSON.stringify(p.achievements),
           countAchievements(p.achievements),
+          JSON.stringify(p.powerStock),
+          JSON.stringify(p.endlessRecord),
         ]
       );
       return sendJson(res, 200, { progress: formatProgressRow(updated.rows[0]) });

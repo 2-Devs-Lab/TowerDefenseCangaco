@@ -214,6 +214,9 @@ export class TowerMenu {
         <div>⚔️ Dano<br><b>${t.stats.damage}</b></div>
         <div>📏 Alcance<br><b>${t.stats.range.toFixed(1)}</b></div>
         <div>⚡ Tiro/s<br><b>${t.stats.fireRate.toFixed(2)}</b></div>
+        ${t.stats.buffFireRate > 0 ? `<div>🪗 Cadência aliados<br><b>+${Math.round(t.stats.buffFireRate * 100)}%</b></div>` : ''}
+        ${t.stats.healPerSec > 0 ? `<div>🌿 Cura da vila<br><b>+${t.stats.healPerSec.toFixed(2)} ❤️/s</b></div>` : ''}
+        ${t.def.maxPerMatch ? `<div>👑 Herói<br><b>único na partida</b></div>` : ''}
       </div>
       <div class="inspector-actions">
         ${actionHtml}

@@ -1,6 +1,7 @@
 import { Enemy } from '../entities/Enemy.js';
 import { GAME_PHASE } from '../core/GameState.js';
 import { computeStars } from '../campaign/BalanceCurves.js';
+import { generateEndlessWave } from '../core/EndlessMode.js';
 
 /**
  * Gerenciador das 10 ondas de um nível:
@@ -30,6 +31,8 @@ export class WaveSystem {
     this._routeAlternate = 0;
     this.levelKills = 0;
     this.levelBossKills = 0;
+    this.endless = false;
+    this.endlessWavesSurvived = 0;
   }
 
   loadLevel(levelConfig, waves) {
@@ -41,10 +44,25 @@ export class WaveSystem {
     this.autoCallTimer = 0;
     this.levelKills = 0;
     this.levelBossKills = 0;
+    this.endless = false;
+    this.endlessWavesSurvived = 0;
+  }
+
+  /**
+   * Modo Sem Limites (issue #87): depois da vitória, ondas infinitas
+   * geradas sob demanda no mesmo mapa, escalando a cada onda.
+   */
+  enableEndless() {
+    this.endless = true;
+    this.endlessWavesSurvived = 0;
+    if (this.gameState.phase === GAME_PHASE.VICTORY) {
+      this.gameState.setPhase(GAME_PHASE.PREPARING);
+    }
+    if (this.gameState.autoCall) this.autoCallTimer = this.autoCallDelay;
   }
 
   hasNextWave() {
-    return this.currentWaveIndex + 1 < this.waves.length;
+    return this.endless || this.currentWaveIndex + 1 < this.waves.length;
   }
 
   canStartNextWave() {
@@ -71,6 +89,12 @@ export class WaveSystem {
 
     this.autoCallTimer = 0;
     this.currentWaveIndex += 1;
+    if (this.endless && this.currentWaveIndex >= this.waves.length) {
+      const n = this.currentWaveIndex - 9; // onda 11 do mapa = sem limites 1
+      this.waves.push(
+        generateEndlessWave(this.levelConfig.level, n, this.pathSystem.getRouteCount())
+      );
+    }
     const waveDef = this.waves[this.currentWaveIndex];
     this.waveActive = true;
 
@@ -221,8 +245,15 @@ export class WaveSystem {
           wave: finishedWave.wave,
           bonus,
         });
+        if (this.endless && finishedWave.endlessWave) {
+          this.endlessWavesSurvived = finishedWave.endlessWave;
+          this.eventBus.emit('endless:waveCompleted', {
+            endlessWaves: this.endlessWavesSurvived,
+            level: this.levelConfig.level,
+          });
+        }
 
-        if (!this.hasNextWave()) {
+        if (!this.endless && !this.hasNextWave()) {
           // Vitória do nível!
           const levelBonus = this.economySystem.rewardLevelCompletion(this.levelConfig.level);
           const stars = computeStars(this.gameState.lives, this.gameState.maxLives);

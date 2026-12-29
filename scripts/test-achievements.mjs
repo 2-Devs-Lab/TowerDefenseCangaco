@@ -22,7 +22,7 @@ for (const category of ['campanha', 'combate', 'economia', 'torres', 'sessao']) 
 }
 
 // Torres novas: desbloqueáveis por conquista, com loja e especializações
-assert.equal(TOWER_LIST.length, 6);
+assert.equal(TOWER_LIST.length, 10);
 for (const id of ['luneta', 'cisterna']) {
   const def = TOWER_DEFS[id];
   assert.ok(def.unlockAchievementId, `${id} precisa de conquista de desbloqueio`);

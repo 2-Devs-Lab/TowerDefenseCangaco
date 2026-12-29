@@ -323,6 +323,218 @@ export const TOWER_DEFS = Object.freeze({
       },
     },
   },
+
+  arrependido: {
+    id: 'arrependido',
+    name: 'Cangaceiro Arrependido',
+    shortName: 'Arrependido',
+    shortcut: '7',
+    icon: '🔫',
+    description: 'Dois revólveres e tiro rapidíssimo de perto. Mudou de lado, não de mira.',
+    damageType: 'ballistic',
+    auraColor: 0xff8c42,
+    cssColor: '#ff8c42',
+    unlockAchievementId: 'nivel-10',
+    unlockLabel: 'Conclua o nível 10',
+    cost: 95,
+    upgradeCosts: [110, 170],
+    specCost: 280,
+    overchargeBaseCost: 290,
+    baseStats: {
+      damage: 11,
+      range: 3.4,
+      fireRate: 3.2,
+      armorPierce: 0.08,
+      critChance: 0.12,
+      critMult: 1.9,
+      aoeRadius: 0,
+      slowFactor: 0,
+      slowDuration: 0,
+    },
+    specs: {
+      gatilho_rapido: {
+        id: 'gatilho_rapido',
+        name: 'Gatilho Relâmpago',
+        desc: '+70% cadência: os dois revólveres viram uma metralhadora de cordel.',
+        damageMult: 1.3,
+        rangeMult: 1.05,
+        fireRateMult: 1.7,
+        critChance: 0.18,
+        critMult: 1.9,
+        armorPierce: 0.15,
+      },
+      bala_de_prata: {
+        id: 'bala_de_prata',
+        name: 'Bala de Prata',
+        desc: '+80% dano, 35% de Crítico (2.6×) e perfura armadura.',
+        damageMult: 1.8,
+        rangeMult: 1.12,
+        fireRateMult: 1.05,
+        critChance: 0.35,
+        critMult: 2.6,
+        armorPierce: 0.55,
+      },
+    },
+  },
+  sanfoneiro: {
+    id: 'sanfoneiro',
+    name: 'Sanfoneiro',
+    shortName: 'Sanfoneiro',
+    shortcut: '8',
+    icon: '🪗',
+    description: 'O baião acelera o gatilho dos aliados no alcance. Tiro fraco, moral alta.',
+    damageType: 'support',
+    role: 'buff',
+    auraColor: 0xffd23f,
+    cssColor: '#e8b400',
+    unlockAchievementId: 'nivel-35',
+    unlockLabel: 'Conclua o nível 35',
+    cost: 120,
+    upgradeCosts: [135, 200],
+    specCost: 300,
+    overchargeBaseCost: 300,
+    baseStats: {
+      damage: 6,
+      range: 3.6,
+      fireRate: 0.8,
+      armorPierce: 0,
+      aoeRadius: 0,
+      slowFactor: 0,
+      slowDuration: 0,
+      buffFireRate: 0.18,
+    },
+    specs: {
+      forro_pesado: {
+        id: 'forro_pesado',
+        name: 'Forró Pesado',
+        desc: 'Aliados no alcance atiram 38% mais rápido e o alcance cresce.',
+        damageMult: 1.4,
+        rangeMult: 1.25,
+        fireRateMult: 1.1,
+        buffFireRate: 0.38,
+      },
+      xote_curandeiro: {
+        id: 'xote_curandeiro',
+        name: 'Xote da Coragem',
+        desc: '+26% cadência aliada e o sanfoneiro passa a acertar de verdade.',
+        damageMult: 2.6,
+        rangeMult: 1.15,
+        fireRateMult: 1.5,
+        buffFireRate: 0.26,
+        critChance: 0.15,
+        critMult: 1.8,
+      },
+    },
+  },
+  curandeira: {
+    id: 'curandeira',
+    name: 'Curandeira',
+    shortName: 'Curandeira',
+    shortcut: '9',
+    icon: '🌿',
+    description: 'Chá de ervas e reza forte: recupera vidas da vila aos poucos.',
+    damageType: 'support',
+    role: 'heal',
+    auraColor: 0x7bc950,
+    cssColor: '#5da83a',
+    unlockAchievementId: 'nivel-65',
+    unlockLabel: 'Conclua o nível 65',
+    cost: 130,
+    upgradeCosts: [145, 215],
+    specCost: 320,
+    overchargeBaseCost: 320,
+    baseStats: {
+      damage: 5,
+      range: 3.8,
+      fireRate: 0.7,
+      armorPierce: 0.1,
+      aoeRadius: 1.2,
+      slowFactor: 0.15,
+      slowDuration: 1.2,
+      healPerSec: 0.07,
+    },
+    specs: {
+      reza_forte: {
+        id: 'reza_forte',
+        name: 'Reza Forte',
+        desc: 'Cura da vila muito mais rápida e chá que desacelera o bando.',
+        damageMult: 1.5,
+        rangeMult: 1.15,
+        fireRateMult: 1.1,
+        aoeMult: 1.3,
+        slowFactor: 0.3,
+        slowDuration: 2,
+        healPerSec: 0.16,
+      },
+      parteira_do_sertao: {
+        id: 'parteira_do_sertao',
+        name: 'Parteira do Sertão',
+        desc: 'Cura constante e garrafada que castiga quem chega perto.',
+        damageMult: 3.2,
+        rangeMult: 1.1,
+        fireRateMult: 1.3,
+        aoeMult: 1.15,
+        healPerSec: 0.11,
+      },
+    },
+  },
+  lampiao: {
+    id: 'lampiao',
+    name: 'Lampião, Rei do Cangaço',
+    shortName: 'Lampião',
+    shortcut: '0',
+    icon: '👑',
+    description: 'Herói lendário, um por partida. Dano absurdo e presença que impõe respeito.',
+    damageType: 'ballistic',
+    role: 'hero',
+    maxPerMatch: 1,
+    auraColor: 0xffd700,
+    cssColor: '#c99700',
+    unlockAchievementId: 'nivel-85',
+    unlockLabel: 'Conclua o nível 85',
+    cost: 450,
+    upgradeCosts: [380, 560],
+    specCost: 800,
+    overchargeBaseCost: 700,
+    baseStats: {
+      damage: 130,
+      range: 5.0,
+      fireRate: 0.95,
+      armorPierce: 0.5,
+      critChance: 0.2,
+      critMult: 2.4,
+      aoeRadius: 0,
+      slowFactor: 0,
+      slowDuration: 0,
+      bossBonus: 1.35,
+    },
+    specs: {
+      rei_do_sertao: {
+        id: 'rei_do_sertao',
+        name: 'Rei do Sertão',
+        desc: '+70% dano, 40% de Crítico (3×) e terror dos chefes.',
+        damageMult: 1.7,
+        rangeMult: 1.12,
+        fireRateMult: 1.05,
+        critChance: 0.4,
+        critMult: 3.0,
+        armorPierce: 0.8,
+        bossBonus: 1.7,
+      },
+      bando_inteiro: {
+        id: 'bando_inteiro',
+        name: 'Bando Inteiro',
+        desc: 'Tiro em área com cadência de guerra: o bando todo atira junto.',
+        damageMult: 1.35,
+        rangeMult: 1.1,
+        fireRateMult: 1.6,
+        aoeRadius: 1.8,
+        critChance: 0.22,
+        critMult: 2.2,
+        armorPierce: 0.6,
+      },
+    },
+  },
 });
 
 export const TOWER_LIST = Object.freeze([
@@ -332,6 +544,10 @@ export const TOWER_LIST = Object.freeze([
   TOWER_DEFS.canhao,
   TOWER_DEFS.luneta,
   TOWER_DEFS.cisterna,
+  TOWER_DEFS.arrependido,
+  TOWER_DEFS.sanfoneiro,
+  TOWER_DEFS.curandeira,
+  TOWER_DEFS.lampiao,
 ]);
 
 export const MAX_STANDARD_LEVEL = 3;
@@ -359,6 +575,8 @@ export function computeTowerStats(def, level = 1, specId = null, overchargeRank 
   let bleedDps = 0;
   let bossBonus = b.bossBonus || 1.0;
   let pierceCount = b.pierceCount || 1;
+  let buffFireRate = b.buffFireRate ? b.buffFireRate + (level - 1) * 0.04 : 0;
+  let healPerSec = b.healPerSec ? b.healPerSec * (1 + (level - 1) * 0.55) : 0;
 
   // Aplica Especialização (Nível 4)
   if (specId && def.specs[specId]) {
@@ -383,6 +601,8 @@ export function computeTowerStats(def, level = 1, specId = null, overchargeRank 
     }
     if (sp.bossBonus !== undefined) bossBonus = sp.bossBonus;
     if (sp.pierceCount !== undefined) pierceCount = sp.pierceCount;
+    if (sp.buffFireRate !== undefined) buffFireRate = sp.buffFireRate;
+    if (sp.healPerSec !== undefined) healPerSec = sp.healPerSec;
   }
 
   // Aplica Patentes de Sobrecarga (★1..★5) para acompanhar níveis 30–100
@@ -393,6 +613,8 @@ export function computeTowerStats(def, level = 1, specId = null, overchargeRank 
     fireRate *= 1 + overchargeRank * 0.04;
     if (burnDps > 0) burnDps *= ocDmg;
     if (bleedDps > 0) bleedDps *= ocDmg;
+    if (buffFireRate > 0) buffFireRate += overchargeRank * 0.02;
+    if (healPerSec > 0) healPerSec *= 1 + overchargeRank * 0.18;
   }
 
   return {
@@ -411,6 +633,8 @@ export function computeTowerStats(def, level = 1, specId = null, overchargeRank 
     bleedDps: Math.round(bleedDps),
     bossBonus,
     pierceCount,
+    buffFireRate: Number(buffFireRate.toFixed(3)),
+    healPerSec: Number(healPerSec.toFixed(3)),
   };
 }
 
@@ -567,9 +791,13 @@ export class Tower {
       canhao: { coat: 0x51495c, hat: 0x38303f, scarf: 0xb44cff, pants: 0x40364c },
       luneta: { coat: 0x35506b, hat: 0xd9c28f, scarf: 0x4da3ff, pants: 0x3c4a55 },
       cisterna: { coat: 0xf0e6d2, hat: 0xd9c28f, scarf: 0x2ec4b6, pants: 0x8a7a5c },
+      arrependido: { coat: 0x6e3b1f, hat: 0x3d2413, scarf: 0xff8c42, pants: 0x4a3826 },
+      sanfoneiro: { coat: 0xb03a5b, hat: 0xe8dcc0, scarf: 0xffd23f, pants: 0x5a4632 },
+      curandeira: { coat: 0x4e7a3a, hat: 0xe8dcc0, scarf: 0x7bc950, pants: 0x6e5638 },
+      lampiao: { coat: 0x2e4a3a, hat: 0x1f3328, scarf: 0xffd700, pants: 0x3a3a2e },
     }[this.typeId];
     const kneeling = this.typeId === 'luneta';
-    const robe = this.typeId === 'cisterna';
+    const robe = this.typeId === 'cisterna' || this.typeId === 'curandeira';
 
     const hero = new THREE.Group();
     const scaleBoost = 1 + (tier - 1) * 0.05 + this.overchargeRank * 0.016;
@@ -915,6 +1143,157 @@ export class Tower {
       hero.add(drop);
       this._floatingCrystal = drop;
       this._crystalBaseY = 0.92;
+    } else if (this.typeId === 'arrependido') {
+      // Dois revólveres, um em cada mão, prontos para o duelo.
+      for (const side of [-1, 1]) {
+        const grip = M('char_revolver_grip', new THREE.BoxGeometry(0.07, 0.16, 0.09), 0xffffff, {
+          thickness: 0.016,
+          map: woodTex,
+        });
+        grip.position.set(side * 0.3, shoulderY - 0.3, 0.42);
+        grip.rotation.x = 0.5;
+        hero.add(grip);
+        const barrel = M(
+          'char_revolver_barrel',
+          new THREE.CylinderGeometry(0.032, 0.038, 0.42, 7),
+          barrelMat,
+          { thickness: 0.016 }
+        );
+        barrel.rotation.x = Math.PI / 2;
+        barrel.position.set(side * 0.3, shoulderY - 0.2, 0.62);
+        hero.add(barrel);
+        const drum = M(
+          'char_revolver_drum',
+          new THREE.CylinderGeometry(0.075, 0.075, 0.07, 8),
+          0xd8a33a,
+          { thickness: 0.014 }
+        );
+        drum.rotation.z = Math.PI / 2;
+        drum.position.set(side * 0.3, shoulderY - 0.22, 0.46);
+        hero.add(drum);
+      }
+      // Lenço de quem trocou de lado + garrafa de pinga no cinto.
+      const bottle = M('char_bottle', new THREE.CylinderGeometry(0.06, 0.07, 0.24, 7), 0x3f7a4a, {
+        thickness: 0.016,
+        emissive: 0x1d4a2a,
+        emissiveIntensity: 0.4,
+      });
+      bottle.position.set(-0.4, hipY - 0.02, 0.18);
+      hero.add(bottle);
+    } else if (this.typeId === 'sanfoneiro') {
+      // Sanfona de fole vermelho entre as mãos, notas douradas flutuando.
+      const boxL = M('char_sanfona_box', new THREE.BoxGeometry(0.16, 0.44, 0.34), 0xb03a5b, {
+        thickness: 0.024,
+      });
+      boxL.position.set(-0.34, shoulderY - 0.24, 0.4);
+      hero.add(boxL);
+      const boxR = M('char_sanfona_box', new THREE.BoxGeometry(0.16, 0.44, 0.34), 0x8c2b47, {
+        thickness: 0.024,
+      });
+      boxR.position.set(0.34, shoulderY - 0.24, 0.4);
+      hero.add(boxR);
+      for (let i = 0; i < 5; i++) {
+        const fold = M('char_sanfona_fold', new THREE.BoxGeometry(0.09, 0.4, 0.3), 0xf0e6d2, {
+          thickness: 0.014,
+        });
+        fold.position.set(-0.2 + i * 0.1, shoulderY - 0.24, 0.4);
+        fold.scale.y = i % 2 === 0 ? 1 : 0.88;
+        hero.add(fold);
+      }
+      for (let i = 0; i < 6; i++) {
+        const key = M('char_sanfona_key', new THREE.BoxGeometry(0.05, 0.05, 0.05), 0xfff6e0, {
+          thickness: 0.008,
+        });
+        key.position.set(0.44, shoulderY - 0.4 + i * 0.07, 0.4);
+        hero.add(key);
+      }
+      const note = M('char_music_note', new THREE.OctahedronGeometry(0.11, 0), 0xffd23f, {
+        thickness: 0.018,
+        emissive: 0xd49b1a,
+        emissiveIntensity: 0.7,
+      });
+      note.scale.set(0.8, 1.3, 0.8);
+      note.position.set(0, shoulderY + 0.85, 0.25);
+      hero.add(note);
+      this._floatingCrystal = note;
+      this._crystalBaseY = shoulderY + 0.85;
+    } else if (this.typeId === 'curandeira') {
+      // Cesto de ervas, garrafada verde e cruz de palha: cura da vila.
+      const basket = M('char_herb_basket', new THREE.CylinderGeometry(0.3, 0.22, 0.3, 9), 0xffffff, {
+        thickness: 0.026,
+        map: woodTex,
+      });
+      basket.position.set(-0.58, 0.18, 0.34);
+      hero.add(basket);
+      for (let i = 0; i < 5; i++) {
+        const herb = M('char_herb', new THREE.ConeGeometry(0.09, 0.34, 6), 0x5da83a, {
+          thickness: 0.018,
+        });
+        const ang = (i / 5) * Math.PI * 2;
+        herb.position.set(-0.58 + Math.cos(ang) * 0.14, 0.46, 0.34 + Math.sin(ang) * 0.14);
+        herb.rotation.set(Math.sin(ang) * 0.35, 0, -Math.cos(ang) * 0.35);
+        hero.add(herb);
+      }
+      const flask = M('char_flask', new THREE.SphereGeometry(0.13, 9, 7), 0x7bc950, {
+        thickness: 0.02,
+        emissive: 0x3d7a1e,
+        emissiveIntensity: 0.55,
+      });
+      flask.position.set(0.42, shoulderY - 0.28, 0.44);
+      hero.add(flask);
+      const heart = M('char_heal_heart', new THREE.OctahedronGeometry(0.13, 0), 0xff7fa5, {
+        thickness: 0.02,
+        emissive: 0xd14d7c,
+        emissiveIntensity: 0.65,
+      });
+      heart.scale.set(1, 1.25, 0.7);
+      heart.position.set(-0.58, 0.86, 0.34);
+      hero.add(heart);
+      this._floatingCrystal = heart;
+      this._crystalBaseY = 0.86;
+    } else if (this.typeId === 'lampiao') {
+      // O Rei: rifle longo, cartucheiras cruzadas, óculos redondos e coroa de estrela.
+      addStock(0.52);
+      addBarrel(1.05 + (tier >= 3 ? 0.2 : 0), 0.05, 0, 0.04, 0.58);
+      for (const rot of [0.62, -0.62]) {
+        const band = M('char_lampiao_bandolier', new THREE.TorusGeometry(0.38, 0.06, 6, 14), 0xd8a33a, {
+          thickness: 0.02,
+        });
+        band.rotation.set(Math.PI / 2.35, 0, rot);
+        band.position.y = hipY + 0.34;
+        hero.add(band);
+      }
+      for (const side of [-1, 1]) {
+        const lens = M('char_lampiao_glasses', new THREE.TorusGeometry(0.085, 0.018, 6, 12), 0x2c2c30, {
+          thickness: 0.008,
+        });
+        lens.position.set(side * 0.11, shoulderY + 0.3, 0.23);
+        hero.add(lens);
+      }
+      const crown = M('char_lampiao_crown', new THREE.OctahedronGeometry(0.16, 0), 0xffd700, {
+        thickness: 0.024,
+        emissive: 0xd49b1a,
+        emissiveIntensity: 0.85,
+      });
+      crown.scale.set(1, 1.4, 0.6);
+      crown.position.set(0, shoulderY + 0.95, 0.1);
+      hero.add(crown);
+      this._floatingCrystal = crown;
+      this._crystalBaseY = shoulderY + 0.95;
+      // Estandarte do bando fincado ao lado.
+      const pole = M('char_banner_pole', new THREE.CylinderGeometry(0.03, 0.04, 1.7, 6), 0x5a341b, {
+        thickness: 0.016,
+      });
+      pole.position.set(-0.64, 0.9, -0.2);
+      hero.add(pole);
+      const flag = M('char_banner_flag', new THREE.BoxGeometry(0.52, 0.34, 0.04), 0x2e4a3a, {
+        thickness: 0.018,
+        emissive: 0xffd700,
+        emissiveIntensity: 0.12,
+      });
+      flag.position.set(-0.38, 1.5, -0.2);
+      hero.add(flag);
+      if (!this._bannerFlag) this._bannerFlag = flag;
     }
 
     // Pips de evolução na esteira, na frente do personagem.

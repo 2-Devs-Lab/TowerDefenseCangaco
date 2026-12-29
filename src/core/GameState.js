@@ -37,6 +37,7 @@ export class GameState {
     this.speed = 1;
     this.autoCall = false;
     this.elapsedSimTime = 0;
+    this._healAccumulator = 0;
   }
 
   get isPaused() {
@@ -94,6 +95,7 @@ export class GameState {
     this.lives = lives;
     this.reis = reis;
     this.elapsedSimTime = 0;
+    this._healAccumulator = 0;
     this.setPhase(GAME_PHASE.PREPARING);
     this.eventBus.emit('state:levelReset', this.getSnapshot());
   }
@@ -123,6 +125,27 @@ export class GameState {
       this.setPhase(GAME_PHASE.DEFEAT);
     }
     return this.lives;
+  }
+
+  /**
+   * Cura fracionária da vila (Curandeira, issue #86): acumula frações e
+   * devolve vidas inteiras sem passar do máximo. Retorna vidas curadas.
+   */
+  healVillage(amount) {
+    const value = Number(amount);
+    if (!Number.isFinite(value) || value <= 0 || this.lives <= 0) return 0;
+    if (this.lives >= this.maxLives) {
+      this._healAccumulator = 0;
+      return 0;
+    }
+    this._healAccumulator += value;
+    const whole = Math.floor(this._healAccumulator);
+    if (whole <= 0) return 0;
+    this._healAccumulator -= whole;
+    const healed = Math.min(whole, this.maxLives - this.lives);
+    this.lives += healed;
+    this.eventBus.emit('state:lives', { lives: this.lives, maxLives: this.maxLives, delta: healed });
+    return healed;
   }
 
   setWave(waveNumber) {

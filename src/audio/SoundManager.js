@@ -507,7 +507,10 @@ export class SoundManager {
    */
   playShoot(towerType) {
     const now = performance.now();
-    const minInterval = { volante: 45, bacamarte: 60, lacador: 50, cisterna: 70 }[towerType] ?? 0;
+    const minInterval =
+      { volante: 45, bacamarte: 60, lacador: 50, cisterna: 70, arrependido: 35, sanfoneiro: 120, curandeira: 120 }[
+        towerType
+      ] ?? 0;
     this._lastShotByType = this._lastShotByType || {};
     if (now - (this._lastShotByType[towerType] || 0) < minInterval) return;
     this._lastShotByType[towerType] = now;
@@ -779,6 +782,104 @@ export class SoundManager {
           optional: true,
         });
       }
+    } else if (towerType === 'arrependido') {
+      // Dois revólveres alternando: estampido seco e curto, sem eco longo.
+      this._playNoise({
+        filterType: 'highpass',
+        freqStart: 3000 * j,
+        freqEnd: 1300,
+        duration: 0.018,
+        volume: 0.22 * v,
+        saturate: true,
+        echo: true,
+      });
+      this._playNoise({
+        bufferType: 'pink',
+        filterType: 'bandpass',
+        freqStart: 1400 * j,
+        freqEnd: 500,
+        q: 1,
+        duration: 0.07,
+        volume: 0.26 * v,
+        saturate: true,
+        echo: true,
+      });
+      this._playNoise({
+        filterType: 'bandpass',
+        freqStart: 4200,
+        freqEnd: 2600,
+        q: 3,
+        duration: 0.018,
+        volume: 0.045,
+        delay: 0.045,
+        echo: false,
+        optional: true,
+      });
+    } else if (towerType === 'lampiao') {
+      // Rifle do Rei: crack de autoridade, corpo grave e eco de cânion.
+      this._playNoise({
+        filterType: 'highpass',
+        freqStart: 3200 * j,
+        freqEnd: 1100,
+        duration: 0.024,
+        volume: 0.32 * v,
+        saturate: true,
+        echo: true,
+      });
+      this._playNoise({
+        bufferType: 'pink',
+        filterType: 'bandpass',
+        freqStart: 1000 * j,
+        freqEnd: 260,
+        q: 0.8,
+        duration: 0.18,
+        volume: 0.42 * v,
+        saturate: true,
+        echo: true,
+      });
+      this._playTone({
+        type: 'sine',
+        freqStart: 140 * j,
+        freqEnd: 36,
+        duration: 0.2,
+        volume: 0.34 * v,
+        echo: true,
+      });
+    } else if (towerType === 'sanfoneiro') {
+      // Acorde curto de sanfona marcando o compasso do baião.
+      for (const freq of [293.66, 369.99, 440]) {
+        this._playTone({
+          type: 'sawtooth',
+          freqStart: freq * j,
+          freqEnd: freq * j,
+          duration: 0.16,
+          volume: 0.035 * v,
+          echo: false,
+          optional: true,
+        });
+      }
+    } else if (towerType === 'curandeira') {
+      // Garrafada: tilintar de vidro e sopro de ervas.
+      this._playTone({
+        type: 'sine',
+        freqStart: 1320 * j,
+        freqEnd: 980,
+        duration: 0.12,
+        volume: 0.06 * v,
+        echo: true,
+      });
+      this._playNoise({
+        bufferType: 'pink',
+        filterType: 'bandpass',
+        freqStart: 1800 * j,
+        freqEnd: 800,
+        q: 0.9,
+        duration: 0.14,
+        volume: 0.07 * v,
+        attack: 0.02,
+        echo: false,
+        optional: true,
+      });
     } else {
       // Canhão do Sertão / Foguetão: artilharia — sub-grave que treme o
       // peito, estrondo largo, anel metálico do tubo e rumble distante.
@@ -830,6 +931,33 @@ export class SoundManager {
         attack: 0.05,
         echo: false,
         optional: true,
+      });
+    }
+  }
+
+  /** Sons dos poderes comprados (issue #86). */
+  playPower(powerId) {
+    if (powerId === 'dinamite' || powerId === 'fogueira_sao_joao') {
+      this.playExplosion();
+      return;
+    }
+    if (powerId === 'chuva_de_balas' || powerId === 'reforco_volante') {
+      for (let i = 0; i < 4; i++) {
+        setTimeout(() => this.playShoot(i % 2 ? 'arrependido' : 'volante'), i * 70);
+      }
+      return;
+    }
+    if (powerId === 'poeira_do_sertao') {
+      this._playNoise({
+        bufferType: 'pink',
+        filterType: 'bandpass',
+        freqStart: 500,
+        freqEnd: 1600,
+        q: 0.7,
+        duration: 0.7,
+        volume: 0.22,
+        attack: 0.12,
+        echo: true,
       });
     }
   }

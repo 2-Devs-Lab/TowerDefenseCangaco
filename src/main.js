@@ -19,6 +19,7 @@ import {
   AuthRankingModal,
   AchievementsModal,
   DailyChallengeCard,
+  CampMenu,
   FloatingTextSystem,
   TutorialOverlay,
   shouldOfferTutorial,
@@ -34,6 +35,7 @@ import {
   getDailyDateString,
   parseDailyChallengeParam,
 } from './core/DailyChallenge.js';
+import { POWER_DEFS } from './core/Powers.js';
 
 /**
  * Orquestrador principal do jogo Volante do Sertão (100 Níveis × 10 Ondas).
@@ -92,6 +94,7 @@ class VolanteDoSertaoApp {
       soundManager: this.soundManager,
       economySystem: this.economySystem,
       eventBus: this.eventBus,
+      gameState: this.gameState,
     });
     this.waveSystem = new WaveSystem({
       scene: this.sceneManager.scene,
@@ -108,6 +111,10 @@ class VolanteDoSertaoApp {
     this._levelStartWallTime = Date.now();
     this._telemetry = null;
     this.dailyMode = null; // { date, challenge } quando jogando o Desafio do Dia
+    this.screen = 'camp'; // 'camp' (acampamento) | 'battle' (batalha limpa)
+    this._powerCooldowns = {};
+    this._powerTargetingId = null;
+    this.endlessRun = null; // {level, wavesSurvived, creditsAwarded, finalized, summary}
 
     this.placementSystem = new GridPlacementSystem({
       canvas: this.canvas,
@@ -123,7 +130,7 @@ class VolanteDoSertaoApp {
     this.levelModal = new LevelSelectModal({
       saveManager: this.saveManager,
       gameState: this.gameState,
-      onSelectLevel: (lvl) => this.loadLevel(lvl),
+      onSelectLevel: (lvl) => this.startBattleLevel(lvl),
     });
 
     this.shopModal = new ShopModal({
@@ -136,6 +143,7 @@ class VolanteDoSertaoApp {
           this.towerMenu.selectTower(this.towerMenu.selectedTower, this.rangeMultiplier);
         }
         this._syncCloudProgress();
+        if (this.campMenu?.visible) this.campMenu.render();
       },
     });
 
@@ -179,7 +187,12 @@ class VolanteDoSertaoApp {
           this.dailyMode
             ? this.loadDailyChallenge(this.dailyMode.date)
             : this.loadLevel(this.gameState.level),
-        onLoadLevel: (lvl) => this.loadLevel(lvl),
+        onLoadLevel: (lvl) => this.startBattleLevel(lvl),
+        onNextLevelCamp: (lvl) => this.showCamp(lvl),
+        onExitToCamp: () => this.showCamp(),
+        onUsePower: (powerId) => this.usePower(powerId),
+        onStartEndless: () => this.startEndless(),
+        getEndlessSummary: () => this._endlessSummary(),
         onOpenLevels: () => this.levelModal.open(),
         onOpenShop: (tab) => this.shopModal.open(tab),
         onOpenRanking: () => this.authRankingModal.openRanking(),
@@ -187,7 +200,7 @@ class VolanteDoSertaoApp {
         onOpenAccount: () => this.authRankingModal.openAccount(),
         onResetCamera: () => this.isoCamera.resetView(),
         onOpenHelp: () => this._openTutorial(),
-        onExitDaily: () => this.exitDailyChallenge(),
+        onExitDaily: () => this.showCamp(),
         onShareDaily: (date) => this.shareDailyResult(date),
       },
     });
@@ -195,9 +208,43 @@ class VolanteDoSertaoApp {
     this.dailyCard = new DailyChallengeCard({
       saveManager: this.saveManager,
       callbacks: {
-        onPlayDaily: (date) => this.loadDailyChallenge(date),
-        onExitDaily: () => this.exitDailyChallenge(),
+        onPlayDaily: (date) => this.startDailyBattle(date),
+        onExitDaily: () => this.showCamp(),
         onShareDaily: (date) => this.shareDailyResult(date),
+      },
+    });
+
+    this.campMenu = new CampMenu({
+      saveManager: this.saveManager,
+      callbacks: {
+        onStartLevel: (lvl) => this.startBattleLevel(lvl),
+        onStartDaily: () => this.startDailyBattle(),
+        onOpenLevels: () => this.levelModal.open(),
+        onOpenShop: () => this.shopModal.open(),
+        onOpenAchievements: () => this.achievementsModal.open(),
+        onOpenRanking: () => this.authRankingModal.openRanking(),
+        onOpenAccount: () => this.authRankingModal.openAccount(),
+        onOpenHelp: () => this._openTutorial(),
+        onToggleMusic: () => {
+          const music = this.soundManager.toggleMusic();
+          this.saveManager.updateSettings({ music });
+          this.hud.syncAll();
+        },
+        onToggleMute: () => {
+          const muted = this.soundManager.toggleMute();
+          this.saveManager.updateSettings({ muted });
+          this.hud.syncAll();
+        },
+        onBuyPower: (powerId) => {
+          const bought = this.saveManager.buyPower(powerId);
+          if (bought) {
+            this.soundManager.playShopBuy?.();
+            this.hud.showAchievementToasts(this.saveManager.takePendingAchievementToasts());
+            this.hud.syncAll();
+            this._syncCloudProgress();
+          }
+          return bought;
+        },
       },
     });
 
@@ -205,6 +252,29 @@ class VolanteDoSertaoApp {
     document.getElementById('hud-credits')?.addEventListener('click', () => this.shopModal.open());
 
     // Registra vitória -> Créditos permanentes + localStorage + PostgreSQL
+    this.eventBus.on('endless:waveCompleted', ({ endlessWaves }) => {
+      if (!this.endlessRun) return;
+      this.endlessRun.wavesSurvived = endlessWaves;
+      const freePlay = this.saveManager.data.settings.freePlayUnlocked;
+      const reward = this.saveManager.recordEndlessWave(this.endlessRun);
+      this.hud.showAchievementToasts(this.saveManager.takePendingAchievementToasts());
+      if (endlessWaves % 25 === 0) {
+        this.soundManager.playVictory?.();
+        this.hud.showToast(
+          freePlay
+            ? `🎉 ${endlessWaves} ondas sem limites! (Modo Livre: sem prêmio nem recorde)`
+            : reward.milestonePower
+              ? `🎉 ${endlessWaves} ondas sem limites! Prêmio: ${reward.milestonePower.icon} ${reward.milestonePower.name} no estoque!`
+              : `🎉 ${endlessWaves} ondas sem limites! Estoques cheios: prêmio de +🎖️ ${reward.milestoneCredits} Créditos!`,
+          'achievement'
+        );
+      } else if (endlessWaves % 10 === 0) {
+        this.hud.showToast(`♾️ ${endlessWaves} ondas sem limites sobrevividas! A horda aperta…`);
+      }
+      this.hud.syncAll();
+      if (!freePlay) this._syncCloudProgress();
+    });
+
     this.eventBus.on('level:victory', (payload) => {
       if (this.dailyMode) {
         const durationSec = Math.max(1, Math.round((Date.now() - this._levelStartWallTime) / 1000));
@@ -272,6 +342,11 @@ class VolanteDoSertaoApp {
     // Registra derrota no histórico (local + PostgreSQL)
     this.eventBus.on('state:phase', ({ phase }) => {
       if (phase === GAME_PHASE.DEFEAT) {
+        if (this.endlessRun) {
+          this._finalizeEndlessRun();
+          if (!this.saveManager.data.settings.freePlayUnlocked) this._syncCloudProgress();
+          return;
+        }
         if (this.dailyMode) {
           const durationSec = Math.max(
             1,
@@ -327,6 +402,7 @@ class VolanteDoSertaoApp {
       this.towerMenu.updatePosition();
       this.floatingText.update(rawDt);
       this.hud.updateRealtime();
+      this._tickPowerCooldowns(rawDt);
     });
     this.engine.addSimUpdater((simDt) => {
       this.dustParticles.update(simDt);
@@ -346,6 +422,20 @@ class VolanteDoSertaoApp {
 
     this.tutorial = new TutorialOverlay({ saveManager: this.saveManager });
     this._bindShortcuts();
+    // Mira de poder: toque no mapa aplica Dinamite/Fogueira no ponto.
+    this.canvas.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (!this._powerTargetingId || this.screen !== 'battle') return;
+        const point = this.placementSystem.groundPointFromEvent(e);
+        if (!point) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const def = POWER_DEFS[this._powerTargetingId];
+        this._applyPowerNow(def, point);
+      },
+      true
+    );
     window.addEventListener('pagehide', () => this._telemetryAbandonIfUnfinished());
 
     const initialLevel = Math.min(
@@ -353,16 +443,15 @@ class VolanteDoSertaoApp {
       this.saveManager.data.currentLevel || 1
     );
     const dailyParam = parseDailyChallengeParam(window.location.search);
+    // Mapa de fundo do acampamento; a batalha só começa no botão iniciar.
+    this.loadLevel(initialLevel, { backdrop: true });
     if (dailyParam) {
-      this.loadDailyChallenge(dailyParam.date);
+      this.startDailyBattle(dailyParam.date);
       this.hud.showToast(
         `📅 Desafio de ${formatDailyDateLabel(dailyParam.date)} carregado pelo link compartilhado!`
       );
     } else {
-      this.loadLevel(initialLevel);
-      if (initialLevel === 1 && shouldOfferTutorial(this.saveManager.data)) {
-        this.tutorial.start();
-      }
+      this.showCamp(initialLevel);
     }
     this.engine.start();
     const retroactive = this.saveManager.takeRetroactiveAchievements();
@@ -409,14 +498,20 @@ class VolanteDoSertaoApp {
     await this.apiClient.syncProgress(this.saveManager.exportForCloud());
   }
 
-  loadLevel(levelNumber) {
+  loadLevel(levelNumber, { backdrop = false } = {}) {
     this.dailyMode = null;
     this.dailyCard?.setActiveDate(null);
     const cfg = generateLevelConfig(levelNumber);
     const waves = generateWavesForLevel(levelNumber, cfg.routes.length);
     this._applyLevelConfig(cfg, waves);
     this.saveManager.setCurrentLevel(cfg.level);
-    if (!this.saveManager.data.settings.freePlayUnlocked) {
+    this._powerCooldowns = {};
+    this._powerTargetingId = null;
+    this.endlessRun = null;
+    this.hud?.renderPowerBar(this._powerCooldowns, null);
+    if (backdrop) {
+      this._telemetry = null;
+    } else if (!this.saveManager.data.settings.freePlayUnlocked) {
       this._telemetry = { level: cfg.level, startedAt: Date.now(), finished: false };
       sendTelemetry('level_start', cfg.level, 0);
     } else {
@@ -446,6 +541,9 @@ class VolanteDoSertaoApp {
     this.dailyMode = { date, challenge };
     this._telemetry = null;
     this._applyLevelConfig(cfg, waves);
+    this._powerCooldowns = {};
+    this._powerTargetingId = null;
+    this.hud?.renderPowerBar(this._powerCooldowns, null);
     this.dailyCard?.setActiveDate(date);
     this.hud.showToast(
       `📅 Desafio de ${cfg.dailyLabel}: nível equivalente ${challenge.equivalentLevel}, mesmo bando pra todo mundo!`
@@ -466,7 +564,150 @@ class VolanteDoSertaoApp {
       this.saveManager.getUnlockedLevel(),
       this.saveManager.data.currentLevel || 1
     );
+    this.showCamp(level);
+  }
+
+  /** Acampamento (menu pré-nível): pausa a simulação e mostra a tela inicial. */
+  showCamp(level = null) {
+    if (this.endlessRun && !this.endlessRun.finalized) {
+      this._finalizeEndlessRun();
+      if (!this.saveManager.data.settings.freePlayUnlocked) this._syncCloudProgress();
+    }
+    this.endlessRun = null;
+    this.screen = 'camp';
+    this.dailyMode = null;
+    this.dailyCard?.setActiveDate(null);
+    this._powerTargetingId = null;
+    this.placementSystem.cancelPlacing();
+    this.towerMenu.selectTower(null);
+    this.hud.hideResultModal();
+    this._telemetryAbandonIfUnfinished();
+    this.gameState.setPhase(GAME_PHASE.MENU);
+    document.getElementById('game-root')?.classList.add('in-camp');
+    const target =
+      level ??
+      Math.min(this.saveManager.getUnlockedLevel(), this.saveManager.data.currentLevel || 1);
+    this.campMenu.show(target);
+    this.hud.syncAll();
+  }
+
+  _enterBattle() {
+    this.screen = 'battle';
+    document.getElementById('game-root')?.classList.remove('in-camp');
+    this.campMenu.hide();
+    this.hud.syncAll();
+  }
+
+  startBattleLevel(level) {
+    this._enterBattle();
     this.loadLevel(level);
+    if (level === 1 && shouldOfferTutorial(this.saveManager.data)) {
+      this.tutorial.start();
+    }
+  }
+
+  startDailyBattle(date = getDailyDateString()) {
+    this._enterBattle();
+    return this.loadDailyChallenge(date);
+  }
+
+  /** Sem limites (issue #87): continua no mesmo mapa após a vitória. */
+  startEndless() {
+    if (this.dailyMode || this.screen !== 'battle') return false;
+    this.endlessRun = {
+      level: this.gameState.level,
+      wavesSurvived: 0,
+      creditsAwarded: 0,
+      finalized: false,
+      summary: null,
+    };
+    this.waveSystem.enableEndless();
+    const record = this.saveManager.getEndlessRecord();
+    this.hud.showToast(
+      `♾️ Modo sem limites! Sobreviva às ondas infinitas${record.bestWaves ? ` — recorde: ${record.bestWaves}` : ''}. A cada 25 ondas, um poder de prêmio!`
+    );
+    this.hud.syncAll();
+    this.hud.updateRealtime();
+    return true;
+  }
+
+  _finalizeEndlessRun() {
+    if (!this.endlessRun || this.endlessRun.finalized) return this.endlessRun?.summary || null;
+    this.endlessRun.finalized = true;
+    const { record, isNewRecord } = this.saveManager.recordEndlessRun({
+      level: this.endlessRun.level,
+      wavesSurvived: this.endlessRun.wavesSurvived,
+    });
+    this.hud.showAchievementToasts(this.saveManager.takePendingAchievementToasts());
+    this.endlessRun.summary = {
+      wavesSurvived: this.endlessRun.wavesSurvived,
+      creditsAwarded: this.endlessRun.creditsAwarded,
+      record,
+      isNewRecord,
+    };
+    return this.endlessRun.summary;
+  }
+
+  _endlessSummary() {
+    if (!this.endlessRun) return null;
+    return this._finalizeEndlessRun();
+  }
+
+  _tickPowerCooldowns(dt) {
+    if (this.screen !== 'battle') return;
+    let changed = false;
+    for (const [id, remaining] of Object.entries(this._powerCooldowns)) {
+      if (remaining <= 0) continue;
+      this._powerCooldowns[id] = Math.max(0, remaining - dt);
+      changed = true;
+    }
+    if (changed) {
+      // Atualiza no máximo ~4x/s para não reconstruir botões todo frame.
+      this._powerBarTick = (this._powerBarTick || 0) + dt;
+      if (this._powerBarTick >= 0.25) {
+        this._powerBarTick = 0;
+        this.hud.renderPowerBar(this._powerCooldowns, this._powerTargetingId);
+      }
+    }
+  }
+
+  /** Usa um poder do estoque; mirados aguardam toque no mapa. */
+  usePower(powerId) {
+    const def = POWER_DEFS[powerId];
+    if (!def || this.screen !== 'battle') return false;
+    if (this.gameState.phase === GAME_PHASE.VICTORY || this.gameState.phase === GAME_PHASE.DEFEAT) {
+      return false;
+    }
+    if ((this._powerCooldowns[powerId] || 0) > 0) return false;
+    const freePlay = this.saveManager.data.settings.freePlayUnlocked;
+    if (!freePlay && this.saveManager.getPowerStock(powerId) <= 0) {
+      this.hud.showToast(`${def.icon} Sem estoque de ${def.name}. Compre no acampamento!`);
+      return false;
+    }
+    if (def.needsTarget) {
+      this._powerTargetingId = this._powerTargetingId === powerId ? null : powerId;
+      this.placementSystem.cancelPlacing();
+      this.hud.renderPowerBar(this._powerCooldowns, this._powerTargetingId);
+      if (this._powerTargetingId) {
+        this.hud.showToast(`${def.icon} ${def.name}: toque no mapa para mirar.`);
+      }
+      return true;
+    }
+    return this._applyPowerNow(def, null);
+  }
+
+  _applyPowerNow(def, point) {
+    if (!this.saveManager.consumePower(def.id)) return false;
+    const level = this.dailyMode ? this.dailyMode.challenge.equivalentLevel : this.gameState.level;
+    const hit = this.combatSystem.applyPower(def, this.waveSystem.enemies, level, point);
+    this._powerCooldowns[def.id] = def.cooldownSec;
+    this._powerTargetingId = null;
+    this.hud.showAchievementToasts(this.saveManager.takePendingAchievementToasts());
+    this.hud.showToast(`${def.icon} ${def.name}!${hit ? ` ${hit} inimigo(s) atingido(s).` : ''}`);
+    this.hud.renderPowerBar(this._powerCooldowns, null);
+    this.hud.syncAll();
+    this._syncCloudProgress();
+    return true;
   }
 
   async shareDailyResult(date) {
@@ -563,6 +804,10 @@ class VolanteDoSertaoApp {
       this.hud.showToast(`🔒 ${def.name}: ${def.unlockLabel} para liberar.`);
       return false;
     }
+    if (def.maxPerMatch && this.towers.filter((t) => t.typeId === def.id).length >= def.maxPerMatch) {
+      this.hud.showToast(`👑 ${def.name} é único: só um por partida.`);
+      return false;
+    }
     if (!this.economySystem.purchase(def.cost, 'build_tower')) return false;
 
     const tower = new Tower({ typeId, cell });
@@ -652,7 +897,7 @@ class VolanteDoSertaoApp {
   }
 
   _openTutorial() {
-    if (this.gameState.level !== 1) this.loadLevel(1);
+    this.startBattleLevel(1);
     this.tutorial.start();
   }
 
@@ -660,10 +905,13 @@ class VolanteDoSertaoApp {
     window.addEventListener('keydown', (e) => {
       if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
 
+      if (this.screen === 'camp') return;
       if (e.code === 'Space') {
         e.preventDefault();
         this.gameState.togglePause();
       } else if (e.key === 'Escape') {
+        this._powerTargetingId = null;
+        this.hud.renderPowerBar(this._powerCooldowns, null);
         this.placementSystem.cancelPlacing();
         this.towerMenu.selectTower(null);
         this.levelModal.close();
@@ -676,8 +924,8 @@ class VolanteDoSertaoApp {
         this._startWave();
       } else if (e.key === 'r' || e.key === 'R') {
         this.isoCamera.resetView();
-      } else if (['1', '2', '3', '4', '5', '6'].includes(e.key)) {
-        const def = TOWER_LIST[Number(e.key) - 1];
+      } else if (['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].includes(e.key)) {
+        const def = TOWER_LIST.find((d) => d.shortcut === e.key);
         if (def && !this.saveManager.isTowerUnlocked(def)) {
           this.hud.showToast(`🔒 ${def.name}: ${def.unlockLabel} para liberar.`);
         } else if (def) {
