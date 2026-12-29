@@ -26,14 +26,17 @@ npm test
 
 | Ação | Controle |
 | --- | --- |
-| Selecionar personagem | Clique no painel lateral de personagens (faixa inferior no celular em pé) ou teclas `1` a `6` |
+| Selecionar personagem | Clique no painel lateral de personagens (faixa inferior no celular em pé) ou teclas `1` a `9` e `0` |
 | Posicionar personagem | Clique esquerdo em área válida (indicador **verde**); segure `Shift` para posicionar vários |
 | Inspecionar / Evoluir / Especializar / Vender | Clique esquerdo em um personagem posicionado |
 | Cancelar posicionamento / fechar painel | `ESC` ou clique direito rápido |
 | Iniciar próxima onda | Botão **Iniciar Onda** ou tecla `N` |
 | Zoom da câmera (ângulo travado estilo BTD6) | Scroll do mouse ou pinça de dois dedos — o ângulo não gira |
 | Voltar ao enquadramento cheio | Botão 🎯 ou tecla `R` |
-| Pausar / Retomar | Botão **Pausar** ou tecla `Espaço` |
+| Pausar / Retomar | Botão **⏸** na lateral ou tecla `Espaço` |
+| Velocidade da batalha | Botão **⏩** na lateral (1x → 2x → 4x) |
+| Usar poder em estoque | Botão do poder na lateral; Dinamite e Fogueira pedem um toque no mapa para mirar (`ESC` cancela) |
+| Voltar ao acampamento | Botão **🏕️ Menu** na lateral |
 | Esconder/mostrar menus | Botão **🙈 Esconder menus** (junto ao botão de onda) ou tecla `H` — personagens e onda ficam sempre visíveis |
 
 ## Recursos Implementados
@@ -45,8 +48,22 @@ npm test
 - **Armaria / Loja Permanente com Créditos:** Concluir fases e conquistar novas estrelas concede Créditos permanentes para desbloquear Nível 3, Especializações (Nível 4), Patentes de Sobrecarga (`★1–★5`) e melhorias da Vila (*Muralha de Taipa*, *Cofre do Delegado* e *Comércio Justo*).
 - **Login, Histórico de Partidas e Ranking Global (PostgreSQL):** Backend REST em [server.mjs](server.mjs) + schema SQL em [db/migrations/001_init.sql](db/migrations/001_init.sql) via `DATABASE_URL` (com fallback automático para `localStorage` quando offline).
 - **5 Biomas Progressivos (20 níveis cada):** *Caatinga Seca* (1–20), *Pedra do Seridó* (21–40), *Encosta do Riacho* (41–60), *Serra Queimada* (61–80) e *Fortaleza do Sertão* (81–100).
-- **Conquistas e Progresso:** 32 conquistas em campanha, combate, economia, personagens, sessão e desafio diário, com progresso, data de desbloqueio, retroativo para saves antigos e sincronização na nuvem. Concluir o nível 25 libera o **Atirador de Luneta** (longo alcance) e o nível 50 libera o **Beato da Cisterna** (controle em área); no Modo Livre tudo fica disponível sem gravar progresso.
+- **Conquistas e Progresso:** 40 conquistas em campanha, combate, economia, personagens, sessão e desafio diário, com progresso, data de desbloqueio, retroativo para saves antigos e sincronização na nuvem. Liberação progressiva dos 10 personagens: nível 10 **Cangaceiro Arrependido**, 25 **Atirador de Luneta**, 35 **Sanfoneiro**, 50 **Beato da Cisterna**, 65 **Curandeira** e 85 **Lampião, Rei do Cangaço** (herói único por partida); no Modo Livre tudo fica disponível sem gravar progresso.
 - **Campanha Determinística (100 Níveis × 10 Ondas = 1.000 Ondas):** Curva suave após o nível 40, modificadores a cada 10 níveis e 10 Chefes de Região com habilidades ativas.
+
+## Acampamento, 10 Personagens e Poderes (issue #86)
+
+Abrir o jogo cai no **acampamento**: fogueira animada com o bando em volta (respeita `prefers-reduced-motion`), escolha de nível com prévia da horda (inimigos, carros de boi, chefes, bioma e modificador), Armaria/upgrades permanentes, compra de poderes com Créditos, elenco dos 10 personagens com requisito de liberação visível, Desafio do Dia, conquistas, ranking e conta. Terminar um nível volta ao acampamento ou segue para o próximo; sair da batalha pelo botão **🏕️ Menu** também volta.
+
+A **batalha é limpa**: só mapa, personagens e HUD mínima (vidas, Réis, onda). Na lateral dos bonecos ficam sair para o menu, velocidade, pausa e os **poderes em estoque**; o modo limpo (`H`) continua escondendo o resto.
+
+Novos personagens: **Cangaceiro Arrependido** 🔫 (dois revólveres, tiro rapidíssimo de curto alcance, nível 10), **Sanfoneiro** 🪗 (buff de cadência dos aliados no alcance, sem acumular vários, nível 35), **Curandeira** 🌿 (recupera vidas da vila aos poucos e atrasa a horda, nível 65) e **Lampião, Rei do Cangaço** 👑 (herói lendário caríssimo, dano altíssimo, limite de 1 por partida, nível 85). Todos com modelo cel-shaded, evolução visual, sons próprios e tiers na Armaria.
+
+**Poderes** comprados com Créditos no acampamento, estoque persistido local + nuvem (teto 9 por poder, anti-cheat por whitelist): 🌧️ **Chuva de Balas** (dano em toda a horda), 🌪️ **Poeira do Sertão** (congela e atrasa), 🐎 **Reforço da Volante** (soldados temporários), 🧨 **Dinamite** (explosão onde tocar) e 🔥 **Fogueira de São João** (área em chamas no caminho). Uso com toque na lateral e cooldown por poder; no Modo Livre os poderes são liberados sem gastar estoque.
+
+## Modo Sem Limites (issue #87)
+
+Ao vencer um nível, a opção **♾️ Sem limites** continua no mesmo mapa em horda infinita: cada onda escala HP (exponencial), quantidade, velocidade e armadura (com tetos legíveis), com chefe a cada 5 ondas, dois a cada 10, Líder do Bando a cada 25 e comboios de carros de boi crescentes. O **recorde de ondas sobrevividas** é salvo local + nuvem com validação anti-cheat e aparece no acampamento e na tela de derrota. A recompensa em Créditos é proporcional às ondas, mas sublinear e com teto por corrida (sem farm infinito fácil), e **a cada 25 ondas sobrevividas um poder de prêmio** entra no estoque (o de menor estoque; se todos cheios, vira créditos), com anúncio celebrando. No Modo Livre dá para entrar sem gravar recorde, créditos nem prêmio.
 
 ## Balanceamento e Dificuldade (issue #77)
 
