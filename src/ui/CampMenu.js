@@ -134,6 +134,7 @@ export class CampMenu {
           <div class="camp-actions">
             <button type="button" class="cordel-btn primary camp-start" data-camp-start>▶ Iniciar Nível ${level}</button>
             <button type="button" class="cordel-btn gold" data-camp-daily>📅 Desafio do Dia</button>
+            <button type="button" class="cordel-btn gold" data-camp-coop>👥 Coop em Sala</button>
             <button type="button" class="cordel-btn" data-camp-levels>🗺️ Todos os níveis</button>
           </div>
         </section>
@@ -171,6 +172,7 @@ export class CampMenu {
     });
     on('[data-camp-start]', () => this.callbacks.onStartLevel?.(level));
     on('[data-camp-daily]', () => this.callbacks.onStartDaily?.());
+    on('[data-camp-coop]', () => this.callbacks.onOpenCoop?.());
     on('[data-camp-levels]', () => this.callbacks.onOpenLevels?.());
     on('[data-camp-shop]', () => this.callbacks.onOpenShop?.());
     on('[data-camp-achievements]', () => this.callbacks.onOpenAchievements?.());
