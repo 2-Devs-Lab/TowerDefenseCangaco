@@ -1,4 +1,4 @@
-# Arquitetura Técnica — Volante do Sertão
+# Arquitetura Técnica — Lampião Defense
 
 ## 1. Decisão Tecnológica
 
