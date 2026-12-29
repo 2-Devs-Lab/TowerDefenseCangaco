@@ -204,9 +204,9 @@ export class HudController {
 
   /**
    * Modo limpo: esconde menus/painéis (topo, desafio, dica de câmera,
-   * tutorial e Auto-Call) deixando permanentes o dock de torres, o botão
+   * tutorial e Auto-Call) deixando permanentes o painel de personagens, o botão
    * de onda e este botão. Barra de chefe, toasts e o painel da torre
-   * clicada continuam, pois são retorno/contexto do combate.
+   * clicado continuam, pois são retorno/contexto do combate.
    */
   toggleMenus() {
     const hidden = !this._el.gameRoot?.classList.contains('menus-hidden');
@@ -224,7 +224,7 @@ export class HudController {
       'aria-label',
       hidden
         ? 'Mostrar menus escondidos'
-        : 'Esconder menus, deixando só as torres e o botão de onda'
+        : 'Esconder menus, deixando só os personagens e o botão de onda'
     );
   }
 
@@ -317,7 +317,7 @@ export class HudController {
       const tower = TOWER_LIST.find((def) => def.unlockAchievementId === item.id);
       this.showToast(
         tower
-          ? `🏅 ${item.title}! Nova torre liberada: ${tower.icon} ${tower.name}!`
+          ? `🏅 ${item.title}! Novo personagem liberado: ${tower.icon} ${tower.name}!`
           : `🏅 Conquista desbloqueada: ${item.icon} ${item.title}!`,
         'achievement'
       );
@@ -397,7 +397,7 @@ export class HudController {
     this._el.resultStars.textContent = '☆☆☆';
     this._el.resultDesc.textContent = daily
       ? `O bando alcançou o poço na Onda ${this.gameState.wave}/${this.gameState.totalWaves}. O desafio de hoje continua aberto: tenta de novo ou compartilha a queda!`
-      : `O bando alcançou o poço na Onda ${this.gameState.wave}/${this.gameState.totalWaves}. Ajuste sua estratégia de torres!`;
+      : `O bando alcançou o poço na Onda ${this.gameState.wave}/${this.gameState.totalWaves}. Ajuste sua estratégia de personagens!`;
     this._el.resultStats.innerHTML = daily
       ? `
       <div>📅 Desafio: <b>${daily.label}</b></div>
