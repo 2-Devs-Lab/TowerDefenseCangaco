@@ -143,6 +143,13 @@ export class GridPlacementSystem {
     this.eventBus.emit('placement:mode', { typeId: null });
   }
 
+  /** Ponto do chão sob o ponteiro (mira de poderes, issue #86). */
+  groundPointFromEvent(e) {
+    this._updatePointerNDC(e);
+    const hit = this._raycastGround();
+    return hit ? { x: hit.x, z: hit.z } : null;
+  }
+
   _updatePointerNDC(e) {
     const rect = this.canvas.getBoundingClientRect();
     this.pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
