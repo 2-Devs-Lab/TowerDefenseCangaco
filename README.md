@@ -26,7 +26,7 @@ npm test
 
 | Ação | Controle |
 | --- | --- |
-| Selecionar torre para construir | Clique na barra inferior ou teclas `1`, `2`, `3`, `4` |
+| Selecionar torre para construir | Clique na barra inferior ou teclas `1` a `6` |
 | Posicionar torre | Clique esquerdo em área válida (indicador **verde**); segure `Shift` para construir várias |
 | Inspecionar / Evoluir / Especializar / Vender | Clique esquerdo em uma torre posicionada |
 | Cancelar posicionamento / fechar painel | `ESC` ou clique direito rápido |
@@ -43,7 +43,20 @@ npm test
 - **Armaria / Loja Permanente com Créditos:** Concluir fases e conquistar novas estrelas concede Créditos permanentes para desbloquear Nível 3, Especializações (Nível 4), Patentes de Sobrecarga (`★1–★5`) e melhorias da Vila (*Muralha de Taipa*, *Cofre do Delegado* e *Comércio Justo*).
 - **Login, Histórico de Partidas e Ranking Global (PostgreSQL):** Backend REST em [server.mjs](server.mjs) + schema SQL em [db/migrations/001_init.sql](db/migrations/001_init.sql) via `DATABASE_URL` (com fallback automático para `localStorage` quando offline).
 - **5 Biomas Progressivos (20 níveis cada):** *Caatinga Seca* (1–20), *Pedra do Seridó* (21–40), *Encosta do Riacho* (41–60), *Serra Queimada* (61–80) e *Fortaleza do Sertão* (81–100).
+- **Conquistas e Progresso:** 29 conquistas em campanha, combate, economia, torres e sessão, com progresso, data de desbloqueio, retroativo para saves antigos e sincronização na nuvem. Concluir o nível 25 libera a **Carabina de Luneta** (longo alcance) e o nível 50 libera a **Cisterna do Beato** (controle em área); no Modo Livre tudo fica disponível sem gravar progresso.
 - **Campanha Determinística (100 Níveis × 10 Ondas = 1.000 Ondas):** Curva suave após o nível 40, modificadores a cada 10 níveis e 10 Chefes de Região com habilidades ativas.
+
+## Balanceamento e Dificuldade (issue #77)
+
+Curva extrema progressiva: inimigos mais resistentes e rápidos, ondas finais bem mais pesadas (HP, quantidade e composição), armadura a partir do nível 6 e chefes/carros de boi com mais presença do meio para o fim. A sobrecarga foi domada (+24% de dano por patente, custo crescente) para **3 torres no máximo não carregarem a campanha**: é preciso construir mais torres e evoluir durante as ondas. A economia acompanha — recompensas e orçamento inicial crescem no meio/fim para esses upgrades serem viáveis sem inflar o começo.
+
+O **Carro de Boi do Bando** estreia no nível 8: lento, muito resistente e com recompensa proporcional; ao ser destruído, **4 cangaceiros descem e seguem a pé**.
+
+A régua é reproduzível em [scripts/balance-simulation.mjs](scripts/balance-simulation.mjs) e cobrada em `npm run test:balance`: nos níveis 50, 80 e 100, 3 torres no máximo perdem a onda 10, enquanto uma defesa completa dentro do orçamento do nível vence vazando dano, mas sem perder a vila.
+
+## Ranking Global
+
+Quem tem mais conquistas, fases e estrelas aparece no topo. Pontuação: **nível desbloqueado × 40 + estrelas × 10 + conquistas × 30 + fases concluídas × 5**; desempate por abates e por quem alcançou primeiro. Com a dificuldade nova, fechar fase com 3 estrelas e caçar conquistas pesa de verdade. A contagem de conquistas é derivada no servidor dos ids desbloqueados validados pela whitelist — número solto do cliente não entra.
 
 ## Telemetria de Playtest (agregada e anônima)
 
