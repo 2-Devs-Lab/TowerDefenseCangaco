@@ -131,8 +131,8 @@ export class AchievementsModal {
       const reward = document.createElement('div');
       reward.className = 'achievement-reward';
       reward.textContent = item.unlocked
-        ? `🗼 Torre liberada: ${rewardTower.icon} ${rewardTower.name}`
-        : `🗼 Libera a torre: ${rewardTower.icon} ${rewardTower.name}`;
+        ? `🤠 Personagem liberado: ${rewardTower.icon} ${rewardTower.name}`
+        : `🤠 Libera o personagem: ${rewardTower.icon} ${rewardTower.name}`;
       content.append(title, desc, reward, bar, meta);
     } else {
       content.append(title, desc, bar, meta);
