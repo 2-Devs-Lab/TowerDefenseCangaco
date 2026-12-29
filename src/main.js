@@ -257,6 +257,26 @@ class VolanteDoSertaoApp {
           this.saveManager.updateSettings({ muted });
           this.hud.syncAll();
         },
+        onBuyCharacter: (typeId) => {
+          const def = TOWER_LIST.find((d) => d.id === typeId);
+          const result = this.saveManager.buyCharacter(typeId);
+          if (result.ok) {
+            this.soundManager.playShopBuy?.();
+            this.hud.showToast(
+              `🎉 ${def?.name || 'Personagem'} liberado por ${result.cost} créditos!`
+            );
+            this.hud.showAchievementToasts(this.saveManager.takePendingAchievementToasts());
+            this.hud.syncAll();
+            this._syncCloudProgress();
+          } else if (result.reason === 'insufficient-credits') {
+            this.hud.showToast(
+              `🎖️ Faltam ${result.missing} créditos para liberar ${def?.name || 'o personagem'} (${result.cost}).`
+            );
+          } else if (result.reason === 'already-unlocked') {
+            this.hud.showToast(`✅ ${def?.name || 'Personagem'} já está liberado.`);
+          }
+          return result;
+        },
         onBuyPower: (powerId) => {
           const bought = this.saveManager.buyPower(powerId);
           if (bought) {
@@ -901,7 +921,9 @@ class VolanteDoSertaoApp {
     const def = TOWER_LIST.find((d) => d.id === typeId);
     if (!def || !cell || !cell.buildable || cell.tower) return false;
     if (!this.saveManager.isTowerUnlocked(def)) {
-      this.hud.showToast(`🔒 ${def.name}: ${def.unlockLabel} para liberar.`);
+      this.hud.showToast(
+        `🔒 ${def.name}: ${def.unlockLabel} grátis ou 🎖️ ${def.unlockCreditCost} no acampamento.`
+      );
       return false;
     }
     if (
@@ -1560,7 +1582,9 @@ class VolanteDoSertaoApp {
       } else if (['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].includes(e.key)) {
         const def = TOWER_LIST.find((d) => d.shortcut === e.key);
         if (def && !this.saveManager.isTowerUnlocked(def)) {
-          this.hud.showToast(`🔒 ${def.name}: ${def.unlockLabel} para liberar.`);
+          this.hud.showToast(
+            `🔒 ${def.name}: ${def.unlockLabel} grátis ou 🎖️ ${def.unlockCreditCost} no acampamento.`
+          );
         } else if (def) {
           this.placementSystem.startPlacing(def.id);
         }
