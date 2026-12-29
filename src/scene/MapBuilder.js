@@ -123,7 +123,7 @@ export class MapBuilder {
     ctx.fillRect(0, 0, 1024, 1024);
 
     // Manchas orgânicas de vegetação / solo
-    for (let i = 0; i < 72; i++) {
+    for (let i = 0; i < 44; i++) {
       const x = prng.range(0, 1024);
       const y = prng.range(0, 1024);
       const r = prng.range(24, 96);
@@ -136,7 +136,7 @@ export class MapBuilder {
     // Rachaduras do solo seco
     ctx.strokeStyle = biome.crackColor;
     ctx.lineWidth = 2;
-    for (let i = 0; i < 55; i++) {
+    for (let i = 0; i < 30; i++) {
       let x = prng.range(36, 988);
       let y = prng.range(36, 988);
       ctx.beginPath();
@@ -183,14 +183,14 @@ export class MapBuilder {
     ctx.restore();
 
     // Flores do sertão e tufos pintados espalhados (sem bloquear células).
-    for (let i = 0; i < 130; i++) {
+    for (let i = 0; i < 80; i++) {
       const fx = prng.range(24, 1000);
       const fy = prng.range(24, 1000);
       ctx.fillStyle = prng.chance(0.72)
         ? biome.tuftColor
         : prng.chance(0.5)
-          ? '#ff7fa5'
-          : '#ffd54f';
+          ? '#ef6fa5'
+          : '#ffd23f';
       ctx.beginPath();
       ctx.arc(fx, fy, prng.range(2.4, 5.2), 0, Math.PI * 2);
       ctx.fill();
@@ -216,11 +216,16 @@ export class MapBuilder {
       }
     };
 
-    // Camadas da trilha estilo referência (sombra -> contorno nanquim -> borda -> miolo claro)
-    strokeAllRoutes('rgba(36, 22, 16, 0.28)', 110);
-    strokeAllRoutes('#2c1b12', 98);
-    strokeAllRoutes(biome.roadOuter, 86);
-    strokeAllRoutes(biome.roadInner, 68);
+    // Caminho cenário pintado (issue #95): claro, largo e legível de
+    // longe. A largura escala com o tamanho do mapa para o coop maior
+    // não afinar a trilha (o canvas é sempre 1024²).
+    const roadScale = mapSize / 22;
+    strokeAllRoutes('rgba(43, 26, 16, 0.22)', 118 * roadScale);
+    strokeAllRoutes('#2b1a10', 104 * roadScale);
+    strokeAllRoutes(biome.roadOuter, 92 * roadScale);
+    strokeAllRoutes(biome.roadInner, 74 * roadScale);
+    // Brilho central sutil: guia o olho pelo trajeto da horda.
+    strokeAllRoutes('rgba(255, 250, 240, 0.35)', 26 * roadScale);
 
     // Trechos de Lama e Cascalho sobre a trilha (modificador ou Encosta do Riacho)
     for (const zone of terrainZones || []) {
@@ -311,13 +316,13 @@ export class MapBuilder {
     // Vinheta quente nas bordas: tabuleiro com cara de diorama (BTD6).
     const vignette = ctx.createRadialGradient(512, 512, 430, 512, 512, 760);
     vignette.addColorStop(0, 'rgba(60,32,14,0)');
-    vignette.addColorStop(1, 'rgba(60,32,14,0.34)');
+    vignette.addColorStop(1, 'rgba(60,32,14,0.22)');
     ctx.fillStyle = vignette;
     ctx.fillRect(0, 0, 1024, 1024);
 
     this._groundTexture = new THREE.CanvasTexture(canvas);
     this._groundTexture.colorSpace = THREE.SRGBColorSpace;
-    this._groundTexture.anisotropy = 8;
+    this._groundTexture.anisotropy = 4;
 
     const groundGeom = new THREE.PlaneGeometry(mapSize, mapSize);
     groundGeom.rotateX(-Math.PI / 2);
@@ -427,7 +432,10 @@ export class MapBuilder {
       }
     }
 
-    const decorCount = Math.min(this.mapSize > 22 ? 16 : 10, Math.floor(interiorCandidates.length * 0.35));
+    const decorCount = Math.min(
+      this.mapSize > 22 ? 16 : 10,
+      Math.floor(interiorCandidates.length * 0.35)
+    );
     const chosen = prng.shuffle(interiorCandidates).slice(0, decorCount);
     for (const cell of chosen) {
       cell.buildable = false;
