@@ -90,6 +90,7 @@ export class WaveSystem {
           routeMode: group.routeMode,
           bossTitle: group.bossTitle || null,
           ability: group.ability || null,
+          riderStats: group.riderStats || null,
         });
       }
     }
@@ -136,6 +137,7 @@ export class WaveSystem {
       routeIndex,
       bossTitle: item.bossTitle,
       ability: item.ability,
+      riderStats: item.riderStats,
     });
 
     const start = this.pathSystem.sample(routeIndex, 0);
@@ -144,6 +146,29 @@ export class WaveSystem {
 
     this.scene.add(enemy.mesh);
     this.enemies.push(enemy);
+  }
+
+  /** Carro de Boi destruído: os cangaceiros descem e seguem a pé na mesma rota. */
+  _spawnCartRiders(cart) {
+    const spawn = cart.stats?.spawnOnDeath;
+    if (!spawn || !cart.riderStats) return;
+    for (let i = 0; i < spawn.count; i++) {
+      const rider = new Enemy({
+        typeId: spawn.typeId,
+        stats: cart.riderStats,
+        routeIndex: cart.routeIndex,
+      });
+      const routeLen = this.pathSystem.getLength(cart.routeIndex);
+      rider.progress = Math.max(0, cart.progress - (i * 0.55) / routeLen);
+      const sample = this.pathSystem.sample(cart.routeIndex, rider.progress);
+      rider.mesh.position.set(sample.x, 0, sample.z);
+      rider.mesh.rotation.y = sample.yaw;
+      this.scene.add(rider.mesh);
+      this.enemies.push(rider);
+    }
+    this.eventBus.emit('ui:toast', {
+      message: '🐂 O Carro de Boi caiu, mas os cangaceiros desceram!',
+    });
   }
 
   update(dt, vfxSystem, villageController, camera) {
@@ -179,6 +204,7 @@ export class WaveSystem {
         } else {
           this.levelKills += 1;
           if (e.isBoss) this.levelBossKills += 1;
+          this._spawnCartRiders(e);
         }
         e.dispose(this.scene);
         this.enemies.splice(i, 1);
