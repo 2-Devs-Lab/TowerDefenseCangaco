@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { Projectile } from '../entities/Projectile.js';
 import { lerpAngle } from '../utils/MathUtils.js';
+import { powerBurnDps, powerDamage } from '../core/Powers.js';
 
 /**
  * Motor de combate das torres e projéteis:
@@ -9,7 +10,7 @@ import { lerpAngle } from '../utils/MathUtils.js';
  * - Integração com VFX, Áudio e Economia em Réis
  */
 export class CombatSystem {
-  constructor({ scene, vfxSystem, soundManager, economySystem, eventBus }) {
+  constructor({ scene, vfxSystem, soundManager, economySystem, eventBus, gameState = null }) {
     this.scene = scene;
     this.vfxSystem = vfxSystem;
     this.soundManager = soundManager;
@@ -18,6 +19,9 @@ export class CombatSystem {
 
     this.projectiles = [];
     this.rangeMultiplier = 1.0;
+    this.gameState = gameState;
+    this._reinforcement = null;
+    this._bonfires = [];
   }
 
   setRangeMultiplier(mult = 1.0) {
@@ -25,8 +29,36 @@ export class CombatSystem {
   }
 
   update(dt, towers, enemies) {
+    // Buff do Sanfoneiro: maior bônus de cadência entre os aliados no alcance
+    // (não acumula vários sanfoneiros, para não quebrar o balanceamento).
+    const buffSources = towers.filter((t) => (t.stats.buffFireRate || 0) > 0);
+    const buffFor = (tower) => {
+      let best = 0;
+      for (const src of buffSources) {
+        if (src === tower) continue;
+        const dist = Math.hypot(src.x - tower.x, src.z - tower.z);
+        if (dist <= src.stats.range * this.rangeMultiplier) {
+          best = Math.max(best, src.stats.buffFireRate);
+        }
+      }
+      return best;
+    };
+
     // 1. Atualiza torres (rotação + recarga + disparo)
     for (const tower of towers) {
+      // Curandeira: cura fracionária contínua da vila enquanto em campo.
+      if ((tower.stats.healPerSec || 0) > 0 && this.gameState) {
+        const healed = this.gameState.healVillage(tower.stats.healPerSec * dt);
+        if (healed > 0) {
+          this.eventBus.emit('vfx:floatText', {
+            x: tower.x,
+            y: 1.9,
+            z: tower.z,
+            text: `+${healed} ❤️`,
+            kind: 'coin',
+          });
+        }
+      }
       tower.updateVisual(dt);
       if (tower.cooldown > 0) {
         tower.cooldown = Math.max(0, tower.cooldown - dt);
@@ -42,7 +74,7 @@ export class CombatSystem {
 
       if (target && tower.cooldown <= 0) {
         this._fireTower(tower, target);
-        tower.cooldown = 1 / Math.max(0.1, tower.stats.fireRate);
+        tower.cooldown = 1 / Math.max(0.1, tower.stats.fireRate * (1 + buffFor(tower)));
       }
     }
 
@@ -66,6 +98,135 @@ export class CombatSystem {
         this.projectiles.splice(i, 1);
       }
     }
+
+    this._updatePowers(dt, enemies);
+  }
+
+  /** Efeitos contínuos de poderes: reforço atirando e fogueira queimando. */
+  _updatePowers(dt, enemies) {
+    if (this._reinforcement) {
+      const r = this._reinforcement;
+      r.timer -= dt;
+      r.shotTimer -= dt;
+      if (r.shotTimer <= 0) {
+        r.shotTimer = 1 / r.shotsPerSec;
+        const target = enemies
+          .filter((e) => e.alive)
+          .sort((a, b) => b.progress - a.progress)[0];
+        if (target) {
+          this.vfxSystem.spawnHitSpark(
+            target.mesh.position.x,
+            0.9,
+            target.mesh.position.z,
+            0xf5b942,
+            false
+          );
+          this.soundManager?.playShoot('volante');
+          this._powerDamage(target, r.damage, { armorPierce: 0.2 });
+        }
+      }
+      if (r.timer <= 0) this._reinforcement = null;
+    }
+    for (let i = this._bonfires.length - 1; i >= 0; i--) {
+      const fire = this._bonfires[i];
+      fire.timer -= dt;
+      fire.tick -= dt;
+      if (fire.tick <= 0) {
+        fire.tick = 0.5;
+        this.vfxSystem.spawnExplosion(fire.x, fire.z, fire.radius * 0.7, 0xff7b2e);
+        for (const e of enemies) {
+          if (!e.alive) continue;
+          const d = Math.hypot(e.mesh.position.x - fire.x, e.mesh.position.z - fire.z);
+          if (d <= fire.radius) {
+            e.applyBurn(fire.dps, 1.2);
+            this._powerDamage(e, fire.dps * 0.5, { armorPierce: 0.4 });
+          }
+        }
+      }
+      if (fire.timer <= 0) this._bonfires.splice(i, 1);
+    }
+  }
+
+  _powerDamage(enemy, rawDamage, { armorPierce = 0 } = {}) {
+    if (!enemy?.alive) return 0;
+    const res = enemy.takeDamage(rawDamage, { damageType: 'explosive', armorPierce });
+    const dealt = typeof res === 'object' ? res.dealt : res;
+    if (!enemy.alive && !enemy.reachedVillage) {
+      this.vfxSystem.spawnDeathPuff(enemy.mesh.position.x, enemy.mesh.position.z, enemy.isBoss);
+      const earned = this.economySystem.rewardKill(enemy);
+      this.eventBus.emit('vfx:floatText', {
+        x: enemy.mesh.position.x,
+        y: 1.8,
+        z: enemy.mesh.position.z,
+        text: `+${earned} Réis`,
+        kind: 'coin',
+      });
+      this.eventBus.emit('enemy:killed', { enemy, tower: null });
+    }
+    return dealt;
+  }
+
+  /**
+   * Aplica um poder comprado (issue #86). `point` é {x,z} para poderes
+   * mirados (Dinamite/Fogueira). Retorna quantos inimigos foram atingidos.
+   */
+  applyPower(def, enemies, level = 1, point = null) {
+    const alive = enemies.filter((e) => e.alive);
+    this.soundManager?.playPower?.(def.id);
+    if (def.id === 'chuva_de_balas') {
+      const dmg = powerDamage(def, level);
+      for (const e of alive) {
+        this.vfxSystem.spawnHitSpark(e.mesh.position.x, 1.1, e.mesh.position.z, 0xffe066, true);
+        this._powerDamage(e, e.isBoss ? dmg * 0.55 : dmg, { armorPierce: 0.35 });
+      }
+      return alive.length;
+    }
+    if (def.id === 'poeira_do_sertao') {
+      for (const e of alive) {
+        e.applyStun(def.stunDuration * (e.isBoss ? 0.45 : 1));
+        e.applySlow(def.slowFactor, def.slowDuration);
+        this.vfxSystem.spawnRing(e.mesh.position.x, e.mesh.position.z, 1.1, 0xdccbb0, 0.5);
+      }
+      return alive.length;
+    }
+    if (def.id === 'reforco_volante') {
+      this._reinforcement = {
+        timer: def.durationSec,
+        shotTimer: 0,
+        shotsPerSec: def.shotsPerSec,
+        damage: powerDamage(def, level),
+      };
+      return alive.length;
+    }
+    if (def.id === 'dinamite' && point) {
+      const dmg = powerDamage(def, level);
+      this.vfxSystem.spawnExplosion(point.x, point.z, def.aoeRadius, 0xff6229);
+      let hit = 0;
+      for (const e of alive) {
+        const d = Math.hypot(e.mesh.position.x - point.x, e.mesh.position.z - point.z);
+        if (d <= def.aoeRadius) {
+          hit += 1;
+          const falloff = 1 - (d / def.aoeRadius) * 0.35;
+          this._powerDamage(e, dmg * falloff * (e.isBoss ? 0.7 : 1), { armorPierce: 0.5 });
+        }
+      }
+      return hit;
+    }
+    if (def.id === 'fogueira_sao_joao' && point) {
+      this._bonfires.push({
+        x: point.x,
+        z: point.z,
+        radius: def.aoeRadius,
+        dps: powerBurnDps(def, level),
+        timer: def.durationSec,
+        tick: 0,
+      });
+      this.vfxSystem.spawnRing(point.x, point.z, def.aoeRadius, 0xff7b2e, 0.8);
+      return alive.filter(
+        (e) => Math.hypot(e.mesh.position.x - point.x, e.mesh.position.z - point.z) <= def.aoeRadius
+      ).length;
+    }
+    return 0;
   }
 
   _acquireTarget(tower, enemies, range) {
@@ -115,6 +276,11 @@ export class CombatSystem {
       speed = 16;
     } else if (tower.typeId === 'canhao') {
       speed = 19;
+    } else if (tower.typeId === 'arrependido' || tower.typeId === 'lampiao') {
+      speed = 21;
+    } else if (tower.typeId === 'sanfoneiro' || tower.typeId === 'curandeira') {
+      mode = 'control';
+      speed = 13;
     }
 
     const proj = new Projectile({
@@ -244,6 +410,8 @@ export class CombatSystem {
   }
 
   clear() {
+    this._reinforcement = null;
+    this._bonfires = [];
     for (const p of this.projectiles) {
       this.scene.remove(p.mesh);
     }
