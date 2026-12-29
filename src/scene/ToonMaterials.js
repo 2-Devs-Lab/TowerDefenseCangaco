@@ -1,0 +1,209 @@
+import * as THREE from 'three';
+
+export const INK_COLOR = 0x241610;
+
+const _toonMatCache = new Map();
+const _outlineMatCache = new Map();
+let _gradientMap3 = null;
+let _shadowTexture = null;
+const _auraTextureCache = new Map();
+
+/**
+ * Cria textura de gradiente discreto (3 bandas) para MeshToonMaterial.
+ * Garante sombreamento limpo em estilo cartoon / Kingdom Rush.
+ */
+export function getToonGradientMap() {
+  if (_gradientMap3) return _gradientMap3;
+  // 4 bandas sutis para volume rico sem perder o visual ilustrado
+  const colors = new Uint8Array([
+    130, 130, 130, 255,
+    185, 185, 185, 255,
+    235, 235, 235, 255,
+    255, 255, 255, 255,
+  ]);
+  const tex = new THREE.DataTexture(colors, 4, 1, THREE.RGBAFormat);
+  tex.minFilter = THREE.NearestFilter;
+  tex.magFilter = THREE.NearestFilter;
+  tex.generateMipmaps = false;
+  tex.needsUpdate = true;
+  _gradientMap3 = tex;
+  return tex;
+}
+
+/**
+ * Retorna MeshToonMaterial com cache por cor/emissivo.
+ */
+export function getToonMaterial(color, { emissive = 0x000000, emissiveIntensity = 0 } = {}) {
+  const key = `${color}_${emissive}_${emissiveIntensity}`;
+  if (_toonMatCache.has(key)) return _toonMatCache.get(key);
+  const mat = new THREE.MeshToonMaterial({
+    color,
+    gradientMap: getToonGradientMap(),
+    emissive,
+    emissiveIntensity,
+  });
+  _toonMatCache.set(key, mat);
+  return mat;
+}
+
+/**
+ * Retorna MeshBasicMaterial BackSide para contornos em nanquim.
+ */
+export function getOutlineMaterial(color = INK_COLOR) {
+  if (_outlineMatCache.has(color)) return _outlineMatCache.get(color);
+  const mat = new THREE.MeshBasicMaterial({
+    color,
+    side: THREE.BackSide,
+  });
+  _outlineMatCache.set(color, mat);
+  return mat;
+}
+
+/**
+ * Gera uma geometria inflada ao longo de normais suavizadas por posição
+ * (welded-normal extrusion) para contornos cartoon contínuos sem fendas nas arestas.
+ */
+export function createOutlineGeometry(sourceGeometry, thickness = 0.055) {
+  const geom = sourceGeometry.clone();
+  geom.computeVertexNormals();
+
+  const pos = geom.attributes.position;
+  const norm = geom.attributes.normal;
+  const accum = new Map();
+
+  // Soma normais de vértices coincidentes para evitar fendas em faces planas (cubos, cones)
+  for (let i = 0; i < pos.count; i++) {
+    const key = `${Math.round(pos.getX(i) * 1000)}_${Math.round(pos.getY(i) * 1000)}_${Math.round(pos.getZ(i) * 1000)}`;
+    let v = accum.get(key);
+    if (!v) {
+      v = [0, 0, 0];
+      accum.set(key, v);
+    }
+    v[0] += norm.getX(i);
+    v[1] += norm.getY(i);
+    v[2] += norm.getZ(i);
+  }
+
+  for (let i = 0; i < pos.count; i++) {
+    const key = `${Math.round(pos.getX(i) * 1000)}_${Math.round(pos.getY(i) * 1000)}_${Math.round(pos.getZ(i) * 1000)}`;
+    const v = accum.get(key);
+    const len = Math.hypot(v[0], v[1], v[2]) || 1;
+    pos.setXYZ(
+      i,
+      pos.getX(i) + (v[0] / len) * thickness,
+      pos.getY(i) + (v[1] / len) * thickness,
+      pos.getZ(i) + (v[2] / len) * thickness
+    );
+  }
+
+  pos.needsUpdate = true;
+  return geom;
+}
+
+/**
+ * Adiciona contorno escuro estilo xilogravura/cartoon a uma Mesh como filho direto.
+ */
+export function addToonOutline(mesh, { thickness = 0.055, color = INK_COLOR } = {}) {
+  const outlineGeom = createOutlineGeometry(mesh.geometry, thickness);
+  const outlineMesh = new THREE.Mesh(outlineGeom, getOutlineMaterial(color));
+  outlineMesh.name = `${mesh.name || 'mesh'}_outline`;
+  outlineMesh.castShadow = false;
+  outlineMesh.receiveShadow = false;
+  mesh.add(outlineMesh);
+  return outlineMesh;
+}
+
+/**
+ * Helper conveniente: cria Mesh cel-shaded já com sombra e contorno nanquim.
+ */
+export function createCartoonMesh(geometry, color, {
+  thickness = 0.055,
+  outlineColor = INK_COLOR,
+  castShadow = true,
+  receiveShadow = true,
+  emissive = 0x000000,
+  emissiveIntensity = 0,
+} = {}) {
+  const mesh = new THREE.Mesh(geometry, getToonMaterial(color, { emissive, emissiveIntensity }));
+  mesh.castShadow = castShadow;
+  mesh.receiveShadow = receiveShadow;
+  if (thickness > 0) {
+    addToonOutline(mesh, { thickness, color: outlineColor });
+  }
+  return mesh;
+}
+
+/**
+ * Cria sombra de contato oval suave (blob shadow) no chão abaixo de personagens e props.
+ */
+export function createContactShadow(radiusX = 0.55, radiusZ = 0.45, opacity = 0.34) {
+  if (!_shadowTexture) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 64;
+    canvas.height = 64;
+    const ctx = canvas.getContext('2d');
+    const grad = ctx.createRadialGradient(32, 32, 4, 32, 32, 30);
+    grad.addColorStop(0, 'rgba(30, 16, 10, 0.92)');
+    grad.addColorStop(0.65, 'rgba(30, 16, 10, 0.45)');
+    grad.addColorStop(1, 'rgba(30, 16, 10, 0)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 64, 64);
+    _shadowTexture = new THREE.CanvasTexture(canvas);
+    _shadowTexture.colorSpace = THREE.SRGBColorSpace;
+  }
+
+  const geom = new THREE.PlaneGeometry(radiusX * 2, radiusZ * 2);
+  geom.rotateX(-Math.PI / 2);
+  const mat = new THREE.MeshBasicMaterial({
+    map: _shadowTexture,
+    transparent: true,
+    opacity,
+    depthWrite: false,
+  });
+  const shadow = new THREE.Mesh(geom, mat);
+  shadow.position.y = 0.025;
+  shadow.renderOrder = 1;
+  return shadow;
+}
+
+/**
+ * Cria aura luminosa colorida na base das torres (identificação instantânea por arquétipo).
+ */
+export function createTowerAura(hexColor, radius = 1.45) {
+  const key = `${hexColor}`;
+  let tex = _auraTextureCache.get(key);
+  if (!tex) {
+    const canvas = document.createElement('canvas');
+    canvas.width = 128;
+    canvas.height = 128;
+    const ctx = canvas.getContext('2d');
+    const c = new THREE.Color(hexColor);
+    const r = Math.round(c.r * 255);
+    const g = Math.round(c.g * 255);
+    const b = Math.round(c.b * 255);
+
+    const grad = ctx.createRadialGradient(64, 64, 18, 64, 64, 62);
+    grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, 0.85)`);
+    grad.addColorStop(0.58, `rgba(${r}, ${g}, ${b}, 0.65)`);
+    grad.addColorStop(0.82, `rgba(${r}, ${g}, ${b}, 0.28)`);
+    grad.addColorStop(1, `rgba(${r}, ${g}, ${b}, 0)`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, 128, 128);
+
+    tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    _auraTextureCache.set(key, tex);
+  }
+
+  const geom = new THREE.PlaneGeometry(radius * 2, radius * 2);
+  geom.rotateX(-Math.PI / 2);
+  const mat = new THREE.MeshBasicMaterial({
+    map: tex,
+    transparent: true,
+    depthWrite: false,
+  });
+  const disc = new THREE.Mesh(geom, mat);
+  disc.position.y = 0.035;
+  disc.renderOrder = 2;
+  return disc;
+}

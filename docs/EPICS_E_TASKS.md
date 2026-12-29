@@ -27,23 +27,23 @@ Este documento organiza o desenvolvimento do **Volante do Sertão** (*Trincheira
 
 ### Tasks
 
-- [ ] **TASK-01.1** `[P0][P]` **Configurar projeto Web + Three.js e build para arquivo único HTML**
+- [x] **TASK-01.1** `[P0][P]` **Configurar projeto Web + Three.js e build para arquivo único HTML**
   - Criar `package.json`, `index.html`, `vite.config.js` (com `vite-plugin-singlefile`) e ponto de entrada `src/main.js`.
   - **Aceite:** `npm run dev` sobe a aplicação sem erros e `npm run build` gera `dist/index.html` autocontido abrível diretamente no navegador.
 
-- [ ] **TASK-01.2** `[P0][M]` **Implementar `GameEngine`, `GameState` e `EventBus` (`src/core/`)**
+- [x] **TASK-01.2** `[P0][M]` **Implementar `GameEngine`, `GameState` e `EventBus` (`src/core/`)**
   - Loop baseado em `requestAnimationFrame` com clamp de `dt`, sub-stepping automático em `2x`/`4x`, pausa limpa e máquina de estados (`MENU`, `PREPARING`, `PLAYING`, `PAUSED`, `VICTORY`, `DEFEAT`).
   - **Aceite:** Velocidades `1x`, `2x`, `4x` e pausa funcionam sem travamentos ou saltos bruscos de posição.
 
-- [ ] **TASK-01.3** `[P0][M]` **Configurar `SceneManager` com iluminação quente do sertão e sombras (`src/scene/`)**
+- [x] **TASK-01.3** `[P0][M]` **Configurar `SceneManager` com iluminação quente do sertão e sombras (`src/scene/`)**
   - `WebGLRenderer` com antialiasing, shadow map PCF suave, luz direcional solar quente, `HemisphereLight` terrosa e `FogExp2` simulando atmosfera poeirenta.
   - **Aceite:** Objetos de teste projetam sombras nítidas com tonalidade quente e redimensionamento responsivo da janela.
 
-- [ ] **TASK-01.4** `[P0][M]` **Implementar `IsometricCamera` interativa (`src/scene/IsometricCamera.js`)**
+- [x] **TASK-01.4** `[P0][M]` **Implementar `IsometricCamera` interativa (`src/scene/IsometricCamera.js`)**
   - Câmera ortográfica em ângulo isométrico clássico com zoom via scroll (limites mín./máx.) e rotação orbital suave arrastando com o botão direito do mouse (bloqueando menu de contexto no canvas).
   - **Aceite:** Scroll aproxima/afasta mantendo foco no mapa; arraste com botão direito gira suavemente sem perder enquadramento.
 
-- [ ] **TASK-01.5** `[P1][P]` **Criar utilitários base (`src/utils/PRNG.js` e `MathUtils.js`)**
+- [x] **TASK-01.5** `[P1][P]` **Criar utilitários base (`src/utils/PRNG.js` e `MathUtils.js`)**
   - Implementar gerador pseudoaleatório determinístico `Mulberry32` com seed numérica e funções auxiliares (`lerp`, `clamp`, projeção 3D→2D para HUD flutuante).
   - **Aceite:** Mesma seed produz sequência idêntica em execuções repetidas.
 
