@@ -115,7 +115,7 @@ export class WaveSystem {
     for (const group of waveDef.groups) {
       for (let i = 0; i < group.count; i++) {
         queue.push({
-          coopUid: `w${waveDef.wave}s${this._spawnSeq++}`, 
+          coopUid: `w${waveDef.wave}s${this._spawnSeq++}`,
           delay: i === 0 ? group.delayBefore || 0 : group.interval,
           typeId: group.typeId,
           stats: group.stats,
@@ -247,6 +247,18 @@ export class WaveSystem {
         e.dispose(this.scene);
         this.enemies.splice(i, 1);
       }
+    }
+
+    // Chefe caiu e não vem mais ninguém: a trilha sai da tensão e
+    // volta para a batalha ainda durante a onda.
+    if (
+      this.waveActive &&
+      this.spawnQueue.length === 0 &&
+      this.waves[this.currentWaveIndex]?.hasBoss &&
+      !this.getActiveBoss() &&
+      this.soundManager?.musicScene === 'boss'
+    ) {
+      this.soundManager.setMusicScene('battle', { intensity: 0.8 });
     }
 
     // 3. Verifica conclusão da onda atual
