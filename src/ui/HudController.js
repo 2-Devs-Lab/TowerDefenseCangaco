@@ -23,6 +23,8 @@ export class HudController {
       wave: document.getElementById('hud-wave'),
       modifier: document.getElementById('hud-modifier'),
       btnNextWave: document.getElementById('btn-next-wave'),
+      btnToggleMenus: document.getElementById('btn-toggle-menus'),
+      gameRoot: document.getElementById('game-root'),
       chkAutoCall: document.getElementById('chk-autocall'),
       btnPause: document.getElementById('btn-pause'),
       btnRestart: document.getElementById('btn-restart'),
@@ -65,6 +67,7 @@ export class HudController {
 
   _bindControls() {
     this._el.btnNextWave?.addEventListener('click', () => this.callbacks.onStartWave?.());
+    this._el.btnToggleMenus?.addEventListener('click', () => this.toggleMenus());
 
     this._el.chkAutoCall?.addEventListener('change', (e) => {
       const val = Boolean(e.target.checked);
@@ -193,9 +196,36 @@ export class HudController {
     this._updatePauseBtn();
     this._updateMuteBtn();
     this._updateMusicBtn();
+    this._applyMenusHidden(Boolean(this.saveManager.data.settings.menusHidden));
     if (this._el.chkAutoCall) {
       this._el.chkAutoCall.checked = this.gameState.autoCall;
     }
+  }
+
+  /**
+   * Modo limpo: esconde menus/painéis (topo, desafio, dica de câmera,
+   * tutorial e Auto-Call) deixando permanentes o dock de torres, o botão
+   * de onda e este botão. Barra de chefe, toasts e o painel da torre
+   * clicada continuam, pois são retorno/contexto do combate.
+   */
+  toggleMenus() {
+    const hidden = !this._el.gameRoot?.classList.contains('menus-hidden');
+    this._applyMenusHidden(hidden);
+    this.saveManager.updateSettings({ menusHidden: hidden });
+    return hidden;
+  }
+
+  _applyMenusHidden(hidden) {
+    this._el.gameRoot?.classList.toggle('menus-hidden', hidden);
+    if (!this._el.btnToggleMenus) return;
+    this._el.btnToggleMenus.textContent = hidden ? '👁 Mostrar menus' : '🙈 Esconder menus';
+    this._el.btnToggleMenus.setAttribute('aria-pressed', String(hidden));
+    this._el.btnToggleMenus.setAttribute(
+      'aria-label',
+      hidden
+        ? 'Mostrar menus escondidos'
+        : 'Esconder menus, deixando só as torres e o botão de onda'
+    );
   }
 
   _updateStats() {
