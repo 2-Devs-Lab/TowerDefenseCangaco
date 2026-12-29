@@ -639,11 +639,13 @@ export function computeTowerStats(def, level = 1, specId = null, overchargeRank 
 }
 
 export class Tower {
-  constructor({ typeId, cell }) {
+  constructor({ typeId, cell, ownerId = null, coopKey = null }) {
     const def = TOWER_DEFS[typeId];
     if (!def) throw new Error(`Tipo de torre inválido: ${typeId}`);
 
     this.id = _nextTowerId++;
+    this.ownerId = ownerId; // coop: dono do personagem
+    this.coopKey = coopKey;
     this.typeId = typeId;
     this.def = def;
     this.cell = cell;
