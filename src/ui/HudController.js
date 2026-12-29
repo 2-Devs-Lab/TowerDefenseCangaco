@@ -65,7 +65,11 @@ export class HudController {
       btnSpeedCycle: document.getElementById('btn-speed-cycle'),
       btnPauseSide: document.getElementById('btn-pause-side'),
       powerBar: document.getElementById('power-bar'),
+      coopLeaveModal: document.getElementById('coop-leave-modal'),
+      btnCoopLeaveConfirm: document.getElementById('btn-coop-leave-confirm'),
+      btnCoopLeaveCancel: document.getElementById('btn-coop-leave-cancel'),
     };
+    this._coopLeaveConfirm = null;
 
     this._bindControls();
     this._bindEvents();
@@ -84,12 +88,22 @@ export class HudController {
 
     for (const btn of this._el.speedBtns) {
       btn.el?.addEventListener('click', () => {
-        this.gameState.setSpeed(btn.speed);
-        this.saveManager.updateSettings({ defaultSpeed: btn.speed });
+        // No coop quem decide é o servidor da sala (vale para todos).
+        if (this.callbacks.onSetSpeed) this.callbacks.onSetSpeed(btn.speed);
+        else {
+          this.gameState.setSpeed(btn.speed);
+          this.saveManager.updateSettings({ defaultSpeed: btn.speed });
+        }
       });
     }
 
-    this._el.btnPause?.addEventListener('click', () => this.gameState.togglePause());
+    this._el.btnPause?.addEventListener('click', () => this._togglePause());
+    this._el.btnCoopLeaveConfirm?.addEventListener('click', () => {
+      const confirm = this._coopLeaveConfirm;
+      this.hideCoopLeaveConfirm();
+      confirm?.();
+    });
+    this._el.btnCoopLeaveCancel?.addEventListener('click', () => this.hideCoopLeaveConfirm());
     this._el.btnRestart?.addEventListener('click', () => this.callbacks.onRestartLevel?.());
     this._el.btnLevels?.addEventListener('click', () => this.callbacks.onOpenLevels?.());
     this._el.btnShop?.addEventListener('click', () => this.callbacks.onOpenShop?.());
@@ -144,11 +158,32 @@ export class HudController {
     this._el.btnExitCamp?.addEventListener('click', () => this.callbacks.onExitToCamp?.());
     this._el.btnSpeedCycle?.addEventListener('click', () => {
       const next = this.gameState.speed === 1 ? 2 : this.gameState.speed === 2 ? 4 : 1;
-      this.gameState.setSpeed(next);
-      this.saveManager.updateSettings({ defaultSpeed: next });
+      if (this.callbacks.onSetSpeed) this.callbacks.onSetSpeed(next);
+      else {
+        this.gameState.setSpeed(next);
+        this.saveManager.updateSettings({ defaultSpeed: next });
+      }
     });
-    this._el.btnPauseSide?.addEventListener('click', () => this.gameState.togglePause());
+    this._el.btnPauseSide?.addEventListener('click', () => this._togglePause());
     this._renderPowerBar();
+  }
+
+  _togglePause() {
+    // No coop a pausa é global via servidor; solo pausa local.
+    if (this.callbacks.onTogglePause) this.callbacks.onTogglePause();
+    else this.gameState.togglePause();
+  }
+
+  /** Confirmação de saída da sala coop: cancelar não tem efeito algum. */
+  showCoopLeaveConfirm(onConfirm) {
+    this._coopLeaveConfirm = onConfirm;
+    this._el.coopLeaveModal?.classList.remove('hidden');
+    this._el.btnCoopLeaveCancel?.focus();
+  }
+
+  hideCoopLeaveConfirm() {
+    this._coopLeaveConfirm = null;
+    this._el.coopLeaveModal?.classList.add('hidden');
   }
 
   _bindEvents() {
@@ -324,7 +359,10 @@ export class HudController {
     if (this._el.btnPauseSide) {
       this._el.btnPauseSide.textContent = paused ? '▶' : '⏸';
       this._el.btnPauseSide.classList.toggle('danger', paused);
-      this._el.btnPauseSide.setAttribute('aria-label', paused ? 'Retomar batalha' : 'Pausar batalha');
+      this._el.btnPauseSide.setAttribute(
+        'aria-label',
+        paused ? 'Retomar batalha' : 'Pausar batalha'
+      );
     }
   }
 
@@ -407,7 +445,16 @@ export class HudController {
     setTimeout(() => div.remove(), 3100);
   }
 
-  _showVictoryModal({ level, stars, creditsEarned = 0, kills, livesRemaining, maxLives, daily, coop }) {
+  _showVictoryModal({
+    level,
+    stars,
+    creditsEarned = 0,
+    kills,
+    livesRemaining,
+    maxLives,
+    daily,
+    coop,
+  }) {
     if (!this._el.resultModal) return;
     if (this._el.btnResultShare) {
       this._el.btnResultShare.style.display = daily ? 'inline-flex' : 'none';
@@ -419,8 +466,7 @@ export class HudController {
     if (coop) {
       this._el.resultTitle.textContent = `🏆 Vitória coop no Nível ${level}!`;
       this._el.resultStars.textContent = `${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}`;
-      this._el.resultDesc.textContent =
-        `O bando de ${coop.players} defendeu a vila com metade das vidas! (+🎖️ ${creditsEarned} Créditos para cada um)`;
+      this._el.resultDesc.textContent = `O bando de ${coop.players} defendeu a vila com metade das vidas! (+🎖️ ${creditsEarned} Créditos para cada um)`;
       this._el.resultStats.innerHTML = `
         <div>❤️ Vida restante: <b>${livesRemaining}/${maxLives}</b></div>
         <div>👥 Sala: <b>${coop.code}</b> · ${coop.players} jogadores</div>
@@ -492,36 +538,36 @@ export class HudController {
         : '💀 Derrota coop'
       : endless
         ? '♾️ Fim da corrida sem limites'
-      : daily
-        ? `Derrota no Desafio (${daily.label})`
-        : 'Derrota na Trincheira';
+        : daily
+          ? `Derrota no Desafio (${daily.label})`
+          : 'Derrota na Trincheira';
     this._el.resultStars.textContent = '☆☆☆';
     this._el.resultDesc.textContent = coop
       ? coop.endless
         ? `A horda infinita venceu o bando na onda sem limites ${coop.endlessWaves + 1}. Sobreviveram ${coop.endlessWaves} ondas juntos!`
         : `O bando alcançou o poço na Onda ${this.gameState.wave}/10. Com metade das vidas, cada vazamento dói o dobro — ajustem a defesa e tentem de novo!`
       : endless
-      ? `A horda infinita venceu na onda sem limites ${endless.wavesSurvived + 1}. ${endless.isNewRecord ? '🏆 Novo recorde!' : `Recorde: ${endless.record.bestWaves} ondas.`}`
-      : daily
-        ? `O bando alcançou o poço na Onda ${this.gameState.wave}/${this.gameState.totalWaves}. O desafio de hoje continua aberto: tenta de novo ou compartilha a queda!`
-        : `O bando alcançou o poço na Onda ${this.gameState.wave}/${this.gameState.totalWaves}. Ajuste sua estratégia de personagens!`;
+        ? `A horda infinita venceu na onda sem limites ${endless.wavesSurvived + 1}. ${endless.isNewRecord ? '🏆 Novo recorde!' : `Recorde: ${endless.record.bestWaves} ondas.`}`
+        : daily
+          ? `O bando alcançou o poço na Onda ${this.gameState.wave}/${this.gameState.totalWaves}. O desafio de hoje continua aberto: tenta de novo ou compartilha a queda!`
+          : `O bando alcançou o poço na Onda ${this.gameState.wave}/${this.gameState.totalWaves}. Ajuste sua estratégia de personagens!`;
     this._el.resultStats.innerHTML = coop
       ? `
       <div>👥 Sala: <b>${coop.code}</b> · ${coop.players} jogadores</div>
       <div>🌊 ${coop.endless ? `Ondas sem limites sobrevividas: <b>${coop.endlessWaves}</b>` : `Onda alcançada: <b>${this.gameState.wave}/10</b>`}</div>
     `
       : endless
-      ? `
+        ? `
       <div>♾️ Ondas sem limites sobrevividas: <b>${endless.wavesSurvived}</b></div>
       <div>🏆 Recorde: <b>${endless.record.bestWaves} ondas</b>${endless.record.bestLevel ? ` (nível ${endless.record.bestLevel})` : ''}</div>
       <div>🎖️ Créditos da corrida: <b>+${endless.creditsAwarded}</b></div>
     `
-      : daily
-        ? `
+        : daily
+          ? `
       <div>📅 Desafio: <b>${daily.label}</b></div>
       <div>🌊 Onda alcançada: <b>${this.gameState.wave}/10</b></div>
     `
-      : `
+          : `
       <div>📍 Nível: <b>${this.gameState.level}/100</b></div>
       <div>🌊 Onda alcançada: <b>${this.gameState.wave}/10</b></div>
     `;

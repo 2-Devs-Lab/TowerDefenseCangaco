@@ -22,6 +22,9 @@ const { getStartingReis, getWaveCompletionBonus } =
   await import('../src/campaign/BalanceCurves.js');
 const { TOWER_DEFS } = await import('../src/entities/Tower.js');
 const { CoopService } = await import('../server/coop.mjs');
+const { GameEngine } = await import('../src/core/GameEngine.js');
+const { GameState, GAME_PHASE } = await import('../src/core/GameState.js');
+const { EventBus } = await import('../src/core/EventBus.js');
 const { RateLimiter } = await import('../server/security.mjs');
 
 // Código compartilhável e link ?sala=
@@ -286,6 +289,113 @@ const camp = read('src/ui/CampMenu.js');
 assert.ok(camp.includes('Coop em Sala'), 'botão coop no acampamento');
 const camera = read('src/scene/IsometricCamera.js');
 assert.ok(camera.includes('setMapSize'), 'câmera enquadra mapa maior');
+
+// --- Issue #92: tab não para, pausa global e saída limpa ---
+
+// Motor: solo corta o delta (tab pausa o relógio); coop recupera o
+// tempo real em sub-passos limitados, sem renderizar em fundo.
+{
+  const bus = new EventBus();
+  const state = new GameState(bus);
+  state.setPhase(GAME_PHASE.PLAYING);
+  const engine = new GameEngine({ gameState: state, eventBus: bus });
+  let simTime = 0;
+  let maxStep = 0;
+  let renders = 0;
+  engine.addSimUpdater((dt) => {
+    simTime += dt;
+    maxStep = Math.max(maxStep, dt);
+  });
+  engine.addRenderer(() => {
+    renders += 1;
+  });
+  engine.stepFrame(10); // solo: 10s de tab viram só o clamp de 0,05s
+  assert.ok(Math.abs(simTime - 0.05) < 1e-9, 'solo mantém clamp anti-salto');
+  engine.setRealtimeCatchUp(true);
+  simTime = 0;
+  engine.stepFrame(10, { render: false }); // coop: recupera os 10s
+  assert.ok(Math.abs(simTime - 10) < 1e-6, 'coop recupera tempo real do tab');
+  assert.ok(maxStep <= 0.033 + 1e-9, 'catch-up em sub-passos seguros');
+  assert.equal(renders, 1, 'sem renderizar com a aba oculta');
+  simTime = 0;
+  engine.stepFrame(3600); // teto de catch-up
+  assert.ok(Math.abs(simTime - engine.maxCatchUpSeconds) < 1e-6, 'catch-up limitado');
+  state.setSpeed(4);
+  simTime = 0;
+  engine.stepFrame(2);
+  assert.ok(Math.abs(simTime - 8) < 1e-6, 'catch-up respeita velocidade da sala');
+  engine.setRealtimeCatchUp(false);
+}
+
+// Pausa/velocidade globais: qualquer jogador, estado no snapshot.
+{
+  const r = new CoopRoom({ code: 'SERTAO-PAUSA', host: { id: 1, username: 'dono' } });
+  r.addPlayer({ id: 2, username: 'parceiro' });
+  assert.equal(r.setPaused(2, true).ok, false, 'sem partida não pausa');
+  r.setReady(2, true);
+  r.start(1);
+  const paused = r.setPaused(2, true);
+  assert.equal(paused.ok, true, 'parceiro pausa para todos');
+  assert.equal(paused.event.pausedBy.username, 'parceiro', 'aviso de quem pausou');
+  assert.equal(r.snapshot(1).paused, true, 'snapshot leva a pausa (reconexão/tab)');
+  assert.equal(r.snapshot(1).pausedBy.id, 2);
+  assert.equal(r.setPaused(99, false).ok, false, 'quem não está na sala não pausa');
+  const resumed = r.setPaused(1, false);
+  assert.equal(resumed.ok, true, 'qualquer um retoma');
+  assert.equal(r.snapshot(2).paused, false);
+  assert.equal(r.snapshot(2).pausedBy, null);
+  assert.equal(r.setSpeed(2, 4).ok, true, 'parceiro muda velocidade do bando');
+  assert.equal(r.snapshot(1).speed, 4, 'velocidade consistente no snapshot');
+  assert.equal(r.setSpeed(2, 3).ok, false, 'velocidade inválida recusada');
+  // Chamar onda despausa para todos.
+  r.setPaused(2, true);
+  r.startWave(1);
+  assert.equal(r.paused, false, 'onda nova retoma o bando');
+  assert.equal(r.pausedBy, null);
+}
+
+// Saída limpa: remover do servidor libera criar/entrar em outra sala.
+{
+  const svc = new CoopService({
+    isDbReady: () => true,
+    query: async () => ({ rows: [] }),
+    createLimiter: new RateLimiter({ windowMs: 60000, max: 10 }),
+    joinLimiter: new RateLimiter({ windowMs: 60000, max: 30 }),
+    actionLimiter: new RateLimiter({ windowMs: 60000, max: 240 }),
+  });
+  const a = { id: 1, username: 'a' };
+  const b = { id: 2, username: 'b' };
+  const first = svc.createRoom(a, { level: 1 }, 'ip');
+  svc.joinRoom(b, first.room.code, 'ip');
+  await svc.act(b, first.room.code, { type: 'ready', ready: true }, 'ip');
+  await svc.act(a, first.room.code, { type: 'start' }, 'ip');
+  assert.equal(svc.createRoom(a, { level: 1 }, 'ip').status, 409, 'em partida não cria outra sala');
+  const left = await svc.act(a, first.room.code, { type: 'leave' }, 'ip');
+  assert.equal(left.status, 200, 'sair remove do servidor');
+  assert.equal(svc.rooms.get(first.room.code).room.players.has(1), false, 'vínculo removido');
+  assert.equal(svc.rooms.get(first.room.code).room.hostId, 2, 'dono transfere');
+  const second = svc.createRoom(a, { level: 1 }, 'ip');
+  assert.equal(second.status, 201, 'depois de sair cria outra sala sem resíduo');
+  assert.notEqual(second.room.code, first.room.code);
+  // Último a sair apaga a sala.
+  await svc.act(b, first.room.code, { type: 'leave' }, 'ip');
+  assert.equal(svc.rooms.has(first.room.code), false, 'sala vazia removida');
+}
+
+// Cliente: confirmação de menu, ressincronização e relógio coop ligados.
+{
+  const mainSrc = read('src/main.js');
+  assert.ok(mainSrc.includes('_coopConfirmLeave'), 'menu em coop pede confirmação');
+  assert.ok(mainSrc.includes('visibilitychange'), 'volta do tab ressincroniza');
+  assert.ok(mainSrc.includes('setRealtimeCatchUp'), 'coop liga relógio de tempo real');
+  const hud = read('src/ui/HudController.js');
+  assert.ok(hud.includes('showCoopLeaveConfirm'), 'modal de confirmação na HUD');
+  const html = read('index.html');
+  assert.ok(html.includes('Sair da sala?'), 'texto da confirmação');
+  assert.ok(html.includes('Continuar jogando'), 'cancelar mantém na partida');
+  const client = read('src/network/CoopClient.js');
+  assert.ok(client.includes('resync()'), 'cliente ressincroniza via snapshot');
+}
 
 console.log(
   '✓ Testes do coop em salas (código, mapa maior, metade das vidas, escala, sala autoritativa e SSE) passaram!'
