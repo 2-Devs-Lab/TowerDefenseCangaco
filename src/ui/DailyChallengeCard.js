@@ -12,7 +12,8 @@ import { fetchDailySummary } from '../network/Telemetry.js';
  * Cartão do Desafio do Dia na HUD (issue #76): data, nível equivalente,
  * modificador, melhor resultado local, contagem regressiva para o próximo
  * desafio e contadores agregados da comunidade. Botões: jogar o desafio
- * de hoje (ou voltar à campanha) e compartilhar o resultado.
+ * de hoje (ou voltar à campanha) e compartilhar o resultado. Pode ser
+ * minimizado para um botãozinho (preferência persistida em settings).
  */
 export class DailyChallengeCard {
   constructor({ saveManager, callbacks }) {
@@ -51,8 +52,35 @@ export class DailyChallengeCard {
     if (countdownEl) countdownEl.textContent = formatDailyCountdown(msUntilNextDaily());
   }
 
+  get minimized() {
+    return Boolean(this.saveManager.data.settings.dailyCardMinimized);
+  }
+
+  _setMinimized(minimized) {
+    this.saveManager.updateSettings({ dailyCardMinimized: minimized });
+    this.refresh();
+    // Mantém o foco no controle equivalente após redesenhar o cartão.
+    this.el?.querySelector(minimized ? '[data-daily-expand]' : '[data-daily-minimize]')?.focus();
+  }
+
   refresh() {
     if (!this.el) return;
+    if (this.minimized) {
+      this._renderedDate = getDailyDateString();
+      this.el.classList.add('minimized');
+      const expand = document.createElement('button');
+      expand.type = 'button';
+      expand.className = 'cordel-btn daily-expand-btn';
+      expand.dataset.dailyExpand = '';
+      expand.setAttribute('aria-expanded', 'false');
+      expand.setAttribute('aria-label', 'Mostrar o cartão do Desafio do Dia');
+      expand.title = 'Desafio do Dia minimizado — clique para mostrar';
+      expand.textContent = this.activeDate ? '📅 Desafio em jogo' : '📅 Desafio do Dia';
+      expand.addEventListener('click', () => this._setMinimized(false));
+      this.el.replaceChildren(expand);
+      return;
+    }
+    this.el.classList.remove('minimized');
     const today = getDailyDateString();
     this._renderedDate = today;
     const shownDate = this.activeDate || today;
@@ -72,16 +100,28 @@ export class DailyChallengeCard {
       : '';
 
     // DOM via textContent (sem innerHTML): nenhum valor dinâmico vira HTML.
+    const header = document.createElement('div');
+    header.className = 'daily-card-header';
     const title = document.createElement('div');
     title.className = 'daily-card-title';
     title.textContent = `📅 Desafio do Dia · ${formatDailyDateLabel(shownDate)}${isToday ? '' : ' (histórico)'}`;
+    const minimize = document.createElement('button');
+    minimize.type = 'button';
+    minimize.className = 'cordel-btn daily-minimize-btn';
+    minimize.dataset.dailyMinimize = '';
+    minimize.setAttribute('aria-expanded', 'true');
+    minimize.setAttribute('aria-label', 'Minimizar o cartão do Desafio do Dia');
+    minimize.title = 'Minimizar o Desafio do Dia';
+    minimize.textContent = '—';
+    minimize.addEventListener('click', () => this._setMinimized(true));
+    header.append(title, minimize);
     const levelLine = document.createElement('div');
     levelLine.className = 'daily-card-line';
     levelLine.textContent = `Nível equivalente ${challenge.equivalentLevel} · ${modifier.icon} ${modifier.name}`;
     const bestLine = document.createElement('div');
     bestLine.className = 'daily-card-line';
     bestLine.textContent = bestText;
-    const nodes = [title, levelLine, bestLine];
+    const nodes = [header, levelLine, bestLine];
     if (summaryText) {
       const summaryLine = document.createElement('div');
       summaryLine.className = 'daily-card-line';
