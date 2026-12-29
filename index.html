@@ -93,6 +93,14 @@
             🗺️ Níveis
           </button>
           <button
+            class="cordel-btn gold"
+            id="btn-achievements"
+            aria-label="Abrir conquistas e progresso"
+            title="Conquistas e progresso"
+          >
+            🏅 Conquistas
+          </button>
+          <button
             class="cordel-btn"
             id="btn-ranking"
             aria-label="Abrir ranking global"
@@ -174,7 +182,7 @@
       </footer>
 
       <div class="cordel-panel camera-hint">
-        Scroll ou pinça: Zoom · Botão direito ou dois dedos: Girar · 1–4: Torres · N: Onda
+        Scroll ou pinça: Zoom · Botão direito ou dois dedos: Girar · 1–6: Torres · N: Onda
       </div>
 
       <!-- Modal Seletor de 100 Níveis -->
@@ -257,6 +265,28 @@
             </button>
           </div>
           <div id="ranking-body" style="overflow-y: auto"></div>
+        </div>
+      </div>
+
+      <!-- Modal Conquistas e Progresso -->
+      <div class="modal-backdrop hidden" id="achievements-modal">
+        <div class="cordel-panel modal-box">
+          <div class="modal-header">
+            <div>
+              <div class="modal-title">🏅 Conquistas</div>
+              <div
+                id="achievements-summary"
+                style="font-size: 12px; font-weight: 800; color: #8f5c00"
+              >
+                🏅 0 conquistas desbloqueadas
+              </div>
+            </div>
+            <button class="cordel-btn" id="btn-close-achievements" aria-label="Fechar conquistas">
+              ✕ Fechar
+            </button>
+          </div>
+          <div class="biome-tabs" id="achievements-tabs"></div>
+          <div class="achievements-body" id="achievements-body"></div>
         </div>
       </div>
 
