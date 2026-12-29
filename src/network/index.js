@@ -1,2 +1,2 @@
 export { ApiClient } from './ApiClient.js';
-export { sendTelemetry } from './Telemetry.js';
+export { sendTelemetry, sendDailyResult, fetchDailySummary } from './Telemetry.js';
