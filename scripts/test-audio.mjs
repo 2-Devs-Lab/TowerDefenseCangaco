@@ -1,12 +1,17 @@
 import assert from 'node:assert/strict';
 import {
   D_MIXOLYDIAN_PITCH_CLASSES,
+  MUSIC_FLOURISH_VICTORY,
+  MUSIC_MELODIES,
   MUSIC_MELODY,
   MUSIC_PATTERNS,
+  MUSIC_PHRASE_DEFEAT,
   MUSIC_PROGRESSION,
+  MUSIC_SCENES,
   MUSIC_STEPS_PER_BAR,
   MUSIC_TEMPO_BPM,
   midiToFreq,
+  resolveMusicScene,
 } from '../src/audio/CangacoMusic.js';
 import { SoundManager } from '../src/audio/SoundManager.js';
 import { sanitizeSettings } from '../server/security.mjs';
@@ -39,6 +44,45 @@ for (const pattern of Object.values(MUSIC_PATTERNS)) {
     assert.ok(step >= 0 && step < MUSIC_STEPS_PER_BAR, 'Padrão rítmico dentro do compasso');
   }
 }
+// Todas as frases novas (variação, acampamento, chefe, contracanto do
+// Sanfoneiro) são originais, têm 8 compassos e ficam no modo.
+for (const [name, melody] of Object.entries(MUSIC_MELODIES)) {
+  assert.equal(melody.length, 8, `Frase ${name} com 8 compassos`);
+  for (const bar of melody) {
+    assert.ok(bar.length >= 1, `Frase ${name} canta em todo compasso`);
+    for (const [step, midi, dur] of bar) {
+      assert.ok(step >= 0 && step < MUSIC_STEPS_PER_BAR, `Passo de ${name} no compasso`);
+      assert.ok(dur > 0, `Duração de ${name} sã`);
+      assert.ok(inMode(midi), `Nota ${midi} de ${name} dentro de Ré mixolídio`);
+    }
+  }
+}
+for (const midi of [...MUSIC_FLOURISH_VICTORY, ...MUSIC_PHRASE_DEFEAT]) {
+  assert.ok(inMode(midi), 'Floreio/frase dentro do modo');
+}
+assert.ok(
+  MUSIC_FLOURISH_VICTORY[MUSIC_FLOURISH_VICTORY.length - 1] > MUSIC_FLOURISH_VICTORY[0],
+  'Floreio de vitória sobe'
+);
+assert.ok(
+  MUSIC_PHRASE_DEFEAT[MUSIC_PHRASE_DEFEAT.length - 1] < MUSIC_PHRASE_DEFEAT[0],
+  'Frase de derrota desce'
+);
+
+// Trilhas por momento: sanfona protagonista em todas, chefe mais rápido
+// e intenso que a batalha, derrota a mais lenta e calma.
+assert.deepEqual(Object.keys(MUSIC_SCENES).sort(), ['battle', 'boss', 'camp', 'defeat', 'victory']);
+for (const scene of Object.values(MUSIC_SCENES)) {
+  assert.ok(MUSIC_MELODIES[scene.melody], 'Cena aponta para frase existente');
+  assert.ok(scene.sanfonaForce >= 0.7, 'Sanfona protagonista na cena');
+  assert.ok(scene.bpm >= 60 && scene.bpm <= 160, 'Andamento são');
+}
+assert.ok(MUSIC_SCENES.boss.bpm > MUSIC_SCENES.battle.bpm, 'Chefe acelera');
+assert.ok(MUSIC_SCENES.boss.intensity > MUSIC_SCENES.battle.intensity, 'Chefe tensiona');
+assert.ok(MUSIC_SCENES.camp.bpm < MUSIC_SCENES.battle.bpm, 'Acampamento é xote calmo');
+assert.ok(MUSIC_SCENES.defeat.bpm < MUSIC_SCENES.camp.bpm, 'Derrota é a mais lenta');
+assert.equal(resolveMusicScene('boss'), 'boss');
+assert.equal(resolveMusicScene('desconhecida'), 'camp');
 assert.ok(Math.abs(midiToFreq(69) - 440) < 0.001);
 assert.ok(Math.abs(midiToFreq(62) - 293.66) < 0.1, 'Ré4 ≈ 293,66 Hz');
 
@@ -58,6 +102,28 @@ sm.playVictory();
 sm.playDefeat();
 assert.equal(sm.toggleMusic(), false);
 assert.equal(sm.toggleMusic(), true);
+// Cenas e camada do Sanfoneiro sem navegador: estado muda sem quebrar.
+sm.setMusicScene('camp');
+assert.equal(sm.musicScene, 'camp', 'Acampamento é a cena inicial/do menu');
+sm.setMusicScene('battle', { intensity: 0.55 });
+assert.equal(sm.musicScene, 'battle');
+assert.equal(sm._musicIntensityTarget, 0.55);
+sm.playWaveStart(true);
+assert.equal(sm.musicScene, 'boss', 'Onda de chefe tensiona a trilha');
+sm.playWaveStart(false);
+assert.equal(sm.musicScene, 'battle', 'Onda comum volta para a batalha');
+sm.playVictory({ flourishOnly: true });
+assert.equal(sm.musicScene, 'battle', 'Marco do sem limites não sai da batalha');
+sm.playVictory();
+assert.equal(sm.musicScene, 'victory');
+sm.playDefeat();
+assert.equal(sm.musicScene, 'defeat');
+sm.setMusicScene('inventada');
+assert.equal(sm.musicScene, 'camp', 'Cena desconhecida cai no acampamento');
+assert.equal(sm.setSanfoneiroLayer(0), 0);
+assert.equal(sm.setSanfoneiroLayer(1), 1, 'Sanfoneiro em campo entra na trilha');
+assert.equal(sm.setSanfoneiroLayer(5), 1, 'Vários sanfoneiros não empilham volume');
+assert.equal(sm.setSanfoneiroLayer(-1), 0);
 sm.setMuted(true);
 assert.equal(sm.muted, true);
 assert.equal(sm._musicTimer, null, 'Mute para a música');
@@ -70,6 +136,7 @@ assert.equal(sanitizeSettings({ music: false }).music, false);
 assert.equal(sanitizeSettings({ music: 'sim' }).music, true);
 
 console.log(
-  '✓ Áudio validado: baião original em Ré mixolídio (8 compassos), padrões no compasso, ' +
+  '✓ Áudio validado: sanfona protagonista em Ré mixolídio com trilhas por momento ' +
+    '(acampamento/batalha/chefe/vitória/derrota), contracanto do Sanfoneiro, ' +
     'tiros por torre sem quebrar fora do navegador e mute/música respeitados.'
 );
