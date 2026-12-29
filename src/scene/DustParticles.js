@@ -67,6 +67,14 @@ export class DustParticles {
     this._time = 0;
   }
 
+  /** Qualidade adaptativa: menos poeira (draw range) e sem aves no baixo. */
+  setQuality(dustScale = 1) {
+    const visible = Math.max(0, Math.round(this.count * dustScale));
+    this.points.geometry.setDrawRange(0, visible);
+    this.points.visible = visible > 0;
+    this._birdsGroup.visible = dustScale > 0.3;
+  }
+
   setIntensity(intensity = 1.0, colorHex = 0xf4deb0) {
     this.intensity = intensity;
     this.material.color.setHex(colorHex);
