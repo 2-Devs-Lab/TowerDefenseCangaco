@@ -69,8 +69,16 @@ export class CombatSystem {
       const target = this._acquireTarget(tower, enemies, effectiveRange);
 
       if (target && tower._turret) {
-        const desiredYaw = Math.atan2(target.mesh.position.x - tower.x, target.mesh.position.z - tower.z);
-        tower._turret.rotation.y = lerpAngle(tower._turret.rotation.y, desiredYaw, Math.min(1, dt * 14));
+        const desiredYaw = Math.atan2(
+          target.mesh.position.x - tower.x,
+          target.mesh.position.z - tower.z
+        );
+        // Suavização exponencial independente de FPS: mira fluida sem tranco.
+        tower._turret.rotation.y = lerpAngle(
+          tower._turret.rotation.y,
+          desiredYaw,
+          1 - Math.exp(-dt * 11)
+        );
       }
 
       if (target && tower.cooldown <= 0) {
@@ -111,9 +119,7 @@ export class CombatSystem {
       r.shotTimer -= dt;
       if (r.shotTimer <= 0) {
         r.shotTimer = 1 / r.shotsPerSec;
-        const target = enemies
-          .filter((e) => e.alive)
-          .sort((a, b) => b.progress - a.progress)[0];
+        const target = enemies.filter((e) => e.alive).sort((a, b) => b.progress - a.progress)[0];
         if (target) {
           this.vfxSystem.spawnHitSpark(
             target.mesh.position.x,
@@ -311,7 +317,11 @@ export class CombatSystem {
     this.scene.add(proj.mesh);
     this.projectiles.push(proj);
     tower.triggerRecoil();
-    const muzzleDir = new THREE.Vector3(target.mesh.position.x - tower.x, 0, target.mesh.position.z - tower.z).normalize();
+    const muzzleDir = new THREE.Vector3(
+      target.mesh.position.x - tower.x,
+      0,
+      target.mesh.position.z - tower.z
+    ).normalize();
     this.vfxSystem.spawnMuzzleFlash(
       tower.x + muzzleDir.x * 0.7,
       1.55,
@@ -387,7 +397,11 @@ export class CombatSystem {
           text: `+${earned} Réis`,
           kind: 'coin',
         });
-        this.eventBus.emit('enemy:killed', { enemy, tower: proj.tower, ownerId: proj.tower.ownerId || null });
+        this.eventBus.emit('enemy:killed', {
+          enemy,
+          tower: proj.tower,
+          ownerId: proj.tower.ownerId || null,
+        });
       }
     };
 
