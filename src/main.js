@@ -18,10 +18,12 @@ import {
   ShopModal,
   AuthRankingModal,
   FloatingTextSystem,
+  TutorialOverlay,
+  shouldOfferTutorial,
 } from './ui/index.js';
 import { SaveManager } from './storage/index.js';
 import { SoundManager } from './audio/index.js';
-import { ApiClient } from './network/index.js';
+import { ApiClient, sendTelemetry } from './network/index.js';
 
 /**
  * Orquestrador principal do jogo Volante do Sertão (100 Níveis × 10 Ondas).
@@ -82,6 +84,7 @@ class VolanteDoSertaoApp {
     this.currentLevelConfig = null;
     this.rangeMultiplier = 1.0;
     this._levelStartWallTime = Date.now();
+    this._telemetry = null;
 
     this.placementSystem = new GridPlacementSystem({
       canvas: this.canvas,
@@ -144,7 +147,7 @@ class VolanteDoSertaoApp {
       soundManager: this.soundManager,
       saveManager: this.saveManager,
       callbacks: {
-        onStartWave: () => this.waveSystem.startNextWave(true),
+        onStartWave: () => this._startWave(),
         onRestartLevel: () => this.loadLevel(this.gameState.level),
         onLoadLevel: (lvl) => this.loadLevel(lvl),
         onOpenLevels: () => this.levelModal.open(),
@@ -152,6 +155,7 @@ class VolanteDoSertaoApp {
         onOpenRanking: () => this.authRankingModal.openRanking(),
         onOpenAccount: () => this.authRankingModal.openAccount(),
         onResetCamera: () => this.isoCamera.resetView(),
+        onOpenHelp: () => this._openTutorial(),
       },
     });
 
@@ -160,6 +164,7 @@ class VolanteDoSertaoApp {
 
     // Registra vitória -> Créditos permanentes + localStorage + PostgreSQL
     this.eventBus.on('level:victory', (payload) => {
+      this._telemetryFinish('level_complete');
       if (this.saveManager.data.settings.freePlayUnlocked) {
         // Modo Livre é só teste: não grava progresso, créditos nem nuvem.
         this.eventBus.emit('level:victoryProcessed', { ...payload, creditsEarned: 0 });
@@ -187,6 +192,7 @@ class VolanteDoSertaoApp {
     // Registra derrota no histórico (local + PostgreSQL)
     this.eventBus.on('state:phase', ({ phase }) => {
       if (phase === GAME_PHASE.DEFEAT) {
+        this._telemetryFinish('level_complete');
         if (this.saveManager.data.settings.freePlayUnlocked) return;
         const durationSec = Math.max(1, Math.round((Date.now() - this._levelStartWallTime) / 1000));
         const matchData = {
@@ -228,13 +234,18 @@ class VolanteDoSertaoApp {
       this.sceneManager.render(this.isoCamera.camera);
     });
 
+    this.tutorial = new TutorialOverlay({ saveManager: this.saveManager });
     this._bindShortcuts();
+    window.addEventListener('pagehide', () => this._telemetryAbandonIfUnfinished());
 
     const initialLevel = Math.min(
       this.saveManager.getUnlockedLevel(),
       this.saveManager.data.currentLevel || 1
     );
     this.loadLevel(initialLevel);
+    if (initialLevel === 1 && shouldOfferTutorial(this.saveManager.data)) {
+      this.tutorial.start();
+    }
     this.engine.start();
 
     // Verifica sessão PostgreSQL silenciosamente sem travar o início do jogo
@@ -266,6 +277,7 @@ class VolanteDoSertaoApp {
   }
 
   loadLevel(levelNumber) {
+    this._telemetryAbandonIfUnfinished();
     this.placementSystem.cancelPlacing();
     this.towerMenu.selectTower(null);
     this._clearTowers();
@@ -306,6 +318,33 @@ class VolanteDoSertaoApp {
     if (cfg.modifier) {
       this.hud.showToast(`${cfg.modifier.icon} ${cfg.modifier.name}: ${cfg.modifier.description}`);
     }
+
+    if (!this.saveManager.data.settings.freePlayUnlocked) {
+      this._telemetry = { level: cfg.level, startedAt: Date.now(), finished: false };
+      sendTelemetry('level_start', cfg.level, 0);
+    } else {
+      this._telemetry = null;
+    }
+  }
+
+  _telemetryDurationSec() {
+    return this._telemetry ? (Date.now() - this._telemetry.startedAt) / 1000 : 0;
+  }
+
+  _telemetryFinish(event) {
+    if (!this._telemetry || this._telemetry.finished) return;
+    this._telemetry.finished = true;
+    sendTelemetry(event, this._telemetry.level, this._telemetryDurationSec());
+  }
+
+  _telemetryAbandonIfUnfinished() {
+    if (!this._telemetry || this._telemetry.finished) return;
+    // Só conta abandono de quem realmente jogou um pouco do nível.
+    if (this._telemetryDurationSec() >= 5 || this.gameState.wave >= 1) {
+      this._telemetryFinish('level_abandon');
+    } else {
+      this._telemetry.finished = true;
+    }
   }
 
   placeTower(typeId, cell) {
@@ -320,6 +359,7 @@ class VolanteDoSertaoApp {
     this.placementSystem.setTowersList(this.towers);
     this.vfxSystem.spawnRing(tower.x, tower.z, 1.35, def.auraColor, 0.35);
     this.soundManager.playBuild();
+    this.tutorial?.notify('tower_placed');
     return true;
   }
 
@@ -388,6 +428,17 @@ class VolanteDoSertaoApp {
     this.placementSystem.setTowersList(this.towers);
   }
 
+  _startWave() {
+    const started = this.waveSystem.startNextWave(true);
+    if (started !== false) this.tutorial?.notify('wave_started');
+    return started;
+  }
+
+  _openTutorial() {
+    if (this.gameState.level !== 1) this.loadLevel(1);
+    this.tutorial.start();
+  }
+
   _bindShortcuts() {
     window.addEventListener('keydown', (e) => {
       if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;
@@ -402,7 +453,7 @@ class VolanteDoSertaoApp {
         this.shopModal.close();
         this.authRankingModal.closeAll();
       } else if (e.key === 'n' || e.key === 'N') {
-        this.waveSystem.startNextWave(true);
+        this._startWave();
       } else if (e.key === 'r' || e.key === 'R') {
         this.isoCamera.resetView();
       } else if (['1', '2', '3', '4'].includes(e.key)) {
