@@ -17,7 +17,7 @@
 
 import { PRNG, levelSeed } from '../utils/PRNG.js';
 import { POWER_DEFS } from './Powers.js';
-import { getCharacterUnlockCreditCost } from './CharacterUnlocks.js';
+import { getCharacterUnlockCreditCost, getCharacterUnlockKillCost } from './CharacterUnlocks.js';
 import { generateWavesForLevel } from '../campaign/WaveGenerator.js';
 import { generateEndlessWave } from './EndlessMode.js';
 
@@ -82,6 +82,7 @@ export const COOP_TOWER_CATALOG = Object.freeze({
     specs: ['deadeye', 'horizon_watch'],
     unlockAchievementId: 'nivel-25',
     unlockCreditCost: getCharacterUnlockCreditCost('luneta'),
+    unlockKillCost: getCharacterUnlockKillCost('luneta'),
   },
   cisterna: {
     cost: 110,
@@ -91,6 +92,7 @@ export const COOP_TOWER_CATALOG = Object.freeze({
     specs: ['flood', 'deep_well'],
     unlockAchievementId: 'nivel-50',
     unlockCreditCost: getCharacterUnlockCreditCost('cisterna'),
+    unlockKillCost: getCharacterUnlockKillCost('cisterna'),
   },
   arrependido: {
     cost: 95,
@@ -100,6 +102,7 @@ export const COOP_TOWER_CATALOG = Object.freeze({
     specs: ['gatilho_rapido', 'bala_de_prata'],
     unlockAchievementId: 'nivel-10',
     unlockCreditCost: getCharacterUnlockCreditCost('arrependido'),
+    unlockKillCost: getCharacterUnlockKillCost('arrependido'),
   },
   sanfoneiro: {
     cost: 120,
@@ -109,6 +112,7 @@ export const COOP_TOWER_CATALOG = Object.freeze({
     specs: ['forro_pesado', 'xote_curandeiro'],
     unlockAchievementId: 'nivel-35',
     unlockCreditCost: getCharacterUnlockCreditCost('sanfoneiro'),
+    unlockKillCost: getCharacterUnlockKillCost('sanfoneiro'),
   },
   curandeira: {
     cost: 130,
@@ -118,6 +122,7 @@ export const COOP_TOWER_CATALOG = Object.freeze({
     specs: ['reza_forte', 'parteira_do_sertao'],
     unlockAchievementId: 'nivel-65',
     unlockCreditCost: getCharacterUnlockCreditCost('curandeira'),
+    unlockKillCost: getCharacterUnlockKillCost('curandeira'),
   },
   lampiao: {
     cost: 450,
@@ -127,6 +132,7 @@ export const COOP_TOWER_CATALOG = Object.freeze({
     specs: ['rei_do_sertao', 'bando_inteiro'],
     unlockAchievementId: 'nivel-85',
     unlockCreditCost: getCharacterUnlockCreditCost('lampiao'),
+    unlockKillCost: getCharacterUnlockKillCost('lampiao'),
     maxPerMatch: 1,
   },
 });
