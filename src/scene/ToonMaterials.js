@@ -7,6 +7,7 @@ const _outlineMatCache = new Map();
 let _gradientMap3 = null;
 let _shadowTexture = null;
 const _auraTextureCache = new Map();
+const _outlineGeomCache = new Map();
 
 /**
  * Cria textura de gradiente discreto (3 bandas) para MeshToonMaterial.
@@ -16,10 +17,7 @@ export function getToonGradientMap() {
   if (_gradientMap3) return _gradientMap3;
   // 4 bandas sutis para volume rico sem perder o visual ilustrado
   const colors = new Uint8Array([
-    130, 130, 130, 255,
-    185, 185, 185, 255,
-    235, 235, 235, 255,
-    255, 255, 255, 255,
+    130, 130, 130, 255, 185, 185, 185, 255, 235, 235, 235, 255, 255, 255, 255, 255,
   ]);
   const tex = new THREE.DataTexture(colors, 4, 1, THREE.RGBAFormat);
   tex.minFilter = THREE.NearestFilter;
@@ -33,7 +31,10 @@ export function getToonGradientMap() {
 /**
  * Retorna MeshToonMaterial com cache por cor/emissivo/textura.
  */
-export function getToonMaterial(color, { emissive = 0x000000, emissiveIntensity = 0, map = null } = {}) {
+export function getToonMaterial(
+  color,
+  { emissive = 0x000000, emissiveIntensity = 0, map = null } = {}
+) {
   const mapId = map ? map.uuid : 'none';
   const key = `${color}_${emissive}_${emissiveIntensity}_${mapId}`;
   if (_toonMatCache.has(key)) return _toonMatCache.get(key);
@@ -106,7 +107,13 @@ export function createOutlineGeometry(sourceGeometry, thickness = 0.055) {
  * Adiciona contorno escuro estilo xilogravura/cartoon a uma Mesh como filho direto.
  */
 export function addToonOutline(mesh, { thickness = 0.055, color = INK_COLOR } = {}) {
-  const outlineGeom = createOutlineGeometry(mesh.geometry, thickness);
+  // Contorno em cache por geometria+espessura: dezenas de mobs iguais por
+  // onda reaproveitam a mesma geometria inflada, sem vazar GPU por spawn.
+  const cacheKey = `${mesh.geometry.uuid}_${thickness}`;
+  if (!_outlineGeomCache.has(cacheKey)) {
+    _outlineGeomCache.set(cacheKey, createOutlineGeometry(mesh.geometry, thickness));
+  }
+  const outlineGeom = _outlineGeomCache.get(cacheKey);
   const outlineMesh = new THREE.Mesh(outlineGeom, getOutlineMaterial(color));
   outlineMesh.name = `${mesh.name || 'mesh'}_outline`;
   outlineMesh.castShadow = false;
@@ -118,22 +125,46 @@ export function addToonOutline(mesh, { thickness = 0.055, color = INK_COLOR } = 
 /**
  * Helper conveniente: cria Mesh cel-shaded já com sombra e contorno nanquim.
  */
-export function createCartoonMesh(geometry, color, {
-  thickness = 0.055,
-  outlineColor = INK_COLOR,
-  castShadow = true,
-  receiveShadow = true,
-  emissive = 0x000000,
-  emissiveIntensity = 0,
-  map = null,
-} = {}) {
-  const mesh = new THREE.Mesh(geometry, getToonMaterial(color, { emissive, emissiveIntensity, map }));
+export function createCartoonMesh(
+  geometry,
+  color,
+  {
+    thickness = 0.055,
+    outlineColor = INK_COLOR,
+    castShadow = true,
+    receiveShadow = true,
+    emissive = 0x000000,
+    emissiveIntensity = 0,
+    map = null,
+  } = {}
+) {
+  const mesh = new THREE.Mesh(
+    geometry,
+    getToonMaterial(color, { emissive, emissiveIntensity, map })
+  );
   mesh.castShadow = castShadow;
   mesh.receiveShadow = receiveShadow;
   if (thickness > 0) {
     addToonOutline(mesh, { thickness, color: outlineColor });
   }
   return mesh;
+}
+
+/**
+ * Detalhes miúdos (sinos, estrelas, balas da cartucheira) não projetam nem
+ * recebem sombra: o visual fica, o custo de render no mobile não dispara
+ * com dezenas de mobs e torres detalhadas na tela (issue #81).
+ */
+export function trimSmallMeshShadows(root, maxRadius = 0.14) {
+  root.traverse((child) => {
+    if (!child.isMesh || !child.geometry) return;
+    if (!child.geometry.boundingSphere) child.geometry.computeBoundingSphere();
+    const radius = child.geometry.boundingSphere?.radius ?? 1;
+    if (radius <= maxRadius) {
+      child.castShadow = false;
+      child.receiveShadow = false;
+    }
+  });
 }
 
 /**
