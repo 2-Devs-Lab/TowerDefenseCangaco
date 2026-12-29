@@ -3,7 +3,6 @@ import {
   generateLevelConfig,
   generateWavesForLevel,
   getLevelHpMultiplier,
-  getRewardMultiplier,
   computeStars,
 } from '../src/campaign/index.js';
 import { TOWER_DEFS } from '../src/entities/Tower.js';
@@ -25,7 +24,10 @@ for (let level = 1; level <= 100; level++) {
   const waves = generateWavesForLevel(level, cfg.routes.length);
 
   assert.equal(waves.length, 10, `Nível ${level} deve ter exatamente 10 ondas`);
-  assert.ok(cfg.routes.length >= 1 && cfg.routes.length <= 2, `Nível ${level} deve ter 1 ou 2 rotas`);
+  assert.ok(
+    cfg.routes.length >= 1 && cfg.routes.length <= 2,
+    `Nível ${level} deve ter 1 ou 2 rotas`
+  );
   assert.ok(cfg.startingReis > 0 && Number.isFinite(cfg.startingReis));
 
   const hpMult = getLevelHpMultiplier(level);
@@ -78,7 +80,9 @@ for (let level = 1; level <= 100; level++) {
       Reis_Inicio: cfg.startingReis,
       Reis_Total: levelTotalReis,
       HP_Total_Nivel: Math.round(levelTotalHp),
-      Chefe_Regiao: cfg.regionalBoss ? `${cfg.regionalBoss.title} (${cfg.regionalBoss.ability.id})` : '—',
+      Chefe_Regiao: cfg.regionalBoss
+        ? `${cfg.regionalBoss.title} (${cfg.regionalBoss.ability.id})`
+        : '—',
     });
   }
 }
@@ -93,5 +97,7 @@ assert.equal(computeStars(0, 20), 0);
 assert.equal(totalWavesChecked, 1000);
 assert.equal(regionalBossesCount, 10);
 
-console.log(`✓ Campanha validada com sucesso: 100 níveis × 10 ondas = ${totalWavesChecked} ondas (${totalEnemiesAcrossCampaign.toLocaleString('pt-BR')} inimigos no total, ${regionalBossesCount} Chefes de Região).`);
+console.log(
+  `✓ Campanha validada com sucesso: 100 níveis × 10 ondas = ${totalWavesChecked} ondas (${totalEnemiesAcrossCampaign.toLocaleString('pt-BR')} inimigos no total, ${regionalBossesCount} Chefes de Região).`
+);
 console.table(summaryRows);

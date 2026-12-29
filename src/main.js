@@ -160,6 +160,11 @@ class VolanteDoSertaoApp {
 
     // Registra vitória -> Créditos permanentes + localStorage + PostgreSQL
     this.eventBus.on('level:victory', (payload) => {
+      if (this.saveManager.data.settings.freePlayUnlocked) {
+        // Modo Livre é só teste: não grava progresso, créditos nem nuvem.
+        this.eventBus.emit('level:victoryProcessed', { ...payload, creditsEarned: 0 });
+        return;
+      }
       const durationSec = Math.max(1, Math.round((Date.now() - this._levelStartWallTime) / 1000));
       const rewardInfo = this.saveManager.recordVictory({ ...payload, durationSec });
       this.eventBus.emit('level:victoryProcessed', {
@@ -182,6 +187,7 @@ class VolanteDoSertaoApp {
     // Registra derrota no histórico (local + PostgreSQL)
     this.eventBus.on('state:phase', ({ phase }) => {
       if (phase === GAME_PHASE.DEFEAT) {
+        if (this.saveManager.data.settings.freePlayUnlocked) return;
         const durationSec = Math.max(1, Math.round((Date.now() - this._levelStartWallTime) / 1000));
         const matchData = {
           level: this.gameState.level,
@@ -209,7 +215,12 @@ class VolanteDoSertaoApp {
     this.engine.addSimUpdater((simDt) => {
       this.dustParticles.update(simDt);
       this.mapBuilder.update(simDt);
-      this.waveSystem.update(simDt, this.vfxSystem, this.mapBuilder.villageController, this.isoCamera.camera);
+      this.waveSystem.update(
+        simDt,
+        this.vfxSystem,
+        this.mapBuilder.villageController,
+        this.isoCamera.camera
+      );
       this.combatSystem.update(simDt, this.towers, this.waveSystem.enemies);
       this.vfxSystem.update(simDt);
     });
@@ -219,7 +230,10 @@ class VolanteDoSertaoApp {
 
     this._bindShortcuts();
 
-    const initialLevel = Math.min(this.saveManager.getUnlockedLevel(), this.saveManager.data.currentLevel || 1);
+    const initialLevel = Math.min(
+      this.saveManager.getUnlockedLevel(),
+      this.saveManager.data.currentLevel || 1
+    );
     this.loadLevel(initialLevel);
     this.engine.start();
 
@@ -241,12 +255,12 @@ class VolanteDoSertaoApp {
   }
 
   async _syncCloudProgress() {
-    if (!this.apiClient.user) return;
+    if (!this.apiClient.user || this.saveManager.data.settings.freePlayUnlocked) return;
     await this.apiClient.syncProgress(this.saveManager.exportForCloud());
   }
 
   async _recordCloudMatch(matchData) {
-    if (!this.apiClient.user) return;
+    if (!this.apiClient.user || this.saveManager.data.settings.freePlayUnlocked) return;
     await this.apiClient.recordMatch(matchData);
     await this.apiClient.syncProgress(this.saveManager.exportForCloud());
   }

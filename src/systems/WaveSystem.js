@@ -49,7 +49,8 @@ export class WaveSystem {
 
   canStartNextWave() {
     if (!this.hasNextWave()) return false;
-    if (this.gameState.phase === GAME_PHASE.VICTORY || this.gameState.phase === GAME_PHASE.DEFEAT) return false;
+    if (this.gameState.phase === GAME_PHASE.VICTORY || this.gameState.phase === GAME_PHASE.DEFEAT)
+      return false;
     // Permite chamar próxima onda quando a atual acabou de spawnar ou não está ativa
     return !this.waveActive || this.spawnQueue.length === 0;
   }
@@ -58,7 +59,11 @@ export class WaveSystem {
     if (!this.canStartNextWave()) return false;
 
     // Bônus por chamar onda antecipadamente se ainda havia contagem de auto-call ou inimigos em campo
-    if (isManual && this.currentWaveIndex >= 0 && (this.autoCallTimer > 0.5 || this.enemies.length > 0)) {
+    if (
+      isManual &&
+      this.currentWaveIndex >= 0 &&
+      (this.autoCallTimer > 0.5 || this.enemies.length > 0)
+    ) {
       const earlySec = this.autoCallTimer > 0 ? this.autoCallTimer : 2.5;
       const bonus = this.economySystem.rewardEarlyCall(this.levelConfig.level, earlySec);
       this.eventBus.emit('ui:toast', { message: `Chamada antecipada! +${bonus} Réis` });
@@ -75,20 +80,17 @@ export class WaveSystem {
     }
 
     // Monta fila plana de spawns com timestamps relativos
-    let cursor = 0;
     const queue = [];
     for (const group of waveDef.groups) {
-      cursor += group.delayBefore || 0;
       for (let i = 0; i < group.count; i++) {
         queue.push({
-          delay: i === 0 ? (group.delayBefore || 0) : group.interval,
+          delay: i === 0 ? group.delayBefore || 0 : group.interval,
           typeId: group.typeId,
           stats: group.stats,
           routeMode: group.routeMode,
           bossTitle: group.bossTitle || null,
           ability: group.ability || null,
         });
-        cursor += group.interval;
       }
     }
     this.spawnQueue.push(...queue);
@@ -216,7 +218,12 @@ export class WaveSystem {
     }
 
     // 4. Contagem regressiva de Auto-Call
-    if (!this.waveActive && this.gameState.autoCall && this.hasNextWave() && this.currentWaveIndex >= 0) {
+    if (
+      !this.waveActive &&
+      this.gameState.autoCall &&
+      this.hasNextWave() &&
+      this.currentWaveIndex >= 0
+    ) {
       if (this.autoCallTimer <= 0) {
         this.autoCallTimer = this.autoCallDelay;
       }

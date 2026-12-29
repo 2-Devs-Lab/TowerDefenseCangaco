@@ -11,7 +11,15 @@ import {
   getTokenFromRequest,
   buildSessionCookie,
   buildClearSessionCookie,
+  assertJwtConfig,
+  isSecureRequest,
 } from './server/auth.mjs';
+import {
+  RateLimiter,
+  getClientIp,
+  sanitizeMatchInput,
+  sanitizeProgressInput,
+} from './server/security.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8080);
@@ -32,6 +40,13 @@ if (fs.existsSync(envPath)) {
   }
 }
 
+try {
+  assertJwtConfig();
+} catch (err) {
+  console.error(`Erro de configuração: ${err.message}`);
+  process.exit(1);
+}
+
 if (!fs.existsSync(INDEX_PATH)) {
   console.error('Erro: dist/index.html não encontrado. Execute "npm run build" antes de iniciar.');
   process.exit(1);
@@ -39,14 +54,47 @@ if (!fs.existsSync(INDEX_PATH)) {
 
 const htmlBuffer = fs.readFileSync(INDEX_PATH);
 
+const SECURITY_HEADERS = {
+  // O build é um HTML único com script/style inline; a CSP libera só isso,
+  // imagens data:/blob: geradas pelo jogo e conexões com a própria origem.
+  'Content-Security-Policy':
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'",
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'no-referrer',
+  'X-Frame-Options': 'DENY',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+};
+
 function sendJson(res, status, data, extraHeaders = {}) {
   const payload = JSON.stringify(data);
   res.writeHead(status, {
+    ...SECURITY_HEADERS,
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Length': Buffer.byteLength(payload),
+    'Cache-Control': 'no-store',
     ...extraHeaders,
   });
   res.end(payload);
+}
+
+const loginLimiter = new RateLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
+const registerLimiter = new RateLimiter({ windowMs: 15 * 60 * 1000, max: 5 });
+
+function rateLimitOr429(req, res, limiter, identifier) {
+  const key = `${getClientIp(req)}:${String(identifier || '')
+    .trim()
+    .toLowerCase()}`;
+  const result = limiter.check(key);
+  if (!result.allowed) {
+    sendJson(
+      res,
+      429,
+      { error: 'Muitas tentativas. Aguarde alguns minutos e tente novamente.' },
+      { 'Retry-After': String(result.retryAfterSec) }
+    );
+    return { key, blocked: true };
+  }
+  return { key, blocked: false };
 }
 
 function readBodyJson(req, maxBytes = 128 * 1024) {
@@ -88,7 +136,10 @@ function formatProgressRow(row) {
     credits: row.credits,
     totalStars: row.total_stars,
     starsByLevel: row.stars_json || {},
-    shopUnlocks: row.shop_unlocks_json || { towers: {}, village: { village_hp: 0, starting_reis: 0, sell_refund: 0 } },
+    shopUnlocks: row.shop_unlocks_json || {
+      towers: {},
+      village: { village_hp: 0, starting_reis: 0, sell_refund: 0 },
+    },
     settings: row.settings_json || {},
     stats: {
       totalKills: row.total_kills,
@@ -99,45 +150,22 @@ function formatProgressRow(row) {
   };
 }
 
-function sanitizeProgressInput(body = {}) {
-  const unlockedLevel = Math.max(1, Math.min(100, Math.round(Number(body.unlockedLevel) || 1)));
-  const currentLevel = Math.max(1, Math.min(100, Math.round(Number(body.currentLevel) || 1)));
-  const credits = Math.max(0, Math.round(Number(body.credits) || 0));
-  const starsByLevel = body.starsByLevel && typeof body.starsByLevel === 'object' ? body.starsByLevel : {};
-  const totalStars = Object.values(starsByLevel).reduce((acc, s) => acc + Math.max(0, Math.min(3, Math.round(Number(s) || 0))), 0);
-  const shopUnlocks = body.shopUnlocks && typeof body.shopUnlocks === 'object'
-    ? body.shopUnlocks
-    : { towers: {}, village: { village_hp: 0, starting_reis: 0, sell_refund: 0 } };
-  const settings = body.settings && typeof body.settings === 'object' ? body.settings : {};
-  const totalKills = Math.max(0, Math.round(Number(body.stats?.totalKills) || 0));
-  const totalBosses = Math.max(0, Math.round(Number(body.stats?.totalBossesDefeated) || 0));
-  const levelsCompleted = Math.max(0, Math.round(Number(body.stats?.levelsCompleted) || 0));
-
-  return {
-    unlockedLevel,
-    currentLevel,
-    credits,
-    totalStars: Math.min(300, totalStars),
-    totalKills,
-    totalBosses,
-    levelsCompleted,
-    starsByLevel,
-    shopUnlocks,
-    settings,
-  };
-}
-
 async function handleApi(req, res, pathname) {
   const method = req.method || 'GET';
 
   if (pathname === '/api/health' || pathname === '/health') {
     const db = getDbStatus();
-    return sendJson(res, 200, { status: 'ok', game: 'Volante do Sertão', postgres: db });
+    return sendJson(res, 200, {
+      status: 'ok',
+      game: 'Volante do Sertão',
+      postgres: { connected: db.connected },
+    });
   }
 
   if (!isDbReady()) {
     return sendJson(res, 503, {
-      error: 'PostgreSQL não configurado neste servidor. Defina DATABASE_URL para habilitar login e ranking.',
+      error:
+        'PostgreSQL não configurado neste servidor. Defina DATABASE_URL para habilitar login e ranking.',
       offlineMode: true,
     });
   }
@@ -147,11 +175,18 @@ async function handleApi(req, res, pathname) {
     if (pathname === '/api/auth/register' && method === 'POST') {
       const body = await readBodyJson(req);
       const username = String(body.username || '').trim();
-      const email = String(body.email || '').trim().toLowerCase();
+      const email = String(body.email || '')
+        .trim()
+        .toLowerCase();
       const password = String(body.password || '');
 
+      const registerLimit = rateLimitOr429(req, res, registerLimiter, email || username);
+      if (registerLimit.blocked) return;
+
       if (username.length < 3 || username.length > 24 || !/^[a-zA-Z0-9_.-]+$/.test(username)) {
-        return sendJson(res, 400, { error: 'Usuário deve ter entre 3 e 24 caracteres (letras, números, _ ou .).' });
+        return sendJson(res, 400, {
+          error: 'Usuário deve ter entre 3 e 24 caracteres (letras, números, _ ou .).',
+        });
       }
       if (!email.includes('@') || email.length < 5) {
         return sendJson(res, 400, { error: 'Informe um e-mail válido.' });
@@ -160,7 +195,10 @@ async function handleApi(req, res, pathname) {
         return sendJson(res, 400, { error: 'A senha precisa ter pelo menos 6 caracteres.' });
       }
 
-      const existing = await query('SELECT id FROM users WHERE LOWER(username) = LOWER($1) OR email = $2', [username, email]);
+      const existing = await query(
+        'SELECT id FROM users WHERE LOWER(username) = LOWER($1) OR email = $2',
+        [username, email]
+      );
       if (existing.rows.length > 0) {
         return sendJson(res, 409, { error: 'Usuário ou e-mail já cadastrado.' });
       }
@@ -203,7 +241,7 @@ async function handleApi(req, res, pathname) {
           user: { id: user.id, username: user.username, email: user.email },
           progress: formatProgressRow(progRes.rows[0]),
         },
-        { 'Set-Cookie': buildSessionCookie(token) }
+        { 'Set-Cookie': buildSessionCookie(token, undefined, { secure: isSecureRequest(req) }) }
       );
     }
 
@@ -216,6 +254,9 @@ async function handleApi(req, res, pathname) {
         return sendJson(res, 400, { error: 'Informe usuário/e-mail e senha.' });
       }
 
+      const loginLimit = rateLimitOr429(req, res, loginLimiter, identifier);
+      if (loginLimit.blocked) return;
+
       const found = await query(
         'SELECT id, username, email, password_hash FROM users WHERE LOWER(username) = LOWER($1) OR LOWER(email) = LOWER($1) LIMIT 1',
         [identifier]
@@ -225,6 +266,7 @@ async function handleApi(req, res, pathname) {
         return sendJson(res, 401, { error: 'Usuário/e-mail ou senha inválidos.' });
       }
 
+      loginLimiter.reset(loginLimit.key);
       const progRes = await query('SELECT * FROM user_progress WHERE user_id = $1', [user.id]);
       const token = signJwt({ sub: user.id, username: user.username });
       return sendJson(
@@ -234,19 +276,26 @@ async function handleApi(req, res, pathname) {
           user: { id: user.id, username: user.username, email: user.email },
           progress: formatProgressRow(progRes.rows[0]),
         },
-        { 'Set-Cookie': buildSessionCookie(token) }
+        { 'Set-Cookie': buildSessionCookie(token, undefined, { secure: isSecureRequest(req) }) }
       );
     }
 
     if (pathname === '/api/auth/logout' && method === 'POST') {
-      return sendJson(res, 200, { ok: true }, { 'Set-Cookie': buildClearSessionCookie() });
+      return sendJson(
+        res,
+        200,
+        { ok: true },
+        { 'Set-Cookie': buildClearSessionCookie({ secure: isSecureRequest(req) }) }
+      );
     }
 
     if (pathname === '/api/auth/me' && method === 'GET') {
       const claims = getAuthUser(req);
       if (!claims) return sendJson(res, 200, { user: null, progress: null });
 
-      const userRes = await query('SELECT id, username, email FROM users WHERE id = $1', [claims.sub]);
+      const userRes = await query('SELECT id, username, email FROM users WHERE id = $1', [
+        claims.sub,
+      ]);
       if (userRes.rows.length === 0) return sendJson(res, 200, { user: null, progress: null });
       const progRes = await query('SELECT * FROM user_progress WHERE user_id = $1', [claims.sub]);
       return sendJson(res, 200, {
@@ -307,24 +356,36 @@ async function handleApi(req, res, pathname) {
     if (pathname === '/api/matches' && method === 'POST') {
       const claims = getAuthUser(req);
       if (!claims) return sendJson(res, 401, { error: 'Faça login para registrar histórico.' });
-      const b = await readBodyJson(req);
-
-      const level = Math.max(1, Math.min(100, Math.round(Number(b.level) || 1)));
-      const result = b.result === 'victory' ? 'victory' : 'defeat';
-      const wavesCleared = Math.max(0, Math.min(10, Math.round(Number(b.wavesCleared) || 0)));
-      const stars = Math.max(0, Math.min(3, Math.round(Number(b.stars) || 0)));
-      const kills = Math.max(0, Math.round(Number(b.kills) || 0));
-      const bossKills = Math.max(0, Math.round(Number(b.bossKills) || 0));
-      const creditsEarned = Math.max(0, Math.round(Number(b.creditsEarned) || 0));
-      const livesRemaining = Math.max(0, Math.round(Number(b.livesRemaining) || 0));
-      const durationSec = Math.max(0, Math.round(Number(b.durationSec) || 0));
+      const match = sanitizeMatchInput(await readBodyJson(req));
+      const {
+        level,
+        result,
+        wavesCleared,
+        stars,
+        kills,
+        bossKills,
+        creditsEarned,
+        livesRemaining,
+        durationSec,
+      } = match;
 
       const ins = await query(
         `INSERT INTO match_history (
           user_id, level, result, waves_cleared, stars, kills, boss_kills, credits_earned, lives_remaining, duration_sec
         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
         RETURNING id, level, result, waves_cleared, stars, kills, boss_kills, credits_earned, lives_remaining, duration_sec, played_at`,
-        [claims.sub, level, result, wavesCleared, stars, kills, bossKills, creditsEarned, livesRemaining, durationSec]
+        [
+          claims.sub,
+          level,
+          result,
+          wavesCleared,
+          stars,
+          kills,
+          bossKills,
+          creditsEarned,
+          livesRemaining,
+          durationSec,
+        ]
       );
       return sendJson(res, 201, { match: ins.rows[0] });
     }
@@ -402,16 +463,25 @@ const server = http.createServer(async (req, res) => {
     return handleApi(req, res, pathname);
   }
 
+  if (pathname !== '/' && pathname !== '/index.html') {
+    return sendJson(res, 404, { error: 'Página não encontrada.' });
+  }
+
   res.writeHead(200, {
+    ...SECURITY_HEADERS,
     'Content-Type': 'text/html; charset=utf-8',
     'Content-Length': htmlBuffer.length,
-    'Cache-Control': 'public, max-age=300',
+    // HTML único: revalidar sempre para o jogador receber a versão nova;
+    // o custo é um download por visita, documentado no README.
+    'Cache-Control': 'no-cache',
   });
-  res.end(htmlBuffer);
+  res.end(req.method === 'HEAD' ? undefined : htmlBuffer);
 });
 
 initDatabase().finally(() => {
   server.listen(PORT, HOST, () => {
-    console.log(`Volante do Sertão online em http://${HOST}:${PORT} (PostgreSQL: ${isDbReady() ? 'conectado' : 'modo localStorage'})`);
+    console.log(
+      `Volante do Sertão online em http://${HOST}:${PORT} (PostgreSQL: ${isDbReady() ? 'conectado' : 'modo localStorage'})`
+    );
   });
 });

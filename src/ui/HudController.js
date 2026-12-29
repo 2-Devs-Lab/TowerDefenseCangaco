@@ -5,14 +5,7 @@ import { GAME_PHASE } from '../core/GameState.js';
  * toasts e modais de Vitória / Derrota / Boas-Vindas (TASK-07.2 e TASK-07.5).
  */
 export class HudController {
-  constructor({
-    gameState,
-    eventBus,
-    waveSystem,
-    soundManager,
-    saveManager,
-    callbacks,
-  }) {
+  constructor({ gameState, eventBus, waveSystem, soundManager, saveManager, callbacks }) {
     this.gameState = gameState;
     this.eventBus = eventBus;
     this.waveSystem = waveSystem;
@@ -240,9 +233,7 @@ export class HudController {
     this._el.bossWrap.classList.remove('hidden');
     if (this._el.bossName) this._el.bossName.textContent = `💀 ${boss.name}`;
     if (this._el.bossAbility) {
-      this._el.bossAbility.textContent = boss.ability
-        ? `${boss.ability.name}`
-        : 'Chefe de Bando';
+      this._el.bossAbility.textContent = boss.ability ? `${boss.ability.name}` : 'Chefe de Bando';
     }
     if (this._el.bossHpText) {
       const shieldTxt = boss.shieldHp > 0 ? ` (+${Math.round(boss.shieldHp)} Escudo)` : '';
@@ -264,9 +255,10 @@ export class HudController {
     setTimeout(() => div.remove(), 3100);
   }
 
-  _showVictoryModal({ level, stars, levelBonus, creditsEarned = 0, kills, livesRemaining, maxLives }) {
+  _showVictoryModal({ level, stars, creditsEarned = 0, kills, livesRemaining, maxLives }) {
     if (!this._el.resultModal) return;
-    this._el.resultTitle.textContent = level === 100 ? '🏆 Sertão Salvo! (Nível 100)' : `Vitória no Nível ${level}!`;
+    this._el.resultTitle.textContent =
+      level === 100 ? '🏆 Sertão Salvo! (Nível 100)' : `Vitória no Nível ${level}!`;
     this._el.resultStars.textContent = `${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}`;
     this._el.resultDesc.textContent =
       level === 100

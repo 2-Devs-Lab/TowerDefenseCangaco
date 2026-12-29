@@ -5,6 +5,7 @@ import { clamp, damp } from '../utils/MathUtils.js';
  * Câmera ortográfica isométrica / top-down 3/4 (estilo Kingdom Rush).
  * - Scroll do mouse: zoom suave com limites seguros
  * - Botão direito + arrastar: rotação orbital suave ao redor do mapa
+ * - Toque com dois dedos: pinça para zoom e arrastar para girar/inclinar
  */
 export class IsometricCamera {
   /**
@@ -36,7 +37,9 @@ export class IsometricCamera {
     this.zoom = this.defaultZoom;
     this.targetZoom = this.defaultZoom;
 
-    const aspect = (canvas.clientWidth || window.innerWidth) / Math.max(1, canvas.clientHeight || window.innerHeight);
+    const aspect =
+      (canvas.clientWidth || window.innerWidth) /
+      Math.max(1, canvas.clientHeight || window.innerHeight);
     this.camera = new THREE.OrthographicCamera(
       (-this.frustumSize * aspect) / 2,
       (this.frustumSize * aspect) / 2,
@@ -49,6 +52,9 @@ export class IsometricCamera {
     this._isRotating = false;
     this._lastPointerX = 0;
     this._lastPointerY = 0;
+    this._touchPointers = new Map();
+    this._pinchDistance = 0;
+    this._pinchMidpoint = null;
 
     this._bindEvents();
     this._applyTransform();
@@ -58,6 +64,16 @@ export class IsometricCamera {
     this._onContextMenu = (e) => e.preventDefault();
 
     this._onPointerDown = (e) => {
+      if (e.pointerType === 'touch') {
+        this._touchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (this._touchPointers.size === 2) {
+          const [a, b] = [...this._touchPointers.values()];
+          this._pinchDistance = Math.hypot(a.x - b.x, a.y - b.y);
+          this._pinchMidpoint = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+          this.canvas.classList.add('dragging');
+        }
+        return;
+      }
       if (e.button === 2) {
         this._isRotating = true;
         this._lastPointerX = e.clientX;
@@ -67,6 +83,30 @@ export class IsometricCamera {
     };
 
     this._onPointerMove = (e) => {
+      if (e.pointerType === 'touch') {
+        if (!this._touchPointers.has(e.pointerId)) return;
+        this._touchPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (this._touchPointers.size !== 2 || !this._pinchMidpoint) return;
+        const [a, b] = [...this._touchPointers.values()];
+        const distance = Math.hypot(a.x - b.x, a.y - b.y);
+        const midpoint = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+        if (this._pinchDistance > 0 && distance > 0) {
+          this.targetZoom = clamp(
+            this.targetZoom * (distance / this._pinchDistance),
+            this.minZoom,
+            this.maxZoom
+          );
+        }
+        this.targetAzimuth -= (midpoint.x - this._pinchMidpoint.x) * 0.0075;
+        this.targetElevation = clamp(
+          this.targetElevation + (midpoint.y - this._pinchMidpoint.y) * 0.0045,
+          this.minElevation,
+          this.maxElevation
+        );
+        this._pinchDistance = distance;
+        this._pinchMidpoint = midpoint;
+        return;
+      }
       if (!this._isRotating) return;
       const dx = e.clientX - this._lastPointerX;
       const dy = e.clientY - this._lastPointerY;
@@ -82,6 +122,15 @@ export class IsometricCamera {
     };
 
     this._onPointerUp = (e) => {
+      if (e.pointerType === 'touch') {
+        this._touchPointers.delete(e.pointerId);
+        if (this._touchPointers.size < 2) {
+          this._pinchDistance = 0;
+          this._pinchMidpoint = null;
+          this.canvas.classList.remove('dragging');
+        }
+        return;
+      }
       if (e.button === 2 || this._isRotating) {
         this._isRotating = false;
         this.canvas.classList.remove('dragging');
@@ -98,6 +147,7 @@ export class IsometricCamera {
     this.canvas.addEventListener('pointerdown', this._onPointerDown);
     window.addEventListener('pointermove', this._onPointerMove);
     window.addEventListener('pointerup', this._onPointerUp);
+    window.addEventListener('pointercancel', this._onPointerUp);
     this.canvas.addEventListener('wheel', this._onWheel, { passive: false });
   }
 
@@ -148,6 +198,7 @@ export class IsometricCamera {
     this.canvas.removeEventListener('pointerdown', this._onPointerDown);
     window.removeEventListener('pointermove', this._onPointerMove);
     window.removeEventListener('pointerup', this._onPointerUp);
+    window.removeEventListener('pointercancel', this._onPointerUp);
     this.canvas.removeEventListener('wheel', this._onWheel);
   }
 }

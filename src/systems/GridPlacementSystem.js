@@ -8,7 +8,16 @@ import { TOWER_DEFS } from '../entities/Tower.js';
  * - Clique esquerdo constrói torre ou seleciona uma torre já posicionada para upgrade/venda
  */
 export class GridPlacementSystem {
-  constructor({ canvas, scene, camera, mapBuilder, gameState, eventBus, onPlaceTower, onSelectTower }) {
+  constructor({
+    canvas,
+    scene,
+    camera,
+    mapBuilder,
+    gameState,
+    eventBus,
+    onPlaceTower,
+    onSelectTower,
+  }) {
     this.canvas = canvas;
     this.scene = scene;
     this.camera = camera;
@@ -27,6 +36,8 @@ export class GridPlacementSystem {
     this.hoveredCell = null;
     this._towersRef = [];
     this._pointerDownPos = { x: 0, y: 0 };
+    this._activeTouchIds = new Set();
+    this._touchGesture = false;
 
     this._buildPreviewMesh();
     this._bindEvents();
@@ -178,6 +189,10 @@ export class GridPlacementSystem {
     };
 
     this._onPointerDown = (e) => {
+      if (e.pointerType === 'touch') {
+        this._activeTouchIds.add(e.pointerId);
+        if (this._activeTouchIds.size > 1) this._touchGesture = true;
+      }
       this._pointerDownPos = { x: e.clientX, y: e.clientY };
       if (e.button === 2 && this.activeTowerType) {
         // Clique direito cancela modo de construção sem conflitar com arraste longo
@@ -186,7 +201,18 @@ export class GridPlacementSystem {
     };
 
     this._onPointerUp = (e) => {
-      const moved = Math.hypot(e.clientX - this._pointerDownPos.x, e.clientY - this._pointerDownPos.y);
+      if (e.pointerType === 'touch') {
+        this._activeTouchIds.delete(e.pointerId);
+        if (this._touchGesture) {
+          // Gesto de câmera com dois dedos não constrói nem seleciona torre.
+          if (this._activeTouchIds.size === 0) this._touchGesture = false;
+          return;
+        }
+      }
+      const moved = Math.hypot(
+        e.clientX - this._pointerDownPos.x,
+        e.clientY - this._pointerDownPos.y
+      );
 
       if (e.button === 2 && this._rightDownForCancel) {
         this._rightDownForCancel = false;
@@ -230,12 +256,14 @@ export class GridPlacementSystem {
     this.canvas.addEventListener('pointermove', this._onPointerMove);
     this.canvas.addEventListener('pointerdown', this._onPointerDown);
     this.canvas.addEventListener('pointerup', this._onPointerUp);
+    this.canvas.addEventListener('pointercancel', this._onPointerUp);
   }
 
   dispose() {
     this.canvas.removeEventListener('pointermove', this._onPointerMove);
     this.canvas.removeEventListener('pointerdown', this._onPointerDown);
     this.canvas.removeEventListener('pointerup', this._onPointerUp);
+    this.canvas.removeEventListener('pointercancel', this._onPointerUp);
     this.scene.remove(this.previewGroup);
   }
 }

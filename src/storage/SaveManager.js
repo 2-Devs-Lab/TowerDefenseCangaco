@@ -127,8 +127,14 @@ export class SaveManager {
       shopUnlocks: { towers, village },
       stats: {
         totalKills: Math.max(prev.stats.totalKills, Number(cloud.stats?.totalKills) || 0),
-        totalBossesDefeated: Math.max(prev.stats.totalBossesDefeated, Number(cloud.stats?.totalBossesDefeated) || 0),
-        levelsCompleted: Math.max(prev.stats.levelsCompleted, Number(cloud.stats?.levelsCompleted) || 0),
+        totalBossesDefeated: Math.max(
+          prev.stats.totalBossesDefeated,
+          Number(cloud.stats?.totalBossesDefeated) || 0
+        ),
+        levelsCompleted: Math.max(
+          prev.stats.levelsCompleted,
+          Number(cloud.stats?.levelsCompleted) || 0
+        ),
       },
     });
     this.save();
@@ -142,7 +148,7 @@ export class SaveManager {
       totalStars: this.getTotalStars(),
       starsByLevel: this.data.starsByLevel,
       shopUnlocks: this.data.shopUnlocks,
-      settings: this.data.settings,
+      settings: { ...this.data.settings, freePlayUnlocked: false },
       stats: this.data.stats,
     };
   }

@@ -15,7 +15,7 @@ Abra `http://localhost:5173/` no navegador.
 ```bash
 npm run build
 ```
-O jogo completo é empacotado em **`dist/index.html`** (arquivo único autocontido — basta abrir diretamente no navegador).
+O jogo completo é empacotado em **`dist/index.html`** (arquivo único autocontido — basta abrir diretamente no navegador). Como tudo vai inline nesse HTML, o servidor o serve com `Cache-Control: no-cache`: cada visita baixa a versão atual, sem risco de jogador preso numa versão antiga. O custo é não ter cache incremental de assets; se um dia o tamanho do arquivo incomodar, o passo é separar assets versionados com cache longo e manter o single-file só como build offline.
 
 ### Testes Automatizados (Core, 1.000 Ondas e Simulação)
 ```bash
@@ -49,7 +49,7 @@ npm test
 
 1. Copie `.env.example` para `.env` (ou configure as variáveis no painel da Discloud):
    - `DATABASE_URL=postgresql://usuario:senha@host:5432/banco`
-   - `JWT_SECRET=sua-chave-secreta-forte`
+   - `JWT_SECRET=<chave aleatória com 32+ caracteres>` (obrigatória com banco/produção; sem ela o servidor recusa subir)
    - `PORT=8080`
 2. As tabelas (`users`, `user_progress`, `match_history`) são criadas automaticamente na inicialização via `db/migrations/001_init.sql`.
 3. Para gerar o pacote `.zip` pronto para upload na Discloud:
@@ -62,3 +62,7 @@ npm test
 - [Game Design Document (GDD)](docs/GDD.md)
 - [Arquitetura Técnica](docs/ARQUITETURA.md)
 - [Epics e Tasks (Backlog)](docs/EPICS_E_TASKS.md)
+
+## Licença
+
+Este projeto é distribuído sob a licença [MIT](LICENSE). Você pode usar, copiar, modificar e distribuir o código, mantendo o aviso de copyright.
