@@ -22,6 +22,8 @@ import {
   sanitizeAchievements,
   sanitizeTelemetryInput,
   summarizeTelemetryRows,
+  sanitizeDailyCounterInput,
+  summarizeDailyCounterRows,
 } from './server/security.mjs';
 import { RANKING_SCORE_SQL, countAchievements } from './server/ranking.mjs';
 
@@ -86,6 +88,7 @@ function sendJson(res, status, data, extraHeaders = {}) {
 const loginLimiter = new RateLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
 const registerLimiter = new RateLimiter({ windowMs: 15 * 60 * 1000, max: 5 });
 const telemetryLimiter = new RateLimiter({ windowMs: 15 * 60 * 1000, max: 120 });
+const dailyLimiter = new RateLimiter({ windowMs: 15 * 60 * 1000, max: 60 });
 
 function rateLimitOr429(req, res, limiter, identifier) {
   const key = `${getClientIp(req)}:${String(identifier || '')
@@ -207,6 +210,53 @@ async function handleApi(req, res, pathname) {
       return sendJson(res, 200, { levels: summarizeTelemetryRows(rows.rows) });
     } catch {
       return sendJson(res, 200, { levels: [] });
+    }
+  }
+
+  // --- DESAFIO DIÁRIO: contadores agregados anônimos (issue #76) ---
+  if (pathname === '/api/daily-challenge/result' && method === 'POST') {
+    const limit = rateLimitOr429(req, res, dailyLimiter, 'daily-challenge');
+    if (limit.blocked) return;
+    let event;
+    try {
+      event = sanitizeDailyCounterInput(await readBodyJson(req, 4 * 1024));
+    } catch {
+      return sendJson(res, 400, { error: 'Resultado do desafio inválido.' });
+    }
+    if (!event) return sendJson(res, 400, { error: 'Resultado do desafio inválido.' });
+    if (!isDbReady()) return sendJson(res, 202, { ok: true, stored: false });
+    try {
+      await query(
+        `INSERT INTO daily_challenge_counters
+           (challenge_date, result, event_count, total_waves_cleared, total_duration_sec, updated_at)
+         VALUES ($1, $2, 1, $3, $4, NOW())
+         ON CONFLICT (challenge_date, result) DO UPDATE SET
+           event_count = daily_challenge_counters.event_count + 1,
+           total_waves_cleared =
+             daily_challenge_counters.total_waves_cleared + EXCLUDED.total_waves_cleared,
+           total_duration_sec =
+             daily_challenge_counters.total_duration_sec + EXCLUDED.total_duration_sec,
+           updated_at = NOW()`,
+        [event.date, event.result, event.wavesCleared, event.durationSec]
+      );
+      return sendJson(res, 202, { ok: true, stored: true });
+    } catch {
+      return sendJson(res, 202, { ok: true, stored: false });
+    }
+  }
+
+  if (pathname === '/api/daily-challenge/summary' && method === 'GET') {
+    if (!isDbReady()) return sendJson(res, 200, { days: [] });
+    try {
+      const rows = await query(
+        `SELECT challenge_date, result, event_count, total_waves_cleared, total_duration_sec
+         FROM daily_challenge_counters
+         ORDER BY challenge_date DESC
+         LIMIT 28`
+      );
+      return sendJson(res, 200, { days: summarizeDailyCounterRows(rows.rows) });
+    } catch {
+      return sendJson(res, 200, { days: [] });
     }
   }
 
