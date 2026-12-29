@@ -31,8 +31,11 @@ export class Enemy {
     bossTitle = null,
     ability = null,
     riderStats = null,
+    coopUid = null,
   }) {
     this.id = _nextEnemyId++;
+    // Id determinístico no coop (onda+ordem de spawn) p/ deduplicar no servidor.
+    this.coopUid = coopUid;
     this.typeId = typeId;
     this.name = bossTitle || stats.name;
     this.role = stats.role;
