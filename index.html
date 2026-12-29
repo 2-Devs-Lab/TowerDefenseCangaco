@@ -190,6 +190,18 @@
             <input type="checkbox" id="chk-autocall" />
             <span>Auto-Call</span>
           </label>
+          <div class="battle-side-controls" aria-label="Controles da batalha">
+            <button class="cordel-btn" id="btn-exit-camp" aria-label="Sair para o acampamento" title="Voltar ao acampamento (menu)">
+              🏕️ Menu
+            </button>
+            <button class="cordel-btn" id="btn-speed-cycle" aria-label="Aumentar velocidade" title="Velocidade da batalha">
+              ⏩ 1x
+            </button>
+            <button class="cordel-btn" id="btn-pause-side" aria-label="Pausar ou retomar" title="Pausar/retomar (Espaço)">
+              ⏸
+            </button>
+          </div>
+          <div class="power-bar" id="power-bar" aria-label="Poderes em estoque"></div>
           <button
             class="cordel-btn"
             id="btn-toggle-menus"
@@ -203,8 +215,11 @@
       </footer>
 
       <div class="cordel-panel camera-hint">
-        Ângulo travado · Scroll ou pinça: Zoom · 1–6: Personagens · N: Onda · H: Menus
+        Ângulo travado · Scroll ou pinça: Zoom · 1–0: Personagens · N: Onda · H: Menus
       </div>
+
+      <!-- Acampamento: menu pré-nível (issue #86) -->
+      <section id="camp-menu" class="camp-menu hidden" aria-label="Acampamento, menu antes do nível"></section>
 
       <!-- Modal Seletor de 100 Níveis -->
       <div class="modal-backdrop hidden" id="levels-modal">
@@ -328,12 +343,14 @@
             "
           >
             <button class="cordel-btn primary" id="btn-result-primary">▶ Próximo Nível</button>
+            <button class="cordel-btn gold" id="btn-result-endless" style="display: none">♾️ Sem limites: continuar neste mapa</button>
             <button class="cordel-btn gold" id="btn-result-share" style="display: none">
               📣 Compartilhar
             </button>
             <button class="cordel-btn gold" id="btn-result-shop">🏪 Armaria</button>
             <button class="cordel-btn" id="btn-result-retry">↺ Repetir</button>
             <button class="cordel-btn" id="btn-result-levels">🗺️ Níveis</button>
+            <button class="cordel-btn" id="btn-result-camp">🏕️ Acampamento</button>
           </div>
         </div>
       </div>
