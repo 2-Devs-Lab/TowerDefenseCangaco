@@ -11,6 +11,7 @@ export const ACHIEVEMENT_CATEGORIES = Object.freeze([
   { id: 'economia', label: 'Economia e Armaria', icon: '🎖️' },
   { id: 'torres', label: 'Torres', icon: '🏰' },
   { id: 'sessao', label: 'Sessão', icon: '🌵' },
+  { id: 'desafio', label: 'Desafio Diário', icon: '📅' },
 ]);
 
 const TOWER_IDS = ['volante', 'bacamarte', 'lacador', 'canhao', 'luneta', 'cisterna'];
@@ -26,6 +27,9 @@ export const ACHIEVEMENT_STATS_CAPS = Object.freeze({
   maxTowerLevel: 4,
   specializations: 100_000,
   maxOverchargeRank: 5,
+  dailyChallengesPlayed: 100_000,
+  dailyChallengesWon: 100_000,
+  maxDailyStreak: 3650,
 });
 
 export const ACHIEVEMENTS = Object.freeze([
@@ -290,6 +294,35 @@ export const ACHIEVEMENTS = Object.freeze([
     metric: 'victoriesAtSpeed4',
     target: 1,
   },
+  // Desafio Diário
+  {
+    id: 'desafio-primeiro',
+    category: 'desafio',
+    icon: '📅',
+    title: 'Primeiro Amanhecer',
+    description: 'Conclua seu primeiro Desafio do Dia.',
+    metric: 'dailyChallengesPlayed',
+    target: 1,
+  },
+  {
+    id: 'desafio-vitoria',
+    category: 'desafio',
+    icon: '🌄',
+    title: 'Sol Nasceu pra Volante',
+    description: 'Vença um Desafio do Dia.',
+    metric: 'dailyChallengesWon',
+    target: 1,
+  },
+  {
+    id: 'desafio-3-dias',
+    category: 'desafio',
+    icon: '🔥',
+    title: 'Três Dias de Poeira',
+    description: 'Conclua o Desafio do Dia em 3 dias seguidos.',
+    metric: 'maxDailyStreak',
+    target: 3,
+  },
+
   {
     id: 'veterano-50',
     category: 'sessao',
@@ -413,6 +446,9 @@ export function computeAchievementMetrics(save) {
     maxTowerLevel: stats.maxTowerLevel,
     specializations: stats.specializations,
     maxOverchargeRank: stats.maxOverchargeRank,
+    dailyChallengesPlayed: stats.dailyChallengesPlayed,
+    dailyChallengesWon: stats.dailyChallengesWon,
+    maxDailyStreak: stats.maxDailyStreak,
   };
 }
 
