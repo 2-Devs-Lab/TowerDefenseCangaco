@@ -28,6 +28,7 @@ import {
   summarizeDailyCounterRows,
 } from './server/security.mjs';
 import { RANKING_SCORE_SQL, countAchievements } from './server/ranking.mjs';
+import { CoopService } from './server/coop.mjs';
 
 import { mergeAchievementStates } from './src/core/Achievements.js';
 import { mergeEndlessRecords } from './src/core/EndlessMode.js';
@@ -92,6 +93,14 @@ const loginLimiter = new RateLimiter({ windowMs: 15 * 60 * 1000, max: 10 });
 const registerLimiter = new RateLimiter({ windowMs: 15 * 60 * 1000, max: 5 });
 const telemetryLimiter = new RateLimiter({ windowMs: 15 * 60 * 1000, max: 120 });
 const dailyLimiter = new RateLimiter({ windowMs: 15 * 60 * 1000, max: 60 });
+// Coop (issue #90): criação/entrada limitadas contra abuso de códigos.
+const coopService = new CoopService({
+  query,
+  isDbReady,
+  createLimiter: new RateLimiter({ windowMs: 15 * 60 * 1000, max: 10 }),
+  joinLimiter: new RateLimiter({ windowMs: 15 * 60 * 1000, max: 30 }),
+  actionLimiter: new RateLimiter({ windowMs: 60 * 1000, max: 240 }),
+});
 
 function rateLimitOr429(req, res, limiter, identifier) {
   const key = `${getClientIp(req)}:${String(identifier || '')
@@ -531,6 +540,72 @@ async function handleApi(req, res, pathname) {
         [claims.sub]
       );
       return sendJson(res, 200, { matches: rows.rows });
+    }
+
+    // --- COOP EM SALAS (issue #90): só jogador logado cria/entra ---
+    if (pathname.startsWith('/api/coop/')) {
+      const claims = getAuthUser(req);
+      if (!claims) return sendJson(res, 401, { error: 'Faça login para jogar coop em sala.' });
+      const user = { id: claims.sub, username: claims.username };
+      const ipKey = getClientIp(req);
+
+      if (pathname === '/api/coop/rooms' && method === 'POST') {
+        const body = await readBodyJson(req, 4 * 1024);
+        const result = coopService.createRoom(user, { level: body.level }, ipKey);
+        return sendJson(
+          res,
+          result.status,
+          result.error ? { error: result.error } : { room: result.room }
+        );
+      }
+
+      const roomMatch = pathname.match(/^\/api\/coop\/rooms\/([^/]+)(\/(join|events|actions))?$/);
+      if (roomMatch) {
+        const code = decodeURIComponent(roomMatch[1]);
+        const sub = roomMatch[3] || '';
+        if (!sub && method === 'GET') {
+          const result = coopService.getRoom(user, code);
+          return sendJson(
+            res,
+            result.status,
+            result.error ? { error: result.error } : { room: result.room }
+          );
+        }
+        if (sub === 'join' && method === 'POST') {
+          const result = coopService.joinRoom(user, code, ipKey);
+          return sendJson(
+            res,
+            result.status,
+            result.error ? { error: result.error } : { room: result.room }
+          );
+        }
+        if (sub === 'events' && method === 'GET') {
+          if (!coopService.canSubscribe(user, code)) {
+            return sendJson(res, 403, { error: 'Entre na sala para acompanhar.' });
+          }
+          res.writeHead(200, {
+            ...SECURITY_HEADERS,
+            'Content-Type': 'text/event-stream; charset=utf-8',
+            'Cache-Control': 'no-store',
+            Connection: 'keep-alive',
+            'X-Accel-Buffering': 'no',
+          });
+          if (!coopService.subscribe(user, code, res)) {
+            res.end();
+          }
+          return;
+        }
+        if (sub === 'actions' && method === 'POST') {
+          const body = await readBodyJson(req, 8 * 1024);
+          const result = await coopService.act(user, code, body, ipKey);
+          return sendJson(
+            res,
+            result.status,
+            result.error ? { error: result.error } : { event: result.event, room: result.room }
+          );
+        }
+      }
+      return sendJson(res, 404, { error: 'Endpoint coop não encontrado.' });
     }
 
     // --- RANKING GLOBAL ---
