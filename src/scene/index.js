@@ -24,3 +24,4 @@ export {
   createContactShadow,
   createTowerAura,
 } from './ToonMaterials.js';
+export { PALETTE, ARCHETYPE_COLORS, ENEMY_COLORS, STATE_COLORS, cssColor } from './Palette.js';
