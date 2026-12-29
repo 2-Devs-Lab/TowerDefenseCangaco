@@ -199,7 +199,7 @@ assert.equal(await service._validateTowerUnlock('u1', 'volante'), true, 'básico
 
 // UI mostra preço e requisito; saldo insuficiente avisa no fluxo principal.
 assert.match(read('src/ui/CampMenu.js'), /data-buy-character/, 'botão de compra no acampamento');
-assert.match(read('src/ui/TowerMenu.js'), /unlockCreditCost/, 'roster mostra preço');
+assert.ok(!read('src/ui/TowerMenu.js').includes('unlockCreditCost'), 'na fase só cadeado, sem preço');
 assert.match(read('src/main.js'), /insufficient-credits/, 'aviso de saldo insuficiente');
 assert.match(read('src/ui/styles/cordel.css'), /\.camp-hero-buy/, 'botão de compra estilizado');
 
