@@ -1,0 +1,84 @@
+/**
+ * Cliente coop (issue #90): REST para criar/entrar/agir na sala e
+ * EventSource (SSE) para receber o estado autoritativo do servidor.
+ * Reconexão: o EventSource reconecta sozinho e o servidor reenvia o
+ * snapshot completo ao assinar — recarregar a página volta para a sala.
+ */
+export class CoopClient {
+  constructor({ onEvent, onSnapshot } = {}) {
+    this.onEvent = onEvent;
+    this.onSnapshot = onSnapshot;
+    this.code = null;
+    this.eventSource = null;
+  }
+
+  async _request(path, options = {}) {
+    try {
+      const res = await fetch(path, {
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        ...options,
+      });
+      const data = await res.json().catch(() => ({}));
+      return { ok: res.ok, status: res.status, data };
+    } catch {
+      return { ok: false, status: 0, data: { error: 'Servidor indisponível no momento.' } };
+    }
+  }
+
+  async createRoom(level) {
+    const r = await this._request('/api/coop/rooms', {
+      method: 'POST',
+      body: JSON.stringify({ level }),
+    });
+    if (r.ok) this.code = r.data.room.code;
+    return r;
+  }
+
+  async joinRoom(code) {
+    const r = await this._request(`/api/coop/rooms/${encodeURIComponent(code)}/join`, {
+      method: 'POST',
+      body: '{}',
+    });
+    if (r.ok) this.code = r.data.room.code;
+    return r;
+  }
+
+  async fetchRoom(code = this.code) {
+    if (!code) return { ok: false, status: 0, data: {} };
+    return this._request(`/api/coop/rooms/${encodeURIComponent(code)}`);
+  }
+
+  async act(action) {
+    if (!this.code) return { ok: false, status: 0, data: { error: 'Fora de sala.' } };
+    return this._request(`/api/coop/rooms/${encodeURIComponent(this.code)}/actions`, {
+      method: 'POST',
+      body: JSON.stringify(action),
+    });
+  }
+
+  connect(code = this.code) {
+    this.disconnect();
+    if (!code || typeof EventSource === 'undefined') return false;
+    this.code = code;
+    this.eventSource = new EventSource(`/api/coop/rooms/${encodeURIComponent(code)}/events`, {
+      withCredentials: true,
+    });
+    this.eventSource.addEventListener('coop', (message) => {
+      let event;
+      try {
+        event = JSON.parse(message.data);
+      } catch {
+        return;
+      }
+      if (event.type === 'snapshot') this.onSnapshot?.(event.room);
+      else this.onEvent?.(event);
+    });
+    return true;
+  }
+
+  disconnect() {
+    this.eventSource?.close();
+    this.eventSource = null;
+  }
+}
