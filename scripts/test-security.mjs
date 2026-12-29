@@ -66,13 +66,22 @@ const legit = sanitizeProgressInput({
     towers: { 'tower:canhao:lvl3': true },
     village: { village_hp: 1, starting_reis: 0, sell_refund: 2 },
   },
-  settings: { autoCall: true, defaultSpeed: 2, muted: false, freePlayUnlocked: true },
+  settings: {
+    autoCall: true,
+    defaultSpeed: 2,
+    muted: false,
+    menusHidden: true,
+    dailyCardMinimized: true,
+    freePlayUnlocked: true,
+  },
   stats: { totalKills: 3000, totalBossesDefeated: 12, levelsCompleted: 11 },
 });
 assert.equal(legit.unlockedLevel, 12);
 assert.equal(legit.credits, 500);
 assert.equal(legit.totalStars, 8);
 assert.equal(legit.settings.freePlayUnlocked, false, 'Modo Livre não vai para a nuvem');
+assert.equal(legit.settings.menusHidden, true, 'Preferência de menus escondidos sincroniza');
+assert.equal(legit.settings.dailyCardMinimized, true, 'Desafio minimizado sincroniza');
 assert.equal(legit.shopUnlocks.towers['tower:canhao:lvl3'], true);
 
 const cheat = sanitizeProgressInput({
@@ -100,6 +109,8 @@ assert.deepEqual(cheat.settings, {
   defaultSpeed: 1,
   muted: false,
   music: true,
+  menusHidden: false,
+  dailyCardMinimized: false,
   freePlayUnlocked: false,
 });
 assert.ok(cheat.totalKills <= 5_000_000);

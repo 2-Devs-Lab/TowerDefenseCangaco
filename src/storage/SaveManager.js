@@ -40,6 +40,8 @@ const DEFAULT_SAVE = {
     music: true,
     freePlayUnlocked: false,
     tutorialDone: false,
+    menusHidden: false,
+    dailyCardMinimized: false,
   },
   stats: {
     totalKills: 0,
@@ -107,7 +109,12 @@ export class SaveManager {
           ...(parsed?.shopUnlocks?.village || {}),
         },
       },
-      settings: { ...base.settings, ...(parsed?.settings || {}) },
+      settings: {
+        ...base.settings,
+        ...(parsed?.settings || {}),
+        menusHidden: parsed?.settings?.menusHidden === true,
+        dailyCardMinimized: parsed?.settings?.dailyCardMinimized === true,
+      },
       stats: { ...base.stats, ...(parsed?.stats || {}) },
       recentMatches: Array.isArray(parsed?.recentMatches) ? parsed.recentMatches.slice(0, 30) : [],
       achievements: normalizeAchievementState(parsed?.achievements),
