@@ -45,19 +45,19 @@ export class TowerMenu {
       btn.type = 'button';
       btn.className = `tower-card ${locked ? 'locked' : ''}`;
       btn.title = locked
-        ? `${def.name} — bloqueada. ${def.unlockLabel} para liberar (conquista).`
+        ? `${def.name} — bloqueado. ${def.unlockLabel} para liberar grátis ou compre no acampamento por ${def.unlockCreditCost} créditos.`
         : `${def.name} — ${def.description}`;
       btn.setAttribute(
         'aria-label',
         locked
-          ? `${def.name}, bloqueada. ${def.unlockLabel} para liberar.`
+          ? `${def.name}, bloqueado. ${def.unlockLabel} para liberar grátis ou compre por ${def.unlockCreditCost} créditos.`
           : `Posicionar ${def.name}, ${def.cost} Réis`
       );
       btn.innerHTML = `
         <span class="hero-portrait" style="background:${def.cssColor}" aria-hidden="true">${locked ? '🔒' : def.icon}</span>
         <span class="hero-card-body">
           <span class="tower-name">${def.shortName}</span>
-          <span class="tower-cost">${locked ? `🏅 ${def.unlockLabel}` : `🪙 ${def.cost} Réis`}</span>
+          <span class="tower-cost">${locked ? `🏅 ${def.unlockLabel} · 🎖️ ${def.unlockCreditCost}` : `🪙 ${def.cost} Réis`}</span>
         </span>
         <span class="tower-shortcut">${def.shortcut}</span>
       `;

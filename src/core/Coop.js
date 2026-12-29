@@ -17,6 +17,7 @@
 
 import { PRNG, levelSeed } from '../utils/PRNG.js';
 import { POWER_DEFS } from './Powers.js';
+import { getCharacterUnlockCreditCost } from './CharacterUnlocks.js';
 import { generateWavesForLevel } from '../campaign/WaveGenerator.js';
 import { generateEndlessWave } from './EndlessMode.js';
 
@@ -80,6 +81,7 @@ export const COOP_TOWER_CATALOG = Object.freeze({
     overchargeBaseCost: 350,
     specs: ['deadeye', 'horizon_watch'],
     unlockAchievementId: 'nivel-25',
+    unlockCreditCost: getCharacterUnlockCreditCost('luneta'),
   },
   cisterna: {
     cost: 110,
@@ -88,6 +90,7 @@ export const COOP_TOWER_CATALOG = Object.freeze({
     overchargeBaseCost: 300,
     specs: ['flood', 'deep_well'],
     unlockAchievementId: 'nivel-50',
+    unlockCreditCost: getCharacterUnlockCreditCost('cisterna'),
   },
   arrependido: {
     cost: 95,
@@ -96,6 +99,7 @@ export const COOP_TOWER_CATALOG = Object.freeze({
     overchargeBaseCost: 290,
     specs: ['gatilho_rapido', 'bala_de_prata'],
     unlockAchievementId: 'nivel-10',
+    unlockCreditCost: getCharacterUnlockCreditCost('arrependido'),
   },
   sanfoneiro: {
     cost: 120,
@@ -104,6 +108,7 @@ export const COOP_TOWER_CATALOG = Object.freeze({
     overchargeBaseCost: 300,
     specs: ['forro_pesado', 'xote_curandeiro'],
     unlockAchievementId: 'nivel-35',
+    unlockCreditCost: getCharacterUnlockCreditCost('sanfoneiro'),
   },
   curandeira: {
     cost: 130,
@@ -112,6 +117,7 @@ export const COOP_TOWER_CATALOG = Object.freeze({
     overchargeBaseCost: 320,
     specs: ['reza_forte', 'parteira_do_sertao'],
     unlockAchievementId: 'nivel-65',
+    unlockCreditCost: getCharacterUnlockCreditCost('curandeira'),
   },
   lampiao: {
     cost: 450,
@@ -120,6 +126,7 @@ export const COOP_TOWER_CATALOG = Object.freeze({
     overchargeBaseCost: 700,
     specs: ['rei_do_sertao', 'bando_inteiro'],
     unlockAchievementId: 'nivel-85',
+    unlockCreditCost: getCharacterUnlockCreditCost('lampiao'),
     maxPerMatch: 1,
   },
 });

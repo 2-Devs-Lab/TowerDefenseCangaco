@@ -9,7 +9,7 @@
 import { CoopRoom, COOP_TOWER_CATALOG, generateRoomCode, parseRoomCode } from '../src/core/Coop.js';
 import { getStartingReis, getWaveCompletionBonus } from '../src/campaign/BalanceCurves.js';
 import { normalizePowerStock } from '../src/core/Powers.js';
-import { sanitizeAchievements } from './security.mjs';
+import { sanitizeAchievements, sanitizeShopUnlocks } from './security.mjs';
 
 export class CoopService {
   /**
@@ -70,7 +70,7 @@ export class CoopService {
 
   async _userProgress(userId) {
     const res = await this.query(
-      'SELECT achievements_json, power_stock_json, unlocked_level FROM user_progress WHERE user_id = $1',
+      'SELECT achievements_json, shop_unlocks_json, power_stock_json, unlocked_level FROM user_progress WHERE user_id = $1',
       [userId]
     );
     return res.rows[0] || null;
@@ -158,7 +158,9 @@ export class CoopService {
     if (!def?.unlockAchievementId) return true;
     const progress = await this._userProgress(userId);
     const achievements = sanitizeAchievements(progress?.achievements_json || {});
-    return Boolean(achievements.unlocked[def.unlockAchievementId]);
+    if (achievements.unlocked[def.unlockAchievementId]) return true;
+    const shopUnlocks = sanitizeShopUnlocks(progress?.shop_unlocks_json || {});
+    return shopUnlocks.characters[typeId] === true;
   }
 
   async _powerStock(userId) {

@@ -12,6 +12,10 @@ import { normalizeAchievementState } from '../src/core/Achievements.js';
 import { getDailyDateString, isValidDailyDateString } from '../src/core/DailyChallenge.js';
 import { normalizePowerStock } from '../src/core/Powers.js';
 import { normalizeEndlessRecord } from '../src/core/EndlessMode.js';
+import {
+  mergePurchasedCharacters,
+  normalizePurchasedCharacters,
+} from '../src/core/CharacterUnlocks.js';
 
 export const LIMITS = Object.freeze({
   credits: 50_000,
@@ -77,7 +81,27 @@ export function sanitizeShopUnlocks(input) {
     village[itemId] = clampInt(rawVillage[itemId], 0, cap, 0);
   }
 
-  return { towers, village };
+  return {
+    towers,
+    // Compra antecipada: só ids compráveis, só `true` (whitelist anti-cheat).
+    characters: normalizePurchasedCharacters(input?.characters),
+    village,
+  };
+}
+
+/** Desbloqueios permanentes nunca regridem ao sincronizar a nuvem. */
+export function mergeShopUnlocks(a, b) {
+  const left = sanitizeShopUnlocks(a);
+  const right = sanitizeShopUnlocks(b);
+  const village = {};
+  for (const itemId of Object.keys(VILLAGE_RANK_CAPS)) {
+    village[itemId] = Math.max(left.village[itemId], right.village[itemId]);
+  }
+  return {
+    towers: { ...left.towers, ...right.towers },
+    characters: mergePurchasedCharacters(left.characters, right.characters),
+    village,
+  };
 }
 
 /** Estoque de poderes: só ids do catálogo, teto por poder (issue #86). */

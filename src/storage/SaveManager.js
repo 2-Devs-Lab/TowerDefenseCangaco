@@ -30,6 +30,11 @@ import {
   mergeEndlessRecords,
   normalizeEndlessRecord,
 } from '../core/EndlessMode.js';
+import {
+  getCharacterUnlockCreditCost,
+  mergePurchasedCharacters,
+  normalizePurchasedCharacters,
+} from '../core/CharacterUnlocks.js';
 
 const STORAGE_KEY = 'volante_sertao_save_v1';
 
@@ -41,6 +46,7 @@ const DEFAULT_SAVE = {
   starsByLevel: {},
   shopUnlocks: {
     towers: {},
+    characters: {},
     village: {
       village_hp: 0,
       starting_reis: 0,
@@ -120,6 +126,7 @@ export class SaveManager {
       starsByLevel: { ...(parsed?.starsByLevel || {}) },
       shopUnlocks: {
         towers: { ...(parsed?.shopUnlocks?.towers || {}) },
+        characters: normalizePurchasedCharacters(parsed?.shopUnlocks?.characters),
         village: {
           ...base.shopUnlocks.village,
           ...(parsed?.shopUnlocks?.village || {}),
@@ -163,6 +170,10 @@ export class SaveManager {
     }
 
     const towers = { ...prev.shopUnlocks.towers, ...(cloud.shopUnlocks?.towers || {}) };
+    const characters = mergePurchasedCharacters(
+      prev.shopUnlocks.characters,
+      cloud.shopUnlocks?.characters
+    );
     const village = { ...prev.shopUnlocks.village };
     for (const k of Object.keys(village)) {
       village[k] = Math.max(village[k] || 0, Number(cloud.shopUnlocks?.village?.[k]) || 0);
@@ -174,7 +185,7 @@ export class SaveManager {
       currentLevel: Number(cloud.currentLevel) || prev.currentLevel,
       credits: Math.max(prev.credits, Number(cloud.credits) || 0),
       starsByLevel: stars,
-      shopUnlocks: { towers, village },
+      shopUnlocks: { towers, characters, village },
       achievements: mergeAchievementStates(prev.achievements, cloud.achievements),
       powerStock: mergePowerStocks(prev.powerStock, cloud.powerStock),
       endlessRecord: mergeEndlessRecords(prev.endlessRecord, cloud.endlessRecord),
@@ -231,11 +242,62 @@ export class SaveManager {
 
   // --- Desbloqueios da Armaria / Loja (EPIC-10) ---
 
-  /** Torre liberada para construir (básicas sempre; Luneta/Cisterna por conquista). */
+  /**
+   * Personagem liberado para construir: básicos sempre; os demais por
+   * conquista de campanha ou compra antecipada cara com Créditos.
+   * Modo Livre libera todos sem gravar compra.
+   */
   isTowerUnlocked(def) {
     if (!def?.unlockAchievementId) return true;
     if (this.data.settings.freePlayUnlocked) return true;
+    if (this.hasPurchasedCharacter(def.id)) return true;
     return Boolean(this.data.achievements.unlocked[def.unlockAchievementId]);
+  }
+
+  hasPurchasedCharacter(typeId) {
+    return this.data.shopUnlocks.characters?.[typeId] === true;
+  }
+
+  /**
+   * Compra antecipada de personagem bloqueado. Não cobra de novo se já
+   * liberado por conquista/compra/Modo Livre e não vende sem saldo.
+   */
+  buyCharacter(typeId) {
+    const cost = getCharacterUnlockCreditCost(typeId);
+    if (!cost) return { ok: false, reason: 'not-purchasable', cost: 0, credits: this.getCredits() };
+    if (this.data.settings.freePlayUnlocked || this.hasPurchasedCharacter(typeId)) {
+      return { ok: false, reason: 'already-unlocked', cost, credits: this.getCredits() };
+    }
+    // Conquista correspondente já libera de graça: nunca cobrar duplicado.
+    const achievementId = {
+      arrependido: 'nivel-10',
+      luneta: 'nivel-25',
+      sanfoneiro: 'nivel-35',
+      cisterna: 'nivel-50',
+      curandeira: 'nivel-65',
+      lampiao: 'nivel-85',
+    }[typeId];
+    if (achievementId && this.data.achievements.unlocked[achievementId]) {
+      return { ok: false, reason: 'already-unlocked', cost, credits: this.getCredits() };
+    }
+    if (this.data.credits < cost) {
+      return {
+        ok: false,
+        reason: 'insufficient-credits',
+        cost,
+        credits: this.getCredits(),
+        missing: cost - this.getCredits(),
+      };
+    }
+    this.data.credits -= cost;
+    this.data.shopUnlocks.characters = normalizePurchasedCharacters({
+      ...this.data.shopUnlocks.characters,
+      [typeId]: true,
+    });
+    this.data.achievements.stats.shopPurchases += 1;
+    this._pendingAchievementToasts.push(...this.refreshAchievements());
+    this.save();
+    return { ok: true, reason: 'purchased', cost, credits: this.getCredits() };
   }
 
   isTowerTierUnlocked(typeId, tierKey) {
@@ -517,7 +579,13 @@ export class SaveManager {
   }
 
   /** Coop (issue #90): registra partida/vitória/sem limites nas conquistas. */
-  noteCoopMatch({ players = 1, victory = false, endlessWaves = 0, creditsEarned = 0, countMatch = true } = {}) {
+  noteCoopMatch({
+    players = 1,
+    victory = false,
+    endlessWaves = 0,
+    creditsEarned = 0,
+    countMatch = true,
+  } = {}) {
     if (this.data.settings.freePlayUnlocked) return [];
     const stats = this.data.achievements.stats;
     if (countMatch) stats.coopMatchesPlayed += 1;

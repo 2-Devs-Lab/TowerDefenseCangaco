@@ -69,10 +69,17 @@ export class CampMenu {
 
     const heroChips = TOWER_LIST.map((def) => {
       const isUnlocked = save.isTowerUnlocked(def);
-      return `<div class="camp-hero ${isUnlocked ? '' : 'locked'}" title="${def.name} — ${isUnlocked ? def.description : `${def.unlockLabel} para liberar`}">
+      const price = def.unlockCreditCost || 0;
+      const canAfford = price > 0 && save.getCredits() >= price;
+      return `<div class="camp-hero ${isUnlocked ? '' : 'locked'}" title="${def.name} — ${isUnlocked ? def.description : `${def.unlockLabel} para liberar grátis ou compre por ${price} créditos`}">
         <span class="hero-portrait" style="background:${def.cssColor}" aria-hidden="true">${isUnlocked ? def.icon : '🔒'}</span>
         <span class="camp-hero-name">${def.shortName}</span>
         <span class="camp-hero-sub">${isUnlocked ? `🪙 ${def.cost}` : `🏅 ${def.unlockLabel}`}</span>
+        ${
+          !isUnlocked && price
+            ? `<button type="button" class="cordel-btn camp-hero-buy ${canAfford ? 'gold' : 'cant-afford'}" data-buy-character="${def.id}" aria-label="Comprar ${def.name} por ${price} créditos">🎖️ ${price.toLocaleString('pt-BR')}</button>`
+            : ''
+        }
       </div>`;
     }).join('');
 
@@ -186,6 +193,11 @@ export class CampMenu {
     on('[data-camp-mute]', () => {
       this.callbacks.onToggleMute?.();
       this.render();
+    });
+    this.el.querySelectorAll('[data-buy-character]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (this.callbacks.onBuyCharacter?.(btn.dataset.buyCharacter)?.ok) this.render();
+      });
     });
     this.el.querySelectorAll('[data-buy-power]').forEach((btn) => {
       btn.addEventListener('click', () => {
