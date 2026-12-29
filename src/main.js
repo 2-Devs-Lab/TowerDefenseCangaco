@@ -48,7 +48,19 @@ class VolanteDoSertaoApp {
     this.eventBus = new EventBus();
     this.saveManager = new SaveManager();
     this.apiClient = new ApiClient();
-    this.soundManager = new SoundManager(this.saveManager.data.settings.muted);
+    this.soundManager = new SoundManager(
+      this.saveManager.data.settings.muted,
+      this.saveManager.data.settings.music
+    );
+    // O baião só pode começar após um gesto do jogador (política de autoplay
+    // dos navegadores): primeiro clique/tecla libera o áudio e a música entra.
+    const startAudioOnce = () => {
+      this.soundManager.startMusic();
+      window.removeEventListener('pointerdown', startAudioOnce);
+      window.removeEventListener('keydown', startAudioOnce);
+    };
+    window.addEventListener('pointerdown', startAudioOnce);
+    window.addEventListener('keydown', startAudioOnce);
     this.gameState = new GameState(this.eventBus);
 
     this.gameState.setAutoCall(this.saveManager.data.settings.autoCall);
