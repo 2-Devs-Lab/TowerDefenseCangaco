@@ -1,0 +1,641 @@
+import * as THREE from 'three';
+import {
+  createCartoonMesh,
+  createTowerAura,
+  getToonMaterial,
+} from '../scene/ToonMaterials.js';
+
+let _nextTowerId = 1;
+
+/**
+ * Definição completa das 4 Torres de Defesa temáticas, níveis 1–3, especializações (Nível 4) e sobrecarga.
+ */
+export const TOWER_DEFS = Object.freeze({
+  volante: {
+    id: 'volante',
+    name: 'Atirador (Volante)',
+    shortName: 'Volante',
+    shortcut: '1',
+    icon: '🎯',
+    description: 'Rifle rápido de longo alcance contra alvo único.',
+    damageType: 'ballistic',
+    auraColor: 0xf5b942,
+    cssColor: '#f5b942',
+    cost: 60,
+    upgradeCosts: [75, 125],
+    specCost: 220,
+    overchargeBaseCost: 240,
+    baseStats: {
+      damage: 18,
+      range: 4.5,
+      fireRate: 1.6,
+      armorPierce: 0.05,
+      critChance: 0.08,
+      critMult: 1.8,
+      aoeRadius: 0,
+      slowFactor: 0,
+      slowDuration: 0,
+    },
+    specs: {
+      eagle_eye: {
+        id: 'eagle_eye',
+        name: 'Olho de Gavião',
+        desc: '+30% alcance, +55% dano e 30% de Crítico (2.4×).',
+        damageMult: 1.55,
+        rangeMult: 1.3,
+        fireRateMult: 1.0,
+        critChance: 0.3,
+        critMult: 2.4,
+        armorPierce: 0.25,
+      },
+      rapid_fire: {
+        id: 'rapid_fire',
+        name: 'Rajada de Repetição',
+        desc: '+85% cadência de tiro e rajada contínua letal.',
+        damageMult: 1.25,
+        rangeMult: 1.08,
+        fireRateMult: 1.85,
+        critChance: 0.14,
+        critMult: 1.8,
+        armorPierce: 0.15,
+      },
+    },
+  },
+  bacamarte: {
+    id: 'bacamarte',
+    name: 'Bacamarteiro / Morteiro',
+    shortName: 'Bacamarte',
+    shortcut: '2',
+    icon: '💥',
+    description: 'Explosão em área com fumaça densa contra grupos.',
+    damageType: 'explosive',
+    auraColor: 0xe84a27,
+    cssColor: '#e84a27',
+    cost: 90,
+    upgradeCosts: [105, 165],
+    specCost: 270,
+    overchargeBaseCost: 280,
+    baseStats: {
+      damage: 36,
+      range: 4.15,
+      fireRate: 0.64,
+      armorPierce: 0.25,
+      aoeRadius: 1.95,
+      slowFactor: 0,
+      slowDuration: 0,
+      burnDps: 0,
+      burnDuration: 0,
+    },
+    specs: {
+      wild_powder: {
+        id: 'wild_powder',
+        name: 'Pólvora Brava',
+        desc: '+60% dano explosivo e +35% raio de impacto.',
+        damageMult: 1.6,
+        rangeMult: 1.12,
+        fireRateMult: 1.1,
+        aoeMult: 1.35,
+      },
+      living_ember: {
+        id: 'living_ember',
+        name: 'Brasa Viva',
+        desc: 'Incendeia o bando causando queimadura contínua em área.',
+        damageMult: 1.3,
+        rangeMult: 1.1,
+        fireRateMult: 1.15,
+        aoeMult: 1.15,
+        burnFactor: 0.45,
+        burnDuration: 3.6,
+      },
+    },
+  },
+  lacador: {
+    id: 'lacador',
+    name: 'Laçador / Espinhos',
+    shortName: 'Laçador',
+    shortcut: '3',
+    icon: '🌵',
+    description: 'Dano leve e reduz a velocidade dos invasores no trecho.',
+    damageType: 'control',
+    auraColor: 0x36c2b4,
+    cssColor: '#36c2b4',
+    cost: 70,
+    upgradeCosts: [80, 130],
+    specCost: 225,
+    overchargeBaseCost: 230,
+    baseStats: {
+      damage: 12,
+      range: 3.7,
+      fireRate: 0.98,
+      armorPierce: 0.2,
+      aoeRadius: 1.55,
+      slowFactor: 0.38,
+      slowDuration: 2.5,
+      stunDuration: 0,
+      bleedDps: 0,
+    },
+    specs: {
+      mandacaru_thorn: {
+        id: 'mandacaru_thorn',
+        name: 'Espinho de Mandacaru',
+        desc: '55% de lentidão + sangramento perfurante contínuo.',
+        damageMult: 1.5,
+        rangeMult: 1.15,
+        fireRateMult: 1.15,
+        slowFactor: 0.56,
+        slowDuration: 3.2,
+        bleedFactor: 0.65,
+      },
+      lasso_net: {
+        id: 'lasso_net',
+        name: 'Rede de Laço',
+        desc: 'Raio maior de controle e imobiliza brevemente os alvos.',
+        damageMult: 1.25,
+        rangeMult: 1.2,
+        fireRateMult: 1.05,
+        aoeMult: 1.35,
+        slowFactor: 0.48,
+        slowDuration: 3.0,
+        stunDuration: 0.62,
+      },
+    },
+  },
+  canhao: {
+    id: 'canhao',
+    name: 'Canhão / Foguetão',
+    shortName: 'Canhão',
+    shortcut: '4',
+    icon: '🚀',
+    description: 'Dano massivo e perfurante contra blindados e chefes.',
+    damageType: 'pierce',
+    auraColor: 0xb44cff,
+    cssColor: '#b44cff',
+    cost: 125,
+    upgradeCosts: [145, 220],
+    specCost: 340,
+    overchargeBaseCost: 330,
+    baseStats: {
+      damage: 82,
+      range: 5.05,
+      fireRate: 0.54,
+      armorPierce: 0.55,
+      bossBonus: 1.2,
+      aoeRadius: 0,
+      pierceCount: 1,
+    },
+    specs: {
+      armor_breaker: {
+        id: 'armor_breaker',
+        name: 'Tiro Quebra-Couro',
+        desc: 'Ignora 100% da armadura e causa +40% de bônus em Chefes.',
+        damageMult: 1.72,
+        rangeMult: 1.15,
+        fireRateMult: 1.12,
+        armorPierce: 1.0,
+        bossBonus: 1.45,
+      },
+      cordel_rocket: {
+        id: 'cordel_rocket',
+        name: 'Foguetão de Cordel',
+        desc: 'Perfura até 4 inimigos em linha com explosão final.',
+        damageMult: 1.42,
+        rangeMult: 1.2,
+        fireRateMult: 1.1,
+        armorPierce: 0.85,
+        pierceCount: 4,
+        aoeRadius: 1.25,
+      },
+    },
+  },
+});
+
+export const TOWER_LIST = Object.freeze([
+  TOWER_DEFS.volante,
+  TOWER_DEFS.bacamarte,
+  TOWER_DEFS.lacador,
+  TOWER_DEFS.canhao,
+]);
+
+export const MAX_STANDARD_LEVEL = 3;
+export const MAX_OVERCHARGE_RANK = 5;
+
+export class Tower {
+  constructor({ typeId, cell }) {
+    const def = TOWER_DEFS[typeId];
+    if (!def) throw new Error(`Tipo de torre inválido: ${typeId}`);
+
+    this.id = _nextTowerId++;
+    this.typeId = typeId;
+    this.def = def;
+    this.cell = cell;
+    this.x = cell.x;
+    this.z = cell.z;
+
+    this.level = 1; // 1, 2, 3 (padrão) e 4 (especializada)
+    this.specId = null;
+    this.overchargeRank = 0; // 0..5 patentes extras após especialização
+    this.totalInvested = def.cost;
+    this.targetMode = 'first'; // 'first' | 'strong' | 'close'
+
+    this.cooldown = 0;
+    this.kills = 0;
+    this.totalDamageDealt = 0;
+    this._recoil = 0;
+    this._animTime = Math.random() * 6;
+
+    this.mesh = new THREE.Group();
+    this.mesh.position.set(this.x, 0, this.z);
+    this.mesh.userData.tower = this;
+
+    this.stats = this._computeStats();
+    this._rebuildVisual();
+  }
+
+  _computeStats() {
+    const b = this.def.baseStats;
+    // Escalonamento Nível 1 -> 2 -> 3
+    const lvlDmg = this.level === 1 ? 1.0 : this.level === 2 ? 1.75 : 2.9;
+    const lvlRange = this.level === 1 ? 1.0 : this.level === 2 ? 1.08 : 1.16;
+    const lvlRate = this.level === 1 ? 1.0 : this.level === 2 ? 1.12 : 1.25;
+
+    let damage = b.damage * lvlDmg;
+    let range = b.range * lvlRange;
+    let fireRate = b.fireRate * lvlRate;
+    let armorPierce = b.armorPierce || 0;
+    let critChance = b.critChance || 0;
+    let critMult = b.critMult || 1.5;
+    let aoeRadius = b.aoeRadius || 0;
+    let slowFactor = b.slowFactor ? Math.min(0.52, b.slowFactor + (this.level - 1) * 0.05) : 0;
+    let slowDuration = b.slowDuration ? b.slowDuration + (this.level - 1) * 0.3 : 0;
+    let stunDuration = b.stunDuration || 0;
+    let burnDps = 0;
+    let burnDuration = 0;
+    let bleedDps = 0;
+    let bossBonus = b.bossBonus || 1.0;
+    let pierceCount = b.pierceCount || 1;
+
+    // Aplica Especialização (Nível 4)
+    if (this.specId && this.def.specs[this.specId]) {
+      const sp = this.def.specs[this.specId];
+      damage *= sp.damageMult ?? 1.45;
+      range *= sp.rangeMult ?? 1.12;
+      fireRate *= sp.fireRateMult ?? 1.1;
+      if (sp.aoeMult) aoeRadius *= sp.aoeMult;
+      if (sp.aoeRadius !== undefined) aoeRadius = sp.aoeRadius;
+      if (sp.armorPierce !== undefined) armorPierce = sp.armorPierce;
+      if (sp.critChance !== undefined) critChance = sp.critChance;
+      if (sp.critMult !== undefined) critMult = sp.critMult;
+      if (sp.slowFactor !== undefined) slowFactor = sp.slowFactor;
+      if (sp.slowDuration !== undefined) slowDuration = sp.slowDuration;
+      if (sp.stunDuration !== undefined) stunDuration = sp.stunDuration;
+      if (sp.burnFactor) {
+        burnDps = damage * sp.burnFactor;
+        burnDuration = sp.burnDuration || 3.5;
+      }
+      if (sp.bleedFactor) {
+        bleedDps = damage * sp.bleedFactor;
+      }
+      if (sp.bossBonus !== undefined) bossBonus = sp.bossBonus;
+      if (sp.pierceCount !== undefined) pierceCount = sp.pierceCount;
+    }
+
+    // Aplica Patentes de Sobrecarga (★1..★5) para acompanhar níveis 30–100
+    if (this.overchargeRank > 0) {
+      const ocDmg = Math.pow(1.48, this.overchargeRank);
+      damage *= ocDmg;
+      range *= 1 + this.overchargeRank * 0.04;
+      fireRate *= 1 + this.overchargeRank * 0.06;
+      if (burnDps > 0) burnDps *= ocDmg;
+      if (bleedDps > 0) bleedDps *= ocDmg;
+    }
+
+    return {
+      damage: Math.round(damage),
+      range: Number(range.toFixed(2)),
+      fireRate: Number(fireRate.toFixed(2)),
+      armorPierce,
+      critChance,
+      critMult,
+      aoeRadius: Number(aoeRadius.toFixed(2)),
+      slowFactor,
+      slowDuration,
+      stunDuration,
+      burnDps: Math.round(burnDps),
+      burnDuration,
+      bleedDps: Math.round(bleedDps),
+      bossBonus,
+      pierceCount,
+    };
+  }
+
+  getNextUpgradeCost() {
+    if (this.level < MAX_STANDARD_LEVEL) {
+      return this.def.upgradeCosts[this.level - 1];
+    }
+    return null;
+  }
+
+  canSpecialize() {
+    return this.level === MAX_STANDARD_LEVEL && !this.specId;
+  }
+
+  getSpecializationCost() {
+    return this.def.specCost;
+  }
+
+  canOvercharge() {
+    return Boolean(this.specId) && this.overchargeRank < MAX_OVERCHARGE_RANK;
+  }
+
+  getOverchargeCost() {
+    if (!this.canOvercharge()) return null;
+    return Math.round(this.def.overchargeBaseCost * Math.pow(1.42, this.overchargeRank));
+  }
+
+  getSellValue() {
+    return Math.round(this.totalInvested * 0.7);
+  }
+
+  getRankLabel() {
+    if (this.specId) {
+      const sp = this.def.specs[this.specId];
+      const stars = this.overchargeRank > 0 ? ` ${'★'.repeat(this.overchargeRank)}` : '';
+      return `${sp.name}${stars}`;
+    }
+    return `Nível ${this.level}`;
+  }
+
+  upgrade() {
+    const cost = this.getNextUpgradeCost();
+    if (cost === null) return false;
+    this.level += 1;
+    this.totalInvested += cost;
+    this.stats = this._computeStats();
+    this._rebuildVisual();
+    return true;
+  }
+
+  specialize(specId) {
+    if (!this.canSpecialize() || !this.def.specs[specId]) return false;
+    this.specId = specId;
+    this.level = 4;
+    this.totalInvested += this.def.specCost;
+    this.stats = this._computeStats();
+    this._rebuildVisual();
+    return true;
+  }
+
+  overcharge() {
+    const cost = this.getOverchargeCost();
+    if (cost === null) return false;
+    this.overchargeRank += 1;
+    this.totalInvested += cost;
+    this.stats = this._computeStats();
+    this._rebuildVisual();
+    return true;
+  }
+
+  _rebuildVisual() {
+    while (this.mesh.children.length > 0) {
+      this.mesh.remove(this.mesh.children[0]);
+    }
+
+    const tier = this.level;
+    const scaleBoost = 1 + (tier - 1) * 0.065 + this.overchargeRank * 0.02;
+
+    // Aura colorida no chão (marca registrada da referência!)
+    const aura = createTowerAura(this.def.auraColor, 1.15 + tier * 0.07);
+    this.mesh.add(aura);
+    this._aura = aura;
+
+    const structure = new THREE.Group();
+    structure.scale.setScalar(scaleBoost);
+    this.mesh.add(structure);
+
+    // Base octogonal robusta (evolui visualmente em pedra/madeira/ferro por nível)
+    const baseColors = {
+      volante: [0xb49f80, 0x9b876a, 0x806e58, 0x6b5848],
+      bacamarte: [0x928274, 0x7c6e63, 0x615652, 0x4b4242],
+      lacador: [0x9aa49c, 0x7d8f85, 0x627a72, 0x4b6a64],
+      canhao: [0x746d7a, 0x5d5666, 0x484252, 0x383044],
+    };
+    const bColor = (baseColors[this.typeId] || baseColors.volante)[Math.min(3, tier - 1)];
+
+    const base = createCartoonMesh(
+      new THREE.CylinderGeometry(0.68, 0.84, 0.78 + (tier >= 2 ? 0.14 : 0), 8),
+      bColor,
+      { thickness: 0.052 }
+    );
+    base.position.y = (0.78 + (tier >= 2 ? 0.14 : 0)) / 2;
+    structure.add(base);
+
+    // Ameias / reforços laterais a partir do nível 2
+    const topY = 0.82 + (tier >= 2 ? 0.14 : 0);
+    if (tier >= 2) {
+      const collar = createCartoonMesh(
+        new THREE.CylinderGeometry(0.76, 0.72, 0.24, 8),
+        this.def.auraColor,
+        { thickness: 0.04 }
+      );
+      collar.position.y = topY;
+      structure.add(collar);
+    }
+
+    // Estacas/escudos de reforço no nível 3+
+    if (tier >= 3) {
+      for (let i = 0; i < 4; i++) {
+        const ang = (i * Math.PI) / 2 + Math.PI / 4;
+        const buttress = createCartoonMesh(new THREE.BoxGeometry(0.24, 0.62, 0.24), 0x57483f, {
+          thickness: 0.032,
+        });
+        buttress.position.set(Math.cos(ang) * 0.72, 0.34, Math.sin(ang) * 0.72);
+        structure.add(buttress);
+      }
+    }
+
+    // Torreta rotativa específica de cada arquétipo
+    const turret = new THREE.Group();
+    turret.position.y = topY + (tier >= 2 ? 0.14 : 0.02);
+    structure.add(turret);
+    this._turret = turret;
+    this._floatingCrystal = null;
+
+    if (this.typeId === 'volante') {
+      // Defensor Volante com chapéu de couro e rifle apontado
+      const coat = createCartoonMesh(new THREE.CylinderGeometry(0.22, 0.28, 0.36, 8), 0x8b5a32, {
+        thickness: 0.036,
+      });
+      coat.position.y = 0.18;
+      turret.add(coat);
+
+      const head = createCartoonMesh(new THREE.SphereGeometry(0.22, 9, 7), 0xefc094, {
+        thickness: 0.036,
+      });
+      head.position.y = 0.48;
+      turret.add(head);
+
+      const hat = createCartoonMesh(new THREE.ConeGeometry(0.4, 0.28, 8), tier >= 4 ? 0xd93829 : 0x7a4722, {
+        thickness: 0.036,
+      });
+      hat.position.y = 0.72;
+      turret.add(hat);
+
+      const rifle = createCartoonMesh(
+        new THREE.BoxGeometry(0.11, 0.11, 0.85 + (tier >= 3 ? 0.25 : 0)),
+        0x36312f,
+        { thickness: 0.026 }
+      );
+      rifle.position.set(0.24, 0.36, 0.38);
+      turret.add(rifle);
+    } else if (this.typeId === 'bacamarte') {
+      // Morteiro / Bacamarte robusto apontado para cima
+      const barrel = createCartoonMesh(
+        new THREE.CylinderGeometry(0.36, 0.46, 0.74 + (tier >= 3 ? 0.14 : 0), 10),
+        0x383232,
+        { thickness: 0.048 }
+      );
+      barrel.position.set(0, 0.38, 0.08);
+      barrel.rotation.x = 0.28;
+      turret.add(barrel);
+
+      const muzzle = createCartoonMesh(new THREE.CylinderGeometry(0.22, 0.22, 0.1, 10), 0xff6233, {
+        thickness: 0,
+        emissive: 0xff4518,
+        emissiveIntensity: 0.7,
+      });
+      muzzle.position.set(0, 0.72, 0.2);
+      muzzle.rotation.x = 0.28;
+      turret.add(muzzle);
+    } else if (this.typeId === 'lacador') {
+      // Totem de espinhos/corda com cristal ciano flutuante (homenagem à torre azul da referência)
+      const ring = createCartoonMesh(new THREE.TorusGeometry(0.44, 0.09, 6, 8), 0x5c7c40, {
+        thickness: 0.032,
+      });
+      ring.rotation.x = Math.PI / 2;
+      ring.position.y = 0.12;
+      turret.add(ring);
+
+      const crystal = createCartoonMesh(
+        new THREE.OctahedronGeometry(0.38 + (tier >= 3 ? 0.08 : 0), 0),
+        0x5be3d4,
+        { thickness: 0.042, emissive: 0x26b5a5, emissiveIntensity: 0.4 }
+      );
+      crystal.scale.set(0.85, 1.3, 0.85);
+      crystal.position.y = 0.58;
+      turret.add(crystal);
+      this._floatingCrystal = crystal;
+    } else {
+      // Canhão do Sertão / Foguetão pesado com cristal/pólvora roxa
+      const cradle = createCartoonMesh(new THREE.BoxGeometry(0.6, 0.34, 0.65), 0x4b4254, {
+        thickness: 0.038,
+      });
+      cradle.position.y = 0.18;
+      turret.add(cradle);
+
+      const cannon = createCartoonMesh(
+        new THREE.CylinderGeometry(0.22, 0.3, 1.05 + (tier >= 3 ? 0.22 : 0), 9),
+        0x2e2a34,
+        { thickness: 0.045 }
+      );
+      cannon.rotation.x = Math.PI / 2;
+      cannon.position.set(0, 0.42, 0.32);
+      turret.add(cannon);
+
+      const gem = createCartoonMesh(new THREE.OctahedronGeometry(0.24, 0), 0xd966ff, {
+        thickness: 0.03,
+        emissive: 0xb44cff,
+        emissiveIntensity: 0.55,
+      });
+      gem.position.set(0, 0.72, -0.08);
+      turret.add(gem);
+      this._floatingCrystal = gem;
+    }
+
+    // Coroa dourada de Patente de Sobrecarga (★1..★5)
+    if (this.overchargeRank > 0) {
+      const halo = new THREE.Mesh(
+        new THREE.TorusGeometry(0.62, 0.055, 6, 16),
+        getToonMaterial(0xffd54f, { emissive: 0xffb300, emissiveIntensity: 0.65 })
+      );
+      halo.rotation.x = Math.PI / 2;
+      halo.position.y = topY + 0.92;
+      structure.add(halo);
+      this._overchargeHalo = halo;
+    } else {
+      this._overchargeHalo = null;
+    }
+
+    // Anel sutil de seleção (visível apenas quando selecionada)
+    const selRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.95, 1.12, 24),
+      new THREE.MeshBasicMaterial({
+        color: 0xfff3b0,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.9,
+        depthWrite: false,
+      })
+    );
+    selRing.rotation.x = -Math.PI / 2;
+    selRing.position.y = 0.06;
+    selRing.visible = false;
+    this.mesh.add(selRing);
+    this._selRing = selRing;
+
+    // Anel de alcance da torre selecionada
+    const rangeRing = new THREE.Mesh(
+      new THREE.RingGeometry(this.stats.range - 0.08, this.stats.range, 48),
+      new THREE.MeshBasicMaterial({
+        color: this.def.auraColor,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.55,
+        depthWrite: false,
+      })
+    );
+    rangeRing.rotation.x = -Math.PI / 2;
+    rangeRing.position.y = 0.05;
+    rangeRing.visible = false;
+    this.mesh.add(rangeRing);
+    this._rangeRing = rangeRing;
+
+    // Marca todas as sub-meshes com referência à torre para raycasting de seleção
+    this.mesh.traverse((child) => {
+      child.userData.tower = this;
+    });
+  }
+
+  setSelected(selected, rangeMultiplier = 1.0) {
+    if (this._selRing) this._selRing.visible = selected;
+    if (this._rangeRing) {
+      this._rangeRing.visible = selected;
+      this._rangeRing.scale.setScalar(rangeMultiplier);
+    }
+  }
+
+  triggerRecoil() {
+    this._recoil = 1.0;
+  }
+
+  updateVisual(dt) {
+    this._animTime += dt;
+    if (this._aura) {
+      const pulse = 1 + Math.sin(this._animTime * 3.2) * 0.04;
+      this._aura.scale.set(pulse, 1, pulse);
+    }
+    if (this._floatingCrystal) {
+      this._floatingCrystal.rotation.y += dt * 1.8;
+      this._floatingCrystal.position.y = (this.typeId === 'lacador' ? 0.58 : 0.72) + Math.sin(this._animTime * 3.8) * 0.06;
+    }
+    if (this._overchargeHalo) {
+      this._overchargeHalo.rotation.z += dt * 1.5;
+    }
+    if (this._recoil > 0 && this._turret) {
+      this._recoil = Math.max(0, this._recoil - dt * 6);
+      const kick = 1 + this._recoil * 0.14;
+      this._turret.scale.set(1 / Math.sqrt(kick), kick, 1 / Math.sqrt(kick));
+    } else if (this._turret) {
+      this._turret.scale.set(1, 1, 1);
+    }
+  }
+}

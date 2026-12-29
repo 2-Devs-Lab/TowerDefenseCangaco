@@ -1,0 +1,241 @@
+import * as THREE from 'three';
+import { TOWER_DEFS } from '../entities/Tower.js';
+
+/**
+ * Sistema de prévia de posicionamento e seleção de torres via raycasting:
+ * - Mostra anel de alcance + indicador VERDE (área livre fora da trilha e saldo suficiente)
+ *   ou VERMELHO (inválida ou sem Réis)
+ * - Clique esquerdo constrói torre ou seleciona uma torre já posicionada para upgrade/venda
+ */
+export class GridPlacementSystem {
+  constructor({ canvas, scene, camera, mapBuilder, gameState, eventBus, onPlaceTower, onSelectTower }) {
+    this.canvas = canvas;
+    this.scene = scene;
+    this.camera = camera;
+    this.mapBuilder = mapBuilder;
+    this.gameState = gameState;
+    this.eventBus = eventBus;
+    this.onPlaceTower = onPlaceTower;
+    this.onSelectTower = onSelectTower;
+
+    this.raycaster = new THREE.Raycaster();
+    this.pointerNDC = new THREE.Vector2();
+    this.groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+
+    this.activeTowerType = null;
+    this.rangeMultiplier = 1.0;
+    this.hoveredCell = null;
+    this._towersRef = [];
+    this._pointerDownPos = { x: 0, y: 0 };
+
+    this._buildPreviewMesh();
+    this._bindEvents();
+  }
+
+  setTowersList(towers) {
+    this._towersRef = towers;
+  }
+
+  setRangeMultiplier(mult = 1.0) {
+    this.rangeMultiplier = mult;
+    if (this.activeTowerType) {
+      this._updateRangeRingRadius();
+    }
+  }
+
+  _buildPreviewMesh() {
+    this.previewGroup = new THREE.Group();
+    this.previewGroup.visible = false;
+    this.scene.add(this.previewGroup);
+
+    // Base indicadora verde/vermelha na célula
+    const padGeom = new THREE.CircleGeometry(0.68, 24);
+    padGeom.rotateX(-Math.PI / 2);
+    this.padMat = new THREE.MeshBasicMaterial({
+      color: 0x3ddc64,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false,
+    });
+    this.padMesh = new THREE.Mesh(padGeom, this.padMat);
+    this.padMesh.position.y = 0.06;
+    this.previewGroup.add(this.padMesh);
+
+    // Silhueta ghost da torre
+    const ghostGeom = new THREE.CylinderGeometry(0.55, 0.7, 1.05, 8);
+    this.ghostMat = new THREE.MeshBasicMaterial({
+      color: 0x3ddc64,
+      transparent: true,
+      opacity: 0.48,
+      depthWrite: false,
+    });
+    this.ghostMesh = new THREE.Mesh(ghostGeom, this.ghostMat);
+    this.ghostMesh.position.y = 0.54;
+    this.previewGroup.add(this.ghostMesh);
+
+    // Anel de alcance
+    const ringGeom = new THREE.RingGeometry(0.96, 1.0, 48);
+    ringGeom.rotateX(-Math.PI / 2);
+    this.rangeMat = new THREE.MeshBasicMaterial({
+      color: 0x3ddc64,
+      transparent: true,
+      opacity: 0.6,
+      side: THREE.DoubleSide,
+      depthWrite: false,
+    });
+    this.rangeRing = new THREE.Mesh(ringGeom, this.rangeMat);
+    this.rangeRing.position.y = 0.05;
+    this.previewGroup.add(this.rangeRing);
+
+    const fillGeom = new THREE.CircleGeometry(1.0, 48);
+    fillGeom.rotateX(-Math.PI / 2);
+    this.rangeFillMat = new THREE.MeshBasicMaterial({
+      color: 0x3ddc64,
+      transparent: true,
+      opacity: 0.14,
+      depthWrite: false,
+    });
+    this.rangeFill = new THREE.Mesh(fillGeom, this.rangeFillMat);
+    this.rangeFill.position.y = 0.045;
+    this.previewGroup.add(this.rangeFill);
+  }
+
+  _updateRangeRingRadius() {
+    const def = TOWER_DEFS[this.activeTowerType];
+    if (!def) return;
+    const r = def.baseStats.range * this.rangeMultiplier;
+    this.rangeRing.scale.set(r, 1, r);
+    this.rangeFill.scale.set(r, 1, r);
+  }
+
+  startPlacing(typeId) {
+    if (!TOWER_DEFS[typeId]) return;
+    this.activeTowerType = typeId;
+    this._updateRangeRingRadius();
+    this.onSelectTower?.(null);
+    this.eventBus.emit('placement:mode', { typeId });
+  }
+
+  cancelPlacing() {
+    if (!this.activeTowerType) return;
+    this.activeTowerType = null;
+    this.previewGroup.visible = false;
+    this.eventBus.emit('placement:mode', { typeId: null });
+  }
+
+  _updatePointerNDC(e) {
+    const rect = this.canvas.getBoundingClientRect();
+    this.pointerNDC.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    this.pointerNDC.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+  }
+
+  _raycastGround() {
+    this.raycaster.setFromCamera(this.pointerNDC, this.camera);
+    const hit = new THREE.Vector3();
+    return this.raycaster.ray.intersectPlane(this.groundPlane, hit) ? hit : null;
+  }
+
+  _isValidPlacement(cell) {
+    if (!cell || !cell.buildable || cell.tower) return false;
+    const def = TOWER_DEFS[this.activeTowerType];
+    if (!def) return false;
+    return this.gameState.reis >= def.cost;
+  }
+
+  _refreshPreviewAt(worldHit) {
+    if (!this.activeTowerType || !worldHit) {
+      this.previewGroup.visible = false;
+      this.hoveredCell = null;
+      return;
+    }
+
+    const cell = this.mapBuilder.getCellAtWorld(worldHit.x, worldHit.z);
+    if (!cell) {
+      this.previewGroup.visible = false;
+      this.hoveredCell = null;
+      return;
+    }
+
+    this.hoveredCell = cell;
+    this.previewGroup.visible = true;
+    this.previewGroup.position.set(cell.x, 0, cell.z);
+
+    const valid = this._isValidPlacement(cell);
+    const color = valid ? 0x3ddc64 : 0xe53935;
+    this.padMat.color.setHex(color);
+    this.ghostMat.color.setHex(color);
+    this.rangeMat.color.setHex(color);
+    this.rangeFillMat.color.setHex(color);
+  }
+
+  _bindEvents() {
+    this._onPointerMove = (e) => {
+      this._updatePointerNDC(e);
+      if (this.activeTowerType) {
+        const hit = this._raycastGround();
+        this._refreshPreviewAt(hit);
+      }
+    };
+
+    this._onPointerDown = (e) => {
+      this._pointerDownPos = { x: e.clientX, y: e.clientY };
+      if (e.button === 2 && this.activeTowerType) {
+        // Clique direito cancela modo de construção sem conflitar com arraste longo
+        this._rightDownForCancel = true;
+      }
+    };
+
+    this._onPointerUp = (e) => {
+      const moved = Math.hypot(e.clientX - this._pointerDownPos.x, e.clientY - this._pointerDownPos.y);
+
+      if (e.button === 2 && this._rightDownForCancel) {
+        this._rightDownForCancel = false;
+        if (moved < 6) this.cancelPlacing();
+        return;
+      }
+
+      if (e.button !== 0 || moved > 8) return;
+
+      this._updatePointerNDC(e);
+
+      // 1. Se estiver posicionando torre: tenta construir na célula
+      if (this.activeTowerType) {
+        const hit = this._raycastGround();
+        this._refreshPreviewAt(hit);
+        if (this.hoveredCell && this._isValidPlacement(this.hoveredCell)) {
+          const placed = this.onPlaceTower?.(this.activeTowerType, this.hoveredCell);
+          if (placed && !e.shiftKey) {
+            this.cancelPlacing();
+          } else {
+            this._refreshPreviewAt(hit);
+          }
+        }
+        return;
+      }
+
+      // 2. Caso contrário: tenta selecionar uma torre posicionada via raycast
+      this.raycaster.setFromCamera(this.pointerNDC, this.camera);
+      const towerMeshes = this._towersRef.map((t) => t.mesh);
+      const hits = this.raycaster.intersectObjects(towerMeshes, true);
+      if (hits.length > 0) {
+        const tower = hits[0].object.userData?.tower || null;
+        this.onSelectTower?.(tower);
+        return;
+      }
+
+      // Clique no vazio fecha painel de torre
+      this.onSelectTower?.(null);
+    };
+
+    this.canvas.addEventListener('pointermove', this._onPointerMove);
+    this.canvas.addEventListener('pointerdown', this._onPointerDown);
+    this.canvas.addEventListener('pointerup', this._onPointerUp);
+  }
+
+  dispose() {
+    this.canvas.removeEventListener('pointermove', this._onPointerMove);
+    this.canvas.removeEventListener('pointerdown', this._onPointerDown);
+    this.canvas.removeEventListener('pointerup', this._onPointerUp);
+    this.scene.remove(this.previewGroup);
+  }
+}
