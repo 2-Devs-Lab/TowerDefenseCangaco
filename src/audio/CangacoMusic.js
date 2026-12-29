@@ -1,5 +1,5 @@
 /**
- * Composição original de baião/xote para o Volante do Sertão (issue #81).
+ * Composição original de baião/xote para o Lampião Defense (issue #81).
  *
  * Tema instrumental criado para o jogo, sem nenhuma melodia de terceiros:
  * modo mixolídio de Ré (Ré Mi Fá# Sol Lá Si Dó), o som "nordestino" da
