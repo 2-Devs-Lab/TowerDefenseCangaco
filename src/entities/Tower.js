@@ -1,9 +1,5 @@
 import * as THREE from 'three';
-import {
-  createCartoonMesh,
-  createTowerAura,
-  getToonMaterial,
-} from '../scene/ToonMaterials.js';
+import { createCartoonMesh, createTowerAura, getToonMaterial } from '../scene/ToonMaterials.js';
 import {
   getStoneMasonryTexture,
   getWoodPlanksTexture,
@@ -438,10 +434,14 @@ export class Tower {
 
     // Corpo principal de alvenaria texturizada
     const bodyHeight = 0.68 + (tier >= 2 ? 0.14 : 0);
-    const base = createCartoonMesh(new THREE.CylinderGeometry(0.68, 0.78, bodyHeight, 8), 0xffffff, {
-      thickness: 0.05,
-      map: stoneTex,
-    });
+    const base = createCartoonMesh(
+      new THREE.CylinderGeometry(0.68, 0.78, bodyHeight, 8),
+      0xffffff,
+      {
+        thickness: 0.05,
+        map: stoneTex,
+      }
+    );
     base.position.y = 0.22 + bodyHeight / 2;
     structure.add(base);
 
@@ -486,7 +486,8 @@ export class Tower {
     // Detalhes de evolução Nível 2 e 3 nos pés da torre (barris de pólvora, sacos de areia, contrafortes)
     if (tier >= 2) {
       for (const side of [-1, 1]) {
-        const propColor = this.typeId === 'bacamarte' ? 0x6e3b1f : this.typeId === 'lacador' ? 0x4f9134 : 0x9b8768;
+        const propColor =
+          this.typeId === 'bacamarte' ? 0x6e3b1f : this.typeId === 'lacador' ? 0x4f9134 : 0x9b8768;
         const prop = createCartoonMesh(
           this.typeId === 'bacamarte'
             ? new THREE.CylinderGeometry(0.16, 0.16, 0.34, 8)
@@ -512,6 +513,7 @@ export class Tower {
     // Torreta rotativa rica e animada por arquétipo
     const turret = new THREE.Group();
     turret.position.y = topY + 0.16;
+    this._turretBaseY = turret.position.y;
     structure.add(turret);
     this._turret = turret;
     this._floatingCrystal = null;
@@ -525,9 +527,13 @@ export class Tower {
       coat.position.y = 0.2;
       turret.add(coat);
 
-      const scarf = createCartoonMesh(new THREE.TorusGeometry(0.2, 0.055, 6, 9), tier >= 4 ? 0xf5b942 : 0xd93c2a, {
-        thickness: 0.02,
-      });
+      const scarf = createCartoonMesh(
+        new THREE.TorusGeometry(0.2, 0.055, 6, 9),
+        tier >= 4 ? 0xf5b942 : 0xd93c2a,
+        {
+          thickness: 0.02,
+        }
+      );
       scarf.rotation.x = Math.PI / 2;
       scarf.position.y = 0.38;
       turret.add(scarf);
@@ -539,15 +545,23 @@ export class Tower {
       head.position.y = 0.54;
       turret.add(head);
 
-      const hatBrim = createCartoonMesh(new THREE.CylinderGeometry(0.38, 0.4, 0.06, 10), tier >= 4 ? 0xa82820 : 0x734220, {
-        thickness: 0.03,
-      });
+      const hatBrim = createCartoonMesh(
+        new THREE.CylinderGeometry(0.38, 0.4, 0.06, 10),
+        tier >= 4 ? 0xa82820 : 0x734220,
+        {
+          thickness: 0.03,
+        }
+      );
       hatBrim.position.y = 0.72;
       turret.add(hatBrim);
 
-      const hatTop = createCartoonMesh(new THREE.ConeGeometry(0.24, 0.24, 8), tier >= 4 ? 0xc63628 : 0x7d4924, {
-        thickness: 0.03,
-      });
+      const hatTop = createCartoonMesh(
+        new THREE.ConeGeometry(0.24, 0.24, 8),
+        tier >= 4 ? 0xc63628 : 0x7d4924,
+        {
+          thickness: 0.03,
+        }
+      );
       hatTop.position.y = 0.84;
       turret.add(hatTop);
 
@@ -602,9 +616,13 @@ export class Tower {
       turret.add(muzzle);
     } else if (this.typeId === 'lacador') {
       // Totem de Mandacaru + Laço de Corda Giratório + Cristal Ciano (homenagem à torre azul da referência)
-      const cactusCore = createCartoonMesh(new THREE.CylinderGeometry(0.22, 0.28, 0.42, 8), 0x4c9134, {
-        thickness: 0.032,
-      });
+      const cactusCore = createCartoonMesh(
+        new THREE.CylinderGeometry(0.22, 0.28, 0.42, 8),
+        0x4c9134,
+        {
+          thickness: 0.032,
+        }
+      );
       cactusCore.position.y = 0.22;
       turret.add(cactusCore);
 
@@ -731,13 +749,22 @@ export class Tower {
     }
     if (this._floatingCrystal) {
       this._floatingCrystal.rotation.y += dt * 1.8;
-      this._floatingCrystal.position.y = (this.typeId === 'lacador' ? 0.72 : 0.78) + Math.sin(this._animTime * 3.8) * 0.06;
+      this._floatingCrystal.position.y =
+        (this.typeId === 'lacador' ? 0.72 : 0.78) + Math.sin(this._animTime * 3.8) * 0.06;
     }
     if (this._lassoRing) {
       this._lassoRing.rotation.z += dt * 3.2;
     }
     if (this._overchargeHalo) {
       this._overchargeHalo.rotation.z += dt * 1.5;
+    }
+    if (this._turret && this._turretBaseY !== undefined) {
+      // Defensor/torreta respira de leve (vida ambiente), sem sair do lugar.
+      const reduced =
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      this._turret.position.y =
+        this._turretBaseY + (reduced ? 0 : Math.sin(this._animTime * 2.1 + this.x) * 0.018);
     }
     if (this._recoil > 0 && this._turret) {
       this._recoil = Math.max(0, this._recoil - dt * 6);
