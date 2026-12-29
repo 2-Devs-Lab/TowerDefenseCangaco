@@ -7,10 +7,11 @@ import { getModifierForLevel, getRegionalBossConfig } from './Modifiers.js';
  * totalizando 1.000 ondas sem arrays manuais fixos.
  *
  * Regras:
- * - Ondas 1–4: pressão crescente desde o início, com blindados já na onda 3.
- * - Onda 5: Chefe de Bando + escolta (e Carro de Boi do meio da campanha em diante).
- * - Ondas 6–9: combinações táticas densas, subchefes e Carros de Boi.
- * - Onda 10: clímax com chefes, escolta pesada e Carros de Boi.
+ * - Ondas 1–4: pressão crescente desde o início, com blindados já na onda 3
+ *   e Carro de Boi nas ondas intermediárias do meio da campanha em diante.
+ * - Onda 5: Chefe de Bando + escolta + Carro de Boi.
+ * - Ondas 6–9: combinações táticas densas, subchefes e comboios de Carros de Boi.
+ * - Onda 10: clímax com chefes, escolta pesada e o maior comboio de bois.
  * Dificuldade extrema progressiva (issue #77): quantidade, HP, velocidade e
  * composição obrigam construir mais torres e evoluir durante as ondas.
  */
@@ -39,22 +40,37 @@ export function generateWavesForLevel(level, routeCount = 1, options = {}) {
     const baseCount = Math.round((7 + wave * 2.4 + levelDensity) * densityMultiplier);
     const baseInterval =
       Math.max(0.26, 0.88 - wave * 0.05 - Math.min(0.22, L * 0.0022)) * intervalMultiplier;
-    // Carros de Boi: transporte lento e muito resistente; ao cair, 4 cangaceiros descem.
-    const cartCount =
-      L < 8
-        ? 0
-        : wave === 10
-          ? 1 + Math.floor(L / 35)
-          : wave === 9
-            ? 1 + Math.floor(L / 50)
-            : wave === 6 || wave === 7
-              ? 1
-              : wave === 5 && L >= 30
-                ? 1
-                : 0;
+    // Carros de Boi (issue #80): estreia no nível 5 e viram presença constante
+    // das hordas — ondas intermediárias, comboios de 2+ no meio/fim da
+    // campanha e o maior comboio no clímax. Transporte lento e muito
+    // resistente; ao cair, 4 cangaceiros descem e seguem a pé.
+    const cartCount = (() => {
+      if (L < 5) return 0;
+      switch (wave) {
+        case 3:
+          return L >= 40 ? 1 : 0;
+        case 4:
+          return L >= 25 ? 1 : 0;
+        case 5:
+          return L >= 70 ? 2 : L >= 8 ? 1 : 0;
+        case 6:
+          return L >= 55 ? 2 : L >= 8 ? 1 : 0;
+        case 7:
+          return L >= 45 ? 2 : L >= 6 ? 1 : 0;
+        case 8:
+          return L >= 75 ? 2 : L >= 20 ? 1 : 0;
+        case 9:
+          return L >= 90 ? 4 : L >= 80 ? 3 : L >= 35 ? 2 : 1;
+        case 10:
+          return L >= 65 ? 3 : L >= 30 ? 2 : 1;
+        default:
+          return 0;
+      }
+    })();
     const pushCarts = (delay = 1.2) => {
       if (cartCount <= 0) return;
-      pushGroup('carro_boi', cartCount, 3.2, delay, {
+      // Comboio espaçado: os bois vêm em fila, sem empilhar num alvo só.
+      pushGroup('carro_boi', cartCount, 2.8, delay, {
         riderStats: computeEnemyStats('cabra', L, wave, modifier),
       });
     };
@@ -86,10 +102,12 @@ export function generateWavesForLevel(level, routeCount = 1, options = {}) {
       pushGroup('cabra', Math.round(baseCount * 0.55), baseInterval * 0.9, 0);
       pushGroup('rifle', rifleCount, baseInterval * 1.15, 0.8);
       pushGroup('coiteiro', Math.max(2, Math.round(baseCount * 0.22)), baseInterval * 0.7, 0.6);
+      pushCarts(1.2);
     } else if (wave === 4) {
       // Onda de velocidade (Coiteiros)
       pushGroup('coiteiro', Math.round(baseCount * 0.62), baseInterval * 0.68, 0);
       pushGroup('cabra', Math.round(baseCount * 0.45), baseInterval * 0.85, 0.9);
+      pushCarts(1.2);
     } else if (wave === 5) {
       // Mini-chefe: Chefe de Bando + escolta
       pushGroup('cabra', Math.round(baseCount * 0.45), baseInterval * 0.85, 0);
@@ -114,6 +132,7 @@ export function generateWavesForLevel(level, routeCount = 1, options = {}) {
       if (L >= 15 && prng.chance(0.85)) {
         pushGroup('chefe_bando', 1, 1.0, 1.0, { bossTitle: 'Subchefe de Bando' });
       }
+      pushCarts(1.0);
     } else if (wave === 9) {
       pushGroup('rifle', Math.round(baseCount * 0.52), baseInterval * 0.88, 0);
       pushGroup('cabra', Math.round(baseCount * 0.5), baseInterval * 0.72, 0.6);
