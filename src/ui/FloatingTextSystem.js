@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { projectWorldToScreen } from '../utils/MathUtils.js';
+import { popScale } from '../utils/Juice.js';
 
 /**
  * Números flutuantes estilizados estilo cordel (-42, CRIT!, +12 Réis, ESCUDO) — TASK-12.4.
@@ -18,6 +19,11 @@ export class FloatingTextSystem {
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
     eventBus.on('vfx:floatText', (payload) => this.spawn(payload));
+  }
+
+  /** Qualidade adaptativa: teto de números simultâneos. */
+  setQuality(maxItems) {
+    if (Number.isFinite(maxItems) && maxItems > 0) this.maxItems = Math.round(maxItems);
   }
 
   spawn({ x, y = 1.5, z, text, kind = 'dmg' }) {
@@ -62,6 +68,9 @@ export class FloatingTextSystem {
       item.el.style.left = `${scr.x}px`;
       item.el.style.top = `${scr.y}px`;
       item.el.style.opacity = `${Math.max(0, 1 - t * t)}`;
+      // Pop elástico na entrada, assentando suave (issue #95).
+      const pop = this.reducedMotion ? 1 : popScale(item.age, 0.28, 0.35);
+      item.el.style.transform = `translate(-50%, -100%) scale(${pop.toFixed(3)})`;
     }
   }
 
