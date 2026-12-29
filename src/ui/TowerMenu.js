@@ -44,21 +44,17 @@ export class TowerMenu {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = `tower-card ${locked ? 'locked' : ''}`;
-      btn.title = locked
-        ? `${def.name} — bloqueado. ${def.unlockLabel} para liberar grátis ou compre no acampamento por ${def.unlockCreditCost} créditos.`
-        : `${def.name} — ${def.description}`;
+      // Na fase, bloqueado mostra só o cadeado: custo e meta moram no acampamento.
+      btn.title = locked ? `${def.name} — bloqueado` : `${def.name} — ${def.description}`;
       btn.setAttribute(
         'aria-label',
-        locked
-          ? `${def.name}, bloqueado. ${def.unlockLabel} para liberar grátis ou compre por ${def.unlockCreditCost} créditos.`
-          : `Posicionar ${def.name}, ${def.cost} Réis`
+        locked ? `${def.name}, bloqueado` : `Posicionar ${def.name}, ${def.cost} Réis`
       );
       btn.innerHTML = `
         <span class="hero-portrait" style="background:${def.cssColor}" aria-hidden="true">${def.icon}${locked ? '<span class="lock-badge">🔒</span>' : ''}</span>
         <span class="hero-card-body">
           <span class="tower-name">${def.shortName}</span>
-          <span class="tower-cost">${locked ? `🏅 ${def.unlockLabel}` : `🪙 ${def.cost} Réis`}</span>
-          ${locked ? `<span class="tower-credit-cost">🎖️ ${def.unlockCreditCost.toLocaleString('pt-BR')} créditos</span>` : ''}
+          <span class="tower-cost">${locked ? '🔒 Bloqueado' : `🪙 ${def.cost} Réis`}</span>
         </span>
         <span class="tower-shortcut">${def.shortcut}</span>
       `;
