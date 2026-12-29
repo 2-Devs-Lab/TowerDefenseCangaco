@@ -77,8 +77,20 @@ export class CoopClient {
     return true;
   }
 
+  /**
+   * Ressincroniza ao voltar do tab/foco (issue #92): reconecta o SSE e
+   * o servidor reenvia o snapshot completo — pausa, velocidade, torres,
+   * vidas e onda voltam a bater com o bando sem duplicar relatos
+   * (abates/vazamentos são deduplicados no servidor pelo id do inimigo).
+   */
+  resync() {
+    if (!this.code) return false;
+    return this.connect(this.code);
+  }
+
   disconnect() {
     this.eventSource?.close();
     this.eventSource = null;
+    this.code = null;
   }
 }
