@@ -184,7 +184,9 @@ export class AuthRankingModal {
         if (res.data.progress) {
           this.saveManager.applyCloudProgress(res.data.progress);
         }
-        await this.apiClient.syncProgress(this.saveManager.exportForCloud());
+        if (!this.saveManager.data.settings.freePlayUnlocked) {
+          await this.apiClient.syncProgress(this.saveManager.exportForCloud());
+        }
         this.onAuthChanged?.(res.data.user);
         this._renderAccount();
       });
@@ -230,7 +232,10 @@ export class AuthRankingModal {
       }));
       slot.outerHTML = this._renderHistorySection(normalized, 'Histórico de Partidas (PostgreSQL)');
     } else {
-      slot.outerHTML = this._renderHistorySection(this.saveManager.data.recentMatches || [], 'Histórico Local');
+      slot.outerHTML = this._renderHistorySection(
+        this.saveManager.data.recentMatches || [],
+        'Histórico Local'
+      );
     }
   }
 
@@ -241,8 +246,13 @@ export class AuthRankingModal {
     const rows = matches
       .slice(0, 15)
       .map((m) => {
-        const dt = m.playedAt ? new Date(m.playedAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '';
-        const status = m.result === 'victory' ? `🏆 Vitória (${'★'.repeat(m.stars)})` : `💀 Derrota (Onda ${m.wavesCleared}/10)`;
+        const dt = m.playedAt
+          ? new Date(m.playedAt).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
+          : '';
+        const status =
+          m.result === 'victory'
+            ? `🏆 Vitória (${'★'.repeat(m.stars)})`
+            : `💀 Derrota (Onda ${m.wavesCleared}/10)`;
         return `
           <tr>
             <td><b>Nv. ${m.level}</b></td>
