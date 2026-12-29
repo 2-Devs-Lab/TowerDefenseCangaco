@@ -130,3 +130,11 @@ Para medir em quais níveis os jogadores abandonam, o cliente envia apenas três
 ## Licença
 
 Este projeto é distribuído sob a licença [MIT](LICENSE). Você pode usar, copiar, modificar e distribuir o código, mantendo o aviso de copyright.
+
+## Estilo Gráfico Cartoon Saturado
+
+A partir do vídeo de referência enviado pelo Ramon, o visual foi empurrado para o **desenho animado saturado** (só princípios de estilo, nenhuma arte copiada; tema sertão/cangaço mantido): paleta chapada e viva na fonte única ([src/scene/Palette.js](src/scene/Palette.js), com tokens `CARTOON_STYLE`), **contorno escuro grosso** consistente em personagens, mobs e props, gradiente toon de 3 bandas e luz mais plana com sombras suaves.
+
+Os **bonecos ficaram mais fofos** — cabeça grande, corpo compacto e largo, arma proporcionalmente maior e legível, sempre fora do corpo com as mãos nas pegadas — e os **mobs mais redondos e coloridos por tipo**. O **mapa virou desenho**: fundo liso saturado por bioma sob céu vivo, **caminho de pedra claro, largo e sinuoso** com bordas grossas em nanquim e calçamento desenhado, decoração cartoon concentrada nas bordas e pouco ruído no miolo, com leitura instantânea no solo e no coop maior.
+
+O **menu de início/acampamento** ficou cartunesco: cenário colorido do sertão com sol, nuvens, morros e mandacarus, título grande, **botão verde gigante JOGAR** e **botões redondos** embaixo (Armaria, Conquistas, Ranking, Conta, Como jogar, Música e Som), mantendo todas as funções. As **cartas laterais** mostram retrato grande, preço em faixa, **cadeado amarelo** e preço em créditos nos bloqueados; a **HUD** ficou simples, com coração/vidas, Réis, onda e acelerar em destaque.
