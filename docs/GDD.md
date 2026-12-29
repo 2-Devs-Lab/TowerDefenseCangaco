@@ -1,6 +1,6 @@
-# Game Design Document (GDD) — Volante do Sertão
+# Game Design Document (GDD) — Lampião Defense
 
-**Título:** Volante do Sertão *(alternativo: Trincheira da Caatinga)*  
+**Título:** Lampião Defense *(alternativo: Trincheira da Caatinga)*  
 **Gênero:** Tower Defense 3D Isométrico  
 **Plataforma:** Web (Three.js, com empacotamento para arquivo único HTML)  
 **Idioma:** Português do Brasil (PT-BR)  
