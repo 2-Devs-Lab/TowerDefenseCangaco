@@ -50,6 +50,7 @@ export class CombatSystem {
       if ((tower.stats.healPerSec || 0) > 0 && this.gameState) {
         const healed = this.gameState.healVillage(tower.stats.healPerSec * dt);
         if (healed > 0) {
+          this.eventBus.emit('coop:heal', { ownerId: tower.ownerId || null, amount: healed });
           this.eventBus.emit('vfx:floatText', {
             x: tower.x,
             y: 1.9,
@@ -122,7 +123,7 @@ export class CombatSystem {
             false
           );
           this.soundManager?.playShoot('volante');
-          this._powerDamage(target, r.damage, { armorPierce: 0.2 });
+          this._powerDamage(target, r.damage, { armorPierce: 0.2, ownerId: r.ownerId });
         }
       }
       if (r.timer <= 0) this._reinforcement = null;
@@ -139,7 +140,7 @@ export class CombatSystem {
           const d = Math.hypot(e.mesh.position.x - fire.x, e.mesh.position.z - fire.z);
           if (d <= fire.radius) {
             e.applyBurn(fire.dps, 1.2);
-            this._powerDamage(e, fire.dps * 0.5, { armorPierce: 0.4 });
+            this._powerDamage(e, fire.dps * 0.5, { armorPierce: 0.4, ownerId: fire.ownerId });
           }
         }
       }
@@ -147,7 +148,7 @@ export class CombatSystem {
     }
   }
 
-  _powerDamage(enemy, rawDamage, { armorPierce = 0 } = {}) {
+  _powerDamage(enemy, rawDamage, { armorPierce = 0, ownerId = null } = {}) {
     if (!enemy?.alive) return 0;
     const res = enemy.takeDamage(rawDamage, { damageType: 'explosive', armorPierce });
     const dealt = typeof res === 'object' ? res.dealt : res;
@@ -161,7 +162,7 @@ export class CombatSystem {
         text: `+${earned} Réis`,
         kind: 'coin',
       });
-      this.eventBus.emit('enemy:killed', { enemy, tower: null });
+      this.eventBus.emit('enemy:killed', { enemy, tower: null, ownerId });
     }
     return dealt;
   }
@@ -170,14 +171,14 @@ export class CombatSystem {
    * Aplica um poder comprado (issue #86). `point` é {x,z} para poderes
    * mirados (Dinamite/Fogueira). Retorna quantos inimigos foram atingidos.
    */
-  applyPower(def, enemies, level = 1, point = null) {
+  applyPower(def, enemies, level = 1, point = null, ownerId = null) {
     const alive = enemies.filter((e) => e.alive);
     this.soundManager?.playPower?.(def.id);
     if (def.id === 'chuva_de_balas') {
       const dmg = powerDamage(def, level);
       for (const e of alive) {
         this.vfxSystem.spawnHitSpark(e.mesh.position.x, 1.1, e.mesh.position.z, 0xffe066, true);
-        this._powerDamage(e, e.isBoss ? dmg * 0.55 : dmg, { armorPierce: 0.35 });
+        this._powerDamage(e, e.isBoss ? dmg * 0.55 : dmg, { armorPierce: 0.35, ownerId });
       }
       return alive.length;
     }
@@ -191,6 +192,7 @@ export class CombatSystem {
     }
     if (def.id === 'reforco_volante') {
       this._reinforcement = {
+        ownerId,
         timer: def.durationSec,
         shotTimer: 0,
         shotsPerSec: def.shotsPerSec,
@@ -207,13 +209,14 @@ export class CombatSystem {
         if (d <= def.aoeRadius) {
           hit += 1;
           const falloff = 1 - (d / def.aoeRadius) * 0.35;
-          this._powerDamage(e, dmg * falloff * (e.isBoss ? 0.7 : 1), { armorPierce: 0.5 });
+          this._powerDamage(e, dmg * falloff * (e.isBoss ? 0.7 : 1), { armorPierce: 0.5, ownerId });
         }
       }
       return hit;
     }
     if (def.id === 'fogueira_sao_joao' && point) {
       this._bonfires.push({
+        ownerId,
         x: point.x,
         z: point.z,
         radius: def.aoeRadius,
@@ -384,7 +387,7 @@ export class CombatSystem {
           text: `+${earned} Réis`,
           kind: 'coin',
         });
-        this.eventBus.emit('enemy:killed', { enemy, tower: proj.tower });
+        this.eventBus.emit('enemy:killed', { enemy, tower: proj.tower, ownerId: proj.tower.ownerId || null });
       }
     };
 
