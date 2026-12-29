@@ -208,7 +208,9 @@ class VolanteDoSertaoApp {
               : this.loadLevel(this.gameState.level),
         onLoadLevel: (lvl) => this.startBattleLevel(lvl),
         onNextLevelCamp: (lvl) => this.showCamp(lvl),
-        onExitToCamp: () => (this.coop ? this._coopLeave() : this.showCamp()),
+        onExitToCamp: () => (this.coop ? this._coopConfirmLeave() : this.showCamp()),
+        onTogglePause: () => this._togglePauseRequest(),
+        onSetSpeed: (speed) => this._setSpeedRequest(speed),
         onUsePower: (powerId) => this.usePower(powerId),
         onStartEndless: () => (this.coop ? this._coopStartEndless() : this.startEndless()),
         getEndlessSummary: () => this._endlessSummary(),
@@ -274,7 +276,7 @@ class VolanteDoSertaoApp {
         onJoin: (code) => this._coopJoin(code),
         onReady: () => this._coopAct({ type: 'ready', ready: true }),
         onStart: () => this._coopAct({ type: 'start' }),
-        onLeave: () => this._coopLeave(),
+        onLeave: () => this._coopConfirmLeave(),
         onSetLevel: (level) => this._coopAct({ type: 'set_level', level }),
         onChat: (phraseId) => this._coopAct({ type: 'chat', phraseId }),
         onCopyLink: () => this._coopCopyLink(),
@@ -477,6 +479,17 @@ class VolanteDoSertaoApp {
       true
     );
     window.addEventListener('pagehide', () => this._telemetryAbandonIfUnfinished());
+    // Voltar do tab em coop: ressincroniza com a sala (snapshot novo).
+    // A simulação não parou (relógio de tempo real do motor); o snapshot
+    // só realinha pausa/velocidade/torres/vidas/onda com o bando.
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden && this.coop) this.coopClient.resync();
+    });
+    window.addEventListener('focus', () => {
+      if (this.coop && this.coopClient.eventSource?.readyState === EventSource.CLOSED) {
+        this.coopClient.resync();
+      }
+    });
 
     const initialLevel = Math.min(
       this.saveManager.getUnlockedLevel(),
@@ -1000,6 +1013,40 @@ class VolanteDoSertaoApp {
     this.waveSystem.coopMode = on;
     this.economySystem.externalEconomy = on;
     if (!on) this.waveSystem.endlessWaveFactory = null;
+    // Coop: relógio de tempo real — dar tab não para a simulação (issue #92).
+    this.engine?.setRealtimeCatchUp(on);
+  }
+
+  /** Pausa: no coop é global via servidor (qualquer jogador); solo local. */
+  _togglePauseRequest() {
+    if (!this.coop) {
+      this.gameState.togglePause();
+      return;
+    }
+    if (this.coop.room?.phase !== 'playing') return;
+    this._coopAct({ type: 'set_paused', paused: !this.coop.room.paused });
+  }
+
+  /** Velocidade: no coop vale para o bando inteiro via servidor. */
+  _setSpeedRequest(speed) {
+    if (!this.coop) {
+      this.gameState.setSpeed(speed);
+      this.saveManager.updateSettings({ defaultSpeed: speed });
+      return;
+    }
+    this._coopAct({ type: 'set_speed', speed });
+  }
+
+  /**
+   * Menu em coop (issue #92): confirma antes de sair, porque sair perde
+   * o vínculo com a partida. Cancelar volta ao jogo sem efeito algum.
+   */
+  _coopConfirmLeave() {
+    if (!this.coop) {
+      this.showCamp();
+      return;
+    }
+    this.hud.showCoopLeaveConfirm(() => this._coopLeave());
   }
 
   _openCoop() {
@@ -1077,11 +1124,25 @@ class VolanteDoSertaoApp {
     return true;
   }
 
+  /**
+   * Saída limpa da sala (issue #92): o servidor remove o jogador antes
+   * de limpar o estado local — assim criar/entrar em outra sala não
+   * esbarra no vínculo antigo. Se o servidor recusar, fica na sala.
+   */
   async _coopLeave() {
-    if (this.coop) await this._coopAct({ type: 'leave' });
+    if (this.coop) {
+      const r = await this._coopAct({ type: 'leave' });
+      // 403/404 = já fora da sala no servidor; vínculo já não existe.
+      if (!r.ok && r.status !== 403 && r.status !== 404) {
+        this.hud.showToast('👥 Não deu para sair da sala agora. Tente de novo.');
+        return false;
+      }
+    }
     this.coopClient.disconnect();
     this.coop = null;
+    this._pendingCoopCode = null;
     this.hud.coopContext = null;
+    this.hud.hideCoopLeaveConfirm();
     this.coopPanel.setRoom(null);
     this.coopPanel.hide();
     try {
@@ -1093,6 +1154,7 @@ class VolanteDoSertaoApp {
     }
     this._setCoopMode(false);
     this.showCamp();
+    return true;
   }
 
   async _coopCopyLink() {
@@ -1147,19 +1209,26 @@ class VolanteDoSertaoApp {
       if (!this.coop || !this._shouldReportCoop()) return;
       this._coopAct({ type: 'report_wave_complete', wave });
     });
-    // Velocidade/pausa do dono sincronizam para o bando.
+    // Velocidade/pausa são do bando (issue #92): qualquer jogador muda
+    // pelo servidor e o snapshot aplica em todos. Estes handlers são a
+    // rede de segurança para mudanças locais fora dos botões.
     this.eventBus.on('state:speed', ({ speed }) => {
       if (!this.coop || this._coopApplyingRemote) return;
-      if (this.coop.room?.hostId === this.coop.meId) {
+      if (this.coop.room && this.coop.room.speed !== speed) {
         this._coopAct({ type: 'set_speed', speed });
       }
     });
     this.eventBus.on('state:phase', ({ phase }) => {
       if (!this.coop || this._coopApplyingRemote) return;
-      if (this.coop.room?.hostId !== this.coop.meId) return;
-      if (phase === GAME_PHASE.PAUSED) this._coopAct({ type: 'set_paused', paused: true });
-      if (phase === GAME_PHASE.PLAYING || phase === GAME_PHASE.PREPARING) {
-        if (this.coop.room?.paused) this._coopAct({ type: 'set_paused', paused: false });
+      if (this.coop.room?.phase !== 'playing') return;
+      if (phase === GAME_PHASE.PAUSED && !this.coop.room.paused) {
+        this._coopAct({ type: 'set_paused', paused: true });
+      }
+      if (
+        (phase === GAME_PHASE.PLAYING || phase === GAME_PHASE.PREPARING) &&
+        this.coop.room.paused
+      ) {
+        this._coopAct({ type: 'set_paused', paused: false });
       }
     });
   }
@@ -1316,6 +1385,16 @@ class VolanteDoSertaoApp {
         // Snapshot seguinte carrega a batalha para todos ao mesmo tempo.
         this.hud.showToast('👥 Partida coop iniciada! Preparem a defesa.');
         break;
+      case 'pause_changed':
+        this.hud.showToast(
+          event.paused
+            ? `⏸️ ${event.username} pausou para todos.`
+            : `▶️ ${event.username} retomou a partida.`
+        );
+        break;
+      case 'speed_changed':
+        this.hud.showToast(`⏩ ${event.username} mudou a velocidade para ${event.speed}x.`);
+        break;
       case 'wave_started':
         if (this.waveSystem.currentWaveIndex < event.wave - 1) {
           this.waveSystem.currentWaveIndex = event.wave - 2;
@@ -1434,8 +1513,9 @@ class VolanteDoSertaoApp {
       if (this.screen === 'camp') return;
       if (e.code === 'Space') {
         e.preventDefault();
-        this.gameState.togglePause();
+        this._togglePauseRequest();
       } else if (e.key === 'Escape') {
+        this.hud.hideCoopLeaveConfirm();
         this._powerTargetingId = null;
         this.hud.renderPowerBar(this._powerCooldowns, null);
         this.placementSystem.cancelPlacing();
