@@ -8,3 +8,4 @@ export { TutorialOverlay, TutorialFlow, shouldOfferTutorial } from './Tutorial.j
 export { AchievementsModal } from './AchievementsModal.js';
 export { DailyChallengeCard } from './DailyChallengeCard.js';
 export { CampMenu } from './CampMenu.js';
+export { CoopPanel } from './CoopPanel.js';
