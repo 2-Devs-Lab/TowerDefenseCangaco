@@ -1,12 +1,6 @@
 import * as THREE from 'three';
-import {
-  createCartoonMesh,
-  createContactShadow,
-} from '../scene/ToonMaterials.js';
-import {
-  getFaceTexture,
-  getLeatherTexture,
-} from '../scene/ProceduralTextures.js';
+import { createCartoonMesh, createContactShadow } from '../scene/ToonMaterials.js';
+import { getFaceTexture, getLeatherTexture } from '../scene/ProceduralTextures.js';
 
 let _nextEnemyId = 1;
 const _geomCache = new Map();
@@ -26,7 +20,14 @@ function cachedGeom(key, factory) {
  * - Bornais de couro, cartucheira, peixeira/rifle e estandarte + ombreiras nos Chefes
  */
 export class Enemy {
-  constructor({ typeId, stats, routeIndex = 0, bossTitle = null, ability = null }) {
+  constructor({
+    typeId,
+    stats,
+    routeIndex = 0,
+    bossTitle = null,
+    ability = null,
+    riderStats = null,
+  }) {
     this.id = _nextEnemyId++;
     this.typeId = typeId;
     this.name = bossTitle || stats.name;
@@ -34,6 +35,8 @@ export class Enemy {
     this.isBoss = Boolean(stats.isBoss);
     this.isRegionalBoss = Boolean(stats.isRegionalBoss);
     this.ability = ability;
+    this.stats = stats;
+    this.riderStats = riderStats;
 
     this.maxHp = stats.maxHp;
     this.hp = stats.maxHp;
@@ -73,8 +76,15 @@ export class Enemy {
   }
 
   _buildModel() {
+    if (this.typeId === 'carro_boi') return this._buildOxCartModel();
     const root = new THREE.Group();
-    const s = this.isRegionalBoss ? 1.62 : this.isBoss ? 1.42 : this.typeId === 'coiteiro' ? 0.88 : 1.0;
+    const s = this.isRegionalBoss
+      ? 1.62
+      : this.isBoss
+        ? 1.42
+        : this.typeId === 'coiteiro'
+          ? 0.88
+          : 1.0;
 
     // Sombra oval de contato no chão
     root.add(createContactShadow(0.46 * s, 0.38 * s, 0.42));
@@ -291,7 +301,11 @@ export class Enemy {
 
     // Aba frontal meia-lua virada para cima (marca registrada do cangaço!)
     const frontCrest = createCartoonMesh(
-      cachedGeom('cangaco_crest', () => new THREE.CylinderGeometry(0.32, 0.34, 0.07, 10, 1, false, -Math.PI * 0.45, Math.PI * 0.9)),
+      cachedGeom(
+        'cangaco_crest',
+        () =>
+          new THREE.CylinderGeometry(0.32, 0.34, 0.07, 10, 1, false, -Math.PI * 0.45, Math.PI * 0.9)
+      ),
       pal.hat,
       { thickness: 0.03 }
     );
@@ -303,7 +317,10 @@ export class Enemy {
     const starPositions = this.isBoss ? [-0.14, 0, 0.14] : [0];
     for (const sx of starPositions) {
       const star = createCartoonMesh(
-        cachedGeom('hat_star_v2', () => new THREE.OctahedronGeometry(this.isBoss ? 0.075 : 0.055, 0)),
+        cachedGeom(
+          'hat_star_v2',
+          () => new THREE.OctahedronGeometry(this.isBoss ? 0.075 : 0.055, 0)
+        ),
         0xf7cf47,
         { thickness: 0.015, emissive: 0xd49b1a, emissiveIntensity: 0.35 }
       );
@@ -353,12 +370,247 @@ export class Enemy {
     return root;
   }
 
+  /** Carro de Boi do Bando: boi, carroça de madeira, rodas grandes e 4 cangaceiros em cima. */
+  _buildOxCartModel() {
+    const root = new THREE.Group();
+    root.add(createContactShadow(0.95, 1.25, 0.45));
+    const body = new THREE.Group();
+    root.add(body);
+    this._cartWheels = [];
+    this._cartRiders = [];
+
+    const wood = 0x8f5732;
+    const darkWood = 0x6b3d1e;
+
+    // Carroça: estrado, laterais de ripas e carga coberta
+    const bed = createCartoonMesh(
+      cachedGeom('cart_bed', () => new THREE.BoxGeometry(1.15, 0.16, 1.7)),
+      wood,
+      { thickness: 0.04 }
+    );
+    bed.position.set(0, 0.72, -0.35);
+    body.add(bed);
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 4; i++) {
+        const slat = createCartoonMesh(
+          cachedGeom('cart_slat', () => new THREE.BoxGeometry(0.07, 0.42, 0.16)),
+          darkWood,
+          { thickness: 0.022 }
+        );
+        slat.position.set(side * 0.56, 0.98, -1.05 + i * 0.46);
+        body.add(slat);
+      }
+      const rail = createCartoonMesh(
+        cachedGeom('cart_rail', () => new THREE.BoxGeometry(0.08, 0.09, 1.7)),
+        wood,
+        { thickness: 0.024 }
+      );
+      rail.position.set(side * 0.56, 1.2, -0.35);
+      body.add(rail);
+
+      // Roda grande de madeira com aro e cubo
+      const wheel = new THREE.Group();
+      wheel.position.set(side * 0.66, 0.52, -0.55);
+      const rim = createCartoonMesh(
+        cachedGeom('cart_wheel_rim', () => new THREE.TorusGeometry(0.5, 0.075, 7, 16)),
+        darkWood,
+        { thickness: 0.03 }
+      );
+      rim.rotation.y = Math.PI / 2;
+      wheel.add(rim);
+      for (let i = 0; i < 3; i++) {
+        const spoke = createCartoonMesh(
+          cachedGeom('cart_spoke', () => new THREE.BoxGeometry(0.06, 0.94, 0.06)),
+          wood,
+          { thickness: 0.018 }
+        );
+        spoke.rotation.x = (i * Math.PI) / 3;
+        wheel.add(spoke);
+      }
+      body.add(wheel);
+      this._cartWheels.push(wheel);
+    }
+
+    const cargo = createCartoonMesh(
+      cachedGeom('cart_cargo', () => new THREE.BoxGeometry(0.92, 0.42, 0.8)),
+      0xb98a4e,
+      { thickness: 0.035 }
+    );
+    cargo.position.set(0, 1.0, -0.95);
+    body.add(cargo);
+
+    // Varais ligando a carroça ao boi
+    for (const side of [-1, 1]) {
+      const shaft = createCartoonMesh(
+        cachedGeom('cart_shaft', () => new THREE.CylinderGeometry(0.045, 0.045, 1.5, 6)),
+        darkWood,
+        { thickness: 0.02 }
+      );
+      shaft.rotation.x = Math.PI / 2;
+      shaft.position.set(side * 0.34, 0.78, 0.95);
+      body.add(shaft);
+    }
+
+    // Boi: corpo, cabeça, chifres, orelhas, pernas e rabo
+    const ox = new THREE.Group();
+    ox.position.set(0, 0, 1.55);
+    body.add(ox);
+    const oxBody = createCartoonMesh(
+      cachedGeom('ox_body', () => new THREE.CapsuleGeometry(0.42, 0.75, 5, 9)),
+      0xe8dcc8,
+      { thickness: 0.045 }
+    );
+    oxBody.rotation.x = Math.PI / 2;
+    oxBody.position.y = 0.82;
+    ox.add(oxBody);
+    const patch = createCartoonMesh(
+      cachedGeom('ox_patch', () => new THREE.SphereGeometry(0.3, 8, 6)),
+      0x8a5a36,
+      { thickness: 0.02 }
+    );
+    patch.scale.set(1, 0.75, 1.2);
+    patch.position.set(0.24, 0.95, -0.15);
+    ox.add(patch);
+
+    const oxHead = createCartoonMesh(
+      cachedGeom('ox_head', () => new THREE.BoxGeometry(0.52, 0.55, 0.62)),
+      0xf2e7d3,
+      { thickness: 0.04 }
+    );
+    oxHead.position.set(0, 0.92, 0.78);
+    ox.add(oxHead);
+    const muzzle = createCartoonMesh(
+      cachedGeom('ox_muzzle', () => new THREE.BoxGeometry(0.42, 0.3, 0.24)),
+      0xd9a08a,
+      { thickness: 0.03 }
+    );
+    muzzle.position.set(0, 0.76, 1.12);
+    ox.add(muzzle);
+    for (const side of [-1, 1]) {
+      const horn = createCartoonMesh(
+        cachedGeom('ox_horn', () => new THREE.ConeGeometry(0.07, 0.55, 6)),
+        0xf7ead0,
+        { thickness: 0.02 }
+      );
+      horn.position.set(side * 0.42, 1.28, 0.72);
+      horn.rotation.z = side * -0.9;
+      ox.add(horn);
+      const ear = createCartoonMesh(
+        cachedGeom('ox_ear', () => new THREE.SphereGeometry(0.14, 7, 5)),
+        0xd9c4a3,
+        { thickness: 0.02 }
+      );
+      ear.scale.set(1.3, 0.55, 0.8);
+      ear.position.set(side * 0.36, 1.05, 0.66);
+      ox.add(ear);
+      for (const z of [-0.42, 0.42]) {
+        const leg = createCartoonMesh(
+          cachedGeom('ox_leg', () => new THREE.CapsuleGeometry(0.1, 0.42, 4, 6)),
+          0xe8dcc8,
+          { thickness: 0.028 }
+        );
+        leg.position.set(side * 0.26, 0.34, z);
+        ox.add(leg);
+      }
+    }
+    const yoke = createCartoonMesh(
+      cachedGeom('ox_yoke', () => new THREE.CylinderGeometry(0.06, 0.06, 1.05, 7)),
+      darkWood,
+      { thickness: 0.024 }
+    );
+    yoke.rotation.z = Math.PI / 2;
+    yoke.position.set(0, 1.18, 0.42);
+    ox.add(yoke);
+
+    // Quatro cangaceiros sentados na carroça (descem quando ela é destruída)
+    const riderPositions = [
+      [-0.3, 0.15],
+      [0.3, 0.15],
+      [-0.3, -0.55],
+      [0.3, -0.55],
+    ];
+    const scarfColors = [0xd93c2a, 0xe59c24, 0x2fa8c9, 0xd92626];
+    riderPositions.forEach(([x, z], i) => {
+      const rider = new THREE.Group();
+      rider.position.set(x, 0.82, z);
+      const torso = createCartoonMesh(
+        cachedGeom('cart_rider_torso', () => new THREE.CylinderGeometry(0.17, 0.21, 0.34, 8)),
+        0xffffff,
+        { thickness: 0.03, map: getLeatherTexture('#8e5630') }
+      );
+      torso.position.y = 0.2;
+      rider.add(torso);
+      const scarf = createCartoonMesh(
+        cachedGeom('cart_rider_scarf', () => new THREE.TorusGeometry(0.16, 0.05, 6, 9)),
+        scarfColors[i],
+        { thickness: 0.02 }
+      );
+      scarf.rotation.x = Math.PI / 2;
+      scarf.position.y = 0.38;
+      rider.add(scarf);
+      const head = createCartoonMesh(
+        cachedGeom('cart_rider_head', () => new THREE.SphereGeometry(0.19, 10, 8)),
+        0xffffff,
+        { thickness: 0.032, map: getFaceTexture('cabra') }
+      );
+      head.position.y = 0.56;
+      rider.add(head);
+      const hat = createCartoonMesh(
+        cachedGeom('cart_rider_hat', () => new THREE.CylinderGeometry(0.31, 0.33, 0.06, 10)),
+        0x6b3d1e,
+        { thickness: 0.026 }
+      );
+      hat.position.y = 0.72;
+      hat.rotation.x = -0.12;
+      rider.add(hat);
+      const rifle = createCartoonMesh(
+        cachedGeom('cart_rider_rifle', () => new THREE.BoxGeometry(0.06, 0.08, 0.5)),
+        0x343130,
+        { thickness: 0.016 }
+      );
+      rifle.position.set(0.2, 0.3, 0.18);
+      rider.add(rifle);
+      body.add(rider);
+      this._cartRiders.push(rider);
+    });
+
+    const slowRing = new THREE.Mesh(
+      cachedGeom('slow_ring', () => {
+        const g = new THREE.RingGeometry(0.34, 0.48, 14);
+        g.rotateX(-Math.PI / 2);
+        return g;
+      }),
+      new THREE.MeshBasicMaterial({
+        color: 0x45e0cf,
+        transparent: true,
+        opacity: 0.78,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    slowRing.scale.setScalar(2.1);
+    slowRing.position.y = 0.05;
+    slowRing.visible = false;
+    root.add(slowRing);
+    this._slowRing = slowRing;
+
+    this._bodyGroup = body;
+    this._scaleBase = 1;
+    return root;
+  }
+
   _buildHealthBar() {
-    const width = this.isBoss ? 1.42 : 0.82;
+    const width = this.isBoss || this.typeId === 'carro_boi' ? 1.42 : 0.82;
     const height = this.isBoss ? 0.16 : 0.11;
 
     const group = new THREE.Group();
-    group.position.y = this.isRegionalBoss ? 2.75 : this.isBoss ? 2.38 : 1.66;
+    group.position.y = this.isRegionalBoss
+      ? 2.75
+      : this.isBoss
+        ? 2.38
+        : this.typeId === 'carro_boi'
+          ? 2.15
+          : 1.66;
 
     const bg = new THREE.Mesh(
       new THREE.PlaneGeometry(width + 0.08, height + 0.06),
@@ -380,7 +632,7 @@ export class Enemy {
     this._hpBarGroup = group;
     this._hpFill = fill;
     this._hpBarWidth = width;
-    this._hpBarGroup.visible = this.isBoss;
+    this._hpBarGroup.visible = this.isBoss || this.typeId === 'carro_boi';
   }
 
   updateHealthBarVisual(camera) {
@@ -549,7 +801,10 @@ export class Enemy {
 
     // Animação articulada de pernas, braços, marcha e estandarte!
     const speedRatio = currentSpeed / Math.max(0.5, this.baseSpeed);
-    const stride = this.stunTimer > 0 ? 0 : Math.sin(this._animTime * (8.5 + speedRatio * 3.0) + this._walkPhase);
+    const stride =
+      this.stunTimer > 0
+        ? 0
+        : Math.sin(this._animTime * (8.5 + speedRatio * 3.0) + this._walkPhase);
     if (this._legL && this._legR) {
       this._legL.rotation.x = stride * 0.62;
       this._legR.rotation.x = -stride * 0.62;
@@ -559,6 +814,12 @@ export class Enemy {
       if (this.typeId !== 'rifle') {
         this._armR.rotation.x = stride * 0.45 - 0.15;
       }
+    }
+    if (this._cartWheels) {
+      for (const wheel of this._cartWheels) wheel.rotation.x -= currentSpeed * dt * 1.9;
+      this._cartRiders?.forEach((rider, i) => {
+        rider.position.y = 0.82 + Math.abs(Math.sin(this._animTime * 5 + i * 1.7)) * 0.035;
+      });
     }
     if (this._flagMesh) {
       this._flagMesh.rotation.y = Math.sin(this._animTime * 6 + this._walkPhase) * 0.22;
