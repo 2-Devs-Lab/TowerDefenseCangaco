@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { PRNG } from '../utils/PRNG.js';
+import { buildPlacementGrid } from '../core/Coop.js';
 import { createCartoonMesh } from './ToonMaterials.js';
 import {
   createMandacaru,
@@ -32,6 +33,10 @@ export class MapBuilder {
     this.villageController = null;
     this.curves = [];
     this.grid = [];
+    this.gridCols = GRID_COLS;
+    this.gridRows = GRID_ROWS;
+    this.cellSize = CELL_SIZE;
+    this.mapSize = 22;
   }
 
   build(levelConfig) {
@@ -39,6 +44,11 @@ export class MapBuilder {
 
     const { biome, routes, terrainZones, villagePos, spawnPositions, mapSize, seed, modifier } =
       levelConfig;
+    // Coop (issue #90): mapa maior com grade maior; solo mantém 15×15.
+    this.gridCols = levelConfig.gridCols || GRID_COLS;
+    this.gridRows = levelConfig.gridRows || GRID_ROWS;
+    this.cellSize = levelConfig.cellSize || CELL_SIZE;
+    this.mapSize = mapSize;
     const prng = new PRNG(seed ^ 0x51a7);
 
     // Aplica clima/luz do bioma na cena
@@ -62,7 +72,8 @@ export class MapBuilder {
     // 1. Terreno + trilha desenhada estilo referência
     this._buildPaintedGround(mapSize, biome, this.curves, terrainZones, prng);
 
-    // 2. Grid lógico de construção (15 × 15)
+    // 2. Grid lógico de construção (15 × 15 solo; maior no coop)
+    this._routesForGrid = routes;
     this.grid = this._buildPlacementGrid(this.curves, villagePos, spawnPositions);
 
     // 3. Vila Sertaneja + Poço Artesiano no destino
@@ -90,9 +101,10 @@ export class MapBuilder {
       curves: this.curves,
       grid: this.grid,
       villageController: this.villageController,
-      cellSize: CELL_SIZE,
-      gridCols: GRID_COLS,
-      gridRows: GRID_ROWS,
+      cellSize: this.cellSize,
+      gridCols: this.gridCols,
+      gridRows: this.gridRows,
+      mapSize: this.mapSize,
     };
   }
 
@@ -329,69 +341,17 @@ export class MapBuilder {
   }
 
   _buildPlacementGrid(curves, villagePos, spawnPositions) {
-    const roadSamples = [];
-    for (const curve of curves) {
-      for (const p of curve.getPoints(130)) {
-        roadSamples.push(p);
-      }
-    }
-
-    const halfW = ((GRID_COLS - 1) * CELL_SIZE) / 2;
-    const halfH = ((GRID_ROWS - 1) * CELL_SIZE) / 2;
-    const grid = [];
-
-    for (let r = 0; r < GRID_ROWS; r++) {
-      const row = [];
-      for (let c = 0; c < GRID_COLS; c++) {
-        const x = c * CELL_SIZE - halfW;
-        const z = r * CELL_SIZE - halfH;
-
-        let blockedReason = null;
-
-        // Borda externa reservada para cânions e cercas
-        if (r === 0 || r === GRID_ROWS - 1 || c === 0 || c === GRID_COLS - 1) {
-          blockedReason = 'border';
-        }
-
-        // Proximidade com a vila/poço
-        if (!blockedReason && Math.hypot(x - villagePos.x, z - villagePos.z) < 2.35) {
-          blockedReason = 'village';
-        }
-
-        // Proximidade com entradas
-        if (!blockedReason) {
-          for (const sp of spawnPositions) {
-            if (Math.hypot(x - sp.x, z - sp.z) < 1.85) {
-              blockedReason = 'spawn';
-              break;
-            }
-          }
-        }
-
-        // Distância mínima até a trilha
-        if (!blockedReason) {
-          for (const rp of roadSamples) {
-            if (Math.hypot(x - rp.x, z - rp.z) < 1.48) {
-              blockedReason = 'road';
-              break;
-            }
-          }
-        }
-
-        row.push({
-          row: r,
-          col: c,
-          x,
-          z,
-          buildable: blockedReason === null,
-          blockedReason,
-          tower: null,
-        });
-      }
-      grid.push(row);
-    }
-
-    return grid;
+    // Mesma regra pura do servidor coop (src/core/Coop.js): o que o
+    // cliente mostra como construível é o que o servidor aceita.
+    void curves;
+    return buildPlacementGrid({
+      routes: this._routesForGrid || [],
+      villagePos,
+      spawnPositions,
+      gridCols: this.gridCols,
+      gridRows: this.gridRows,
+      cellSize: this.cellSize,
+    });
   }
 
   _populateDecor(biome, mapSize, prng) {
@@ -400,8 +360,8 @@ export class MapBuilder {
 
     // Cânions / muralhas nas bordas superiores e cantos sem obstruir spawn/vila
     const borderCells = [];
-    for (let r = 0; r < GRID_ROWS; r++) {
-      for (let c = 0; c < GRID_COLS; c++) {
+    for (let r = 0; r < this.gridRows; r++) {
+      for (let c = 0; c < this.gridCols; c++) {
         const cell = this.grid[r][c];
         if (cell.blockedReason === 'border') {
           borderCells.push(cell);
@@ -418,7 +378,7 @@ export class MapBuilder {
       roadSamples.some((p) => Math.hypot(x - p.x, z - p.z) < dist);
 
     // Cercas de pau-a-pique na borda inferior (referência visual!)
-    for (let fx = -7.2; fx <= 7.2; fx += 3.2) {
+    for (let fx = -(half - 2.8); fx <= half - 2.8; fx += 3.2) {
       const fz = half - 0.25;
       if (!nearRoad(fx, fz, 2.0)) {
         const fence = createPauAPiqueFence(prng);
@@ -429,7 +389,7 @@ export class MapBuilder {
 
     // Cânions / pedras / vegetação nas células de borda livres
     for (const cell of borderCells) {
-      if (cell.row === GRID_ROWS - 1) continue; // já tem cercas na borda sul
+      if (cell.row === this.gridRows - 1) continue; // já tem cercas na borda sul
       if (nearRoad(cell.x, cell.z, 2.15)) continue;
       if (prng.chance(0.28)) continue;
 
@@ -453,8 +413,8 @@ export class MapBuilder {
 
     // Alguns tufos/xique-xiques/pedras esparsos em cantos interiores distantes (marcados como decorados)
     const interiorCandidates = [];
-    for (let r = 1; r < GRID_ROWS - 1; r++) {
-      for (let c = 1; c < GRID_COLS - 1; c++) {
+    for (let r = 1; r < this.gridRows - 1; r++) {
+      for (let c = 1; c < this.gridCols - 1; c++) {
         const cell = this.grid[r][c];
         if (!cell.buildable) continue;
         // Apenas células mais afastadas da estrada para não roubar bons pontos de torre
@@ -467,7 +427,7 @@ export class MapBuilder {
       }
     }
 
-    const decorCount = Math.min(10, Math.floor(interiorCandidates.length * 0.35));
+    const decorCount = Math.min(this.mapSize > 22 ? 16 : 10, Math.floor(interiorCandidates.length * 0.35));
     const chosen = prng.shuffle(interiorCandidates).slice(0, decorCount);
     for (const cell of chosen) {
       cell.buildable = false;
@@ -489,11 +449,11 @@ export class MapBuilder {
   }
 
   getCellAtWorld(x, z) {
-    const halfW = ((GRID_COLS - 1) * CELL_SIZE) / 2;
-    const halfH = ((GRID_ROWS - 1) * CELL_SIZE) / 2;
-    const col = Math.round((x + halfW) / CELL_SIZE);
-    const row = Math.round((z + halfH) / CELL_SIZE);
-    if (row < 0 || row >= GRID_ROWS || col < 0 || col >= GRID_COLS) return null;
+    const halfW = ((this.gridCols - 1) * this.cellSize) / 2;
+    const halfH = ((this.gridRows - 1) * this.cellSize) / 2;
+    const col = Math.round((x + halfW) / this.cellSize);
+    const row = Math.round((z + halfH) / this.cellSize);
+    if (row < 0 || row >= this.gridRows || col < 0 || col >= this.gridCols) return null;
     return this.grid[row][col];
   }
 
@@ -517,5 +477,9 @@ export class MapBuilder {
     this.villageController = null;
     this.curves = [];
     this.grid = [];
+    this.gridCols = GRID_COLS;
+    this.gridRows = GRID_ROWS;
+    this.cellSize = CELL_SIZE;
+    this.mapSize = 22;
   }
 }
