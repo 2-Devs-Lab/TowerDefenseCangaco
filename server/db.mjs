@@ -24,10 +24,15 @@ export async function initDatabase() {
     return false;
   }
 
+  const isInternalOrLocal =
+    connectionString.includes('localhost') ||
+    connectionString.includes('127.0.0.1') ||
+    connectionString.includes('.railway.internal');
+
   const useSsl =
     process.env.PGSSL === 'true' ||
     connectionString.includes('sslmode=require') ||
-    (!connectionString.includes('localhost') && !connectionString.includes('127.0.0.1'));
+    !isInternalOrLocal;
 
   _pool = new Pool({
     connectionString,
@@ -37,19 +42,27 @@ export async function initDatabase() {
     connectionTimeoutMillis: 8000,
   });
 
-  try {
-    const sql = fs.readFileSync(MIGRATION_PATH, 'utf8');
-    await _pool.query(sql);
-    _dbReady = true;
-    _dbError = null;
-    console.log('[DB] PostgreSQL conectado e migrations aplicadas com sucesso.');
-    return true;
-  } catch (err) {
-    _dbReady = false;
-    _dbError = err.message;
-    console.error('[DB] Falha ao conectar/migrar PostgreSQL:', err.message);
-    return false;
+  const sql = fs.readFileSync(MIGRATION_PATH, 'utf8');
+  const maxAttempts = 6;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      await _pool.query(sql);
+      _dbReady = true;
+      _dbError = null;
+      console.log('[DB] PostgreSQL conectado e migrations aplicadas com sucesso.');
+      return true;
+    } catch (err) {
+      _dbError = err.message;
+      console.warn(`[DB] Tentativa ${attempt}/${maxAttempts} falhou: ${err.message}`);
+      if (attempt < maxAttempts) {
+        await new Promise((r) => setTimeout(r, 2500));
+      }
+    }
   }
+
+  _dbReady = false;
+  console.error('[DB] Falha ao conectar/migrar PostgreSQL após tentativas:', _dbError);
+  return false;
 }
 
 export function isDbReady() {
