@@ -48,7 +48,7 @@ npm test
 - **Armaria / Loja Permanente com Créditos:** Concluir fases e conquistar novas estrelas concede Créditos permanentes para desbloquear Nível 3, Especializações (Nível 4), Patentes de Sobrecarga (`★1–★5`) e melhorias da Vila (*Muralha de Taipa*, *Cofre do Delegado* e *Comércio Justo*).
 - **Login, Histórico de Partidas e Ranking Global (PostgreSQL):** Backend REST em [server.mjs](server.mjs) + schema SQL em [db/migrations/001_init.sql](db/migrations/001_init.sql) via `DATABASE_URL` (com fallback automático para `localStorage` quando offline).
 - **5 Biomas Progressivos (20 níveis cada):** *Caatinga Seca* (1–20), *Pedra do Seridó* (21–40), *Encosta do Riacho* (41–60), *Serra Queimada* (61–80) e *Fortaleza do Sertão* (81–100).
-- **Conquistas e Progresso:** 40 conquistas em campanha, combate, economia, personagens, sessão e desafio diário, com progresso, data de desbloqueio, retroativo para saves antigos e sincronização na nuvem. Liberação progressiva dos 10 personagens: nível 10 **Cangaceiro Arrependido**, 25 **Atirador de Luneta**, 35 **Sanfoneiro**, 50 **Beato da Cisterna**, 65 **Curandeira** e 85 **Lampião, Rei do Cangaço** (herói único por partida); no Modo Livre tudo fica disponível sem gravar progresso.
+- **Conquistas e Progresso:** 44 conquistas em campanha, combate, economia, personagens, sessão, desafio diário e coop, com progresso, data de desbloqueio, retroativo para saves antigos e sincronização na nuvem. Liberação progressiva dos 10 personagens: nível 10 **Cangaceiro Arrependido**, 25 **Atirador de Luneta**, 35 **Sanfoneiro**, 50 **Beato da Cisterna**, 65 **Curandeira** e 85 **Lampião, Rei do Cangaço** (herói único por partida); no Modo Livre tudo fica disponível sem gravar progresso.
 - **Campanha Determinística (100 Níveis × 10 Ondas = 1.000 Ondas):** Curva suave após o nível 40, modificadores a cada 10 níveis e 10 Chefes de Região com habilidades ativas.
 
 ## Acampamento, 10 Personagens e Poderes (issue #86)
@@ -72,6 +72,14 @@ Curva extrema progressiva: inimigos mais resistentes e rápidos, ondas finais be
 O **Carro de Boi do Bando** estreia no nível 5 e vira presença constante das hordas: aparece nas ondas intermediárias, em comboios de 2–4 carros do meio para o fim da campanha (17 carros no nível 100), lento, muito resistente e com recompensa generosa que financia os upgrades; ao ser destruído, **4 cangaceiros descem e seguem a pé**.
 
 A régua é reproduzível em [scripts/balance-simulation.mjs](scripts/balance-simulation.mjs) e cobrada em `npm run test:balance`: nos níveis 50, 80 e 100, 3 torres no máximo perdem a onda 10, enquanto uma defesa completa dentro do orçamento do nível vence vazando dano, mas sem perder a vila.
+
+## Coop em Salas (issue #90)
+
+Pelo botão **👥 Coop em Sala** no acampamento, um jogador **logado** cria uma sala e recebe um código curto compartilhável (ex.: `SERTAO-7K2P`) e um link `?sala=SERTAO-7K2P`. Quem recebe digita o código ou abre o link, também logado, e entra na sala de espera — até **10 pessoas**, com lista de jogadores, pronto, nível escolhido pelo dono e chat rápido de frases prontas. Se o dono sair, a sala passa para o próximo jogador; salas expiram sem atividade.
+
+Na partida coop o **mapa é maior** (26×26 a 34×34 conforme o bando, grade maior e mais entradas da horda), renderizado inteiro na tela com a câmera travada, e a **vila tem metade das vidas** (10 em vez de 20): cada vazamento dói o dobro. A dificuldade escala com o número de jogadores — mais inimigos, HP maior, chefes e carros de boi extras nas ondas pesadas. Os **Réis são individuais** (cada um constrói e evolui os próprios personagens; o abate credita o dono do personagem), os **poderes saem do estoque de quem usa** e o dono da sala chama as ondas e controla velocidade/pausa. Vencer paga **Créditos para todos** e alimenta conquistas coop próprias; depois da vitória dá para continuar no **sem limites coop** com o bando junto.
+
+O servidor é a autoridade da sala: valida login, posicionamento, Réis, poderes (estoque baixado no banco), ondas, vidas e resultado, com rate limit de criação/entrada e salas expirando. O tempo real usa SSE + POST no servidor atual, sem dependência nova; recarregar a página volta para a sala pelo link com código.
 
 ## Desafio Diário Compartilhado (issue #76)
 
