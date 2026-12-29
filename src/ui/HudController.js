@@ -201,8 +201,9 @@ export class HudController {
     });
     this.eventBus.on('wave:completed', ({ wave, bonus }) => {
       this.showToast(`Onda ${wave} vencida! +${bonus} Réis`);
-      // Onda vencida: o baião volta a respirar até a próxima horda.
-      this.soundManager.setMusicIntensity(0.25);
+      // Onda vencida: sai da tensão do chefe e o baião volta a
+      // respirar na trilha de batalha até a próxima horda.
+      this.soundManager.setMusicScene('battle', { intensity: 0.55 });
     });
     this.eventBus.on('boss:ability', ({ bossName, abilityName }) => {
       this.soundManager.playBossAbility();

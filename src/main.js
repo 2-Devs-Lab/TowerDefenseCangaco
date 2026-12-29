@@ -339,7 +339,7 @@ class VolanteDoSertaoApp {
       const reward = this.saveManager.recordEndlessWave(this.endlessRun);
       this.hud.showAchievementToasts(this.saveManager.takePendingAchievementToasts());
       if (endlessWaves % 25 === 0) {
-        this.soundManager.playVictory?.();
+        this.soundManager.playVictory?.({ flourishOnly: true });
         this.hud.showToast(
           freePlay
             ? `🎉 ${endlessWaves} ondas sem limites! (Modo Livre: sem prêmio nem recorde)`
@@ -689,6 +689,8 @@ class VolanteDoSertaoApp {
     }
     this.endlessRun = null;
     this.screen = 'camp';
+    this.soundManager.setMusicScene('camp');
+    this.soundManager.setSanfoneiroLayer(0);
     this.dailyMode = null;
     this.dailyCard?.setActiveDate(null);
     this._powerTargetingId = null;
@@ -707,6 +709,9 @@ class VolanteDoSertaoApp {
 
   _enterBattle() {
     this.screen = 'battle';
+    // Preparação da batalha (coop idem): trilha de batalha respirando;
+    // chamar a onda enche, onda de chefe tensiona.
+    this.soundManager.setMusicScene('battle', { intensity: 0.55 });
     document.getElementById('game-root')?.classList.remove('in-camp');
     this.campMenu.hide();
     this.hud.syncAll();
@@ -736,6 +741,7 @@ class VolanteDoSertaoApp {
       summary: null,
     };
     this.waveSystem.enableEndless();
+    this.soundManager.setMusicScene('battle', { intensity: 0.55 });
     const record = this.saveManager.getEndlessRecord();
     this.hud.showToast(
       `♾️ Modo sem limites! Sobreviva às ondas infinitas${record.bestWaves ? ` — recorde: ${record.bestWaves}` : ''}. A cada 25 ondas, um poder de prêmio!`
@@ -933,6 +939,13 @@ class VolanteDoSertaoApp {
     this.floatingText.setQuality(preset.floatTextMax);
   }
 
+  /** Sanfoneiro em campo reforça a trilha com contracanto de sanfona. */
+  _syncSanfoneiroLayer() {
+    this.soundManager.setSanfoneiroLayer(
+      this.towers.filter((t) => t.typeId === 'sanfoneiro').length
+    );
+  }
+
   placeTower(typeId, cell) {
     if (this.coop) {
       this._coopAct({ type: 'place_tower', typeId, row: cell.row, col: cell.col });
@@ -960,6 +973,7 @@ class VolanteDoSertaoApp {
     this.placementSystem.setTowersList(this.towers);
     this.vfxSystem.spawnRing(tower.x, tower.z, 1.35, def.auraColor, 0.35);
     this.soundManager.playBuild();
+    this._syncSanfoneiroLayer();
     this.hud.showAchievementToasts(this.saveManager.noteTowerBuilt(typeId));
     this.tutorial?.notify('tower_placed');
     return true;
@@ -1032,6 +1046,7 @@ class VolanteDoSertaoApp {
     this.sceneManager.scene.remove(tower.mesh);
     this.towers.splice(idx, 1);
     this.placementSystem.setTowersList(this.towers);
+    this._syncSanfoneiroLayer();
     const refund = this.economySystem.refundTowerSale(
       tower,
       this.saveManager.getShopSellRefundRate()
@@ -1053,6 +1068,7 @@ class VolanteDoSertaoApp {
     }
     this.towers = [];
     this.placementSystem.setTowersList(this.towers);
+    this._syncSanfoneiroLayer();
   }
 
   _startWave() {
@@ -1428,6 +1444,7 @@ class VolanteDoSertaoApp {
       tower.totalInvested = data.invested;
     }
     this.placementSystem.setTowersList(this.towers);
+    this._syncSanfoneiroLayer();
     if (this.towerMenu.selectedTower) {
       this.towerMenu.selectTower(this.towerMenu.selectedTower, this.rangeMultiplier);
     }
@@ -1512,6 +1529,7 @@ class VolanteDoSertaoApp {
         break;
       case 'endless_started':
         this.waveSystem.enableEndless();
+        this.soundManager.setMusicScene('battle', { intensity: 0.55 });
         this.hud.hideResultModal();
         this.hud.showToast('♾️ Sem limites coop! Sobrevivam juntos o máximo que der.');
         break;

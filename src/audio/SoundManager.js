@@ -1,10 +1,13 @@
 import {
-  MUSIC_MELODY,
+  MUSIC_FLOURISH_VICTORY,
+  MUSIC_MELODIES,
   MUSIC_PATTERNS,
+  MUSIC_PHRASE_DEFEAT,
   MUSIC_PROGRESSION,
+  MUSIC_SCENES,
   MUSIC_STEPS_PER_BAR,
-  MUSIC_TEMPO_BPM,
   midiToFreq,
+  resolveMusicScene,
 } from './CangacoMusic.js';
 
 /**
@@ -20,8 +23,18 @@ export class SoundManager {
     // Música de cangaço (issue #81): baião original sintetizado, com
     // intensidade calma entre ondas e cheia durante a horda.
     this.musicEnabled = initialMusicEnabled !== false;
-    this._musicIntensity = 0.25;
-    this._musicIntensityTarget = 0.25;
+    // Trilha por momento: acampamento calmo, batalha intensa, chefe
+    // tenso, vitória/derrota com frase própria. A troca de cena espera
+    // o próximo compasso e o andamento desliza — sem corte seco.
+    this._musicScene = 'camp';
+    this._musicScenePending = null;
+    this._musicBpm = MUSIC_SCENES.camp.bpm;
+    this._musicIntensity = MUSIC_SCENES.camp.intensity;
+    this._musicIntensityTarget = MUSIC_SCENES.camp.intensity;
+    this._musicLoop = 0;
+    // Camada extra do Sanfoneiro em campo (0 = ninguém tocando junto).
+    this._sanfoneiroLevel = 0;
+    this._sanfoneiroTarget = 0;
     this._musicTimer = null;
     this._musicBus = null;
     this._musicStep = 0;
@@ -183,6 +196,41 @@ export class SoundManager {
     if (this.musicEnabled && !this.muted) this.startMusic();
   }
 
+  /**
+   * Troca a trilha do momento (camp | battle | boss | victory | defeat).
+   * Se a música já está tocando, a cena nova entra no próximo compasso
+   * e o andamento desliza até o novo BPM: transição suave, sem corte.
+   */
+  setMusicScene(name, { intensity = null } = {}) {
+    const scene = resolveMusicScene(name);
+    const cfg = MUSIC_SCENES[scene];
+    this._musicIntensityTarget =
+      intensity === null ? cfg.intensity : Math.max(0, Math.min(1, Number(intensity) || 0));
+    if (this._musicTimer && scene !== this._musicScene) {
+      this._musicScenePending = scene;
+    } else {
+      this._musicScene = scene;
+      this._musicScenePending = null;
+    }
+    if (this.musicEnabled && !this.muted) this.startMusic();
+    return scene;
+  }
+
+  get musicScene() {
+    return this._musicScenePending || this._musicScene;
+  }
+
+  /**
+   * Sanfoneiro em campo reforça a trilha: com um colocado, entra um
+   * contracanto de sanfona por cima da melodia (mais sanfoneiros não
+   * empilham volume, igual ao buff de cadência). Entra/sai deslizando.
+   */
+  setSanfoneiroLayer(count) {
+    const n = Number(count);
+    this._sanfoneiroTarget = Number.isFinite(n) && n > 0 ? 1 : 0;
+    return this._sanfoneiroTarget;
+  }
+
   startMusic() {
     if (this.muted || !this.musicEnabled || this._musicTimer) return false;
     const ctx = this._ensureCtx();
@@ -207,34 +255,51 @@ export class SoundManager {
   _scheduleMusic() {
     const ctx = this._ctx;
     if (!ctx || this.muted || !this.musicEnabled) return;
-    const stepDur = 60 / MUSIC_TEMPO_BPM / 4;
     while (this._musicNextTime < ctx.currentTime + 0.18) {
+      // Andamento desliza até o BPM da cena: acelerar/frear sem tranco.
+      const targetBpm = MUSIC_SCENES[this._musicScene].bpm;
+      this._musicBpm += (targetBpm - this._musicBpm) * 0.08;
+      const stepDur = 60 / this._musicBpm / 4;
       this._playMusicStep(this._musicBar, this._musicStep, this._musicNextTime, stepDur);
       this._musicNextTime += stepDur;
       this._musicStep += 1;
       if (this._musicStep >= MUSIC_STEPS_PER_BAR) {
         this._musicStep = 0;
-        this._musicBar = (this._musicBar + 1) % MUSIC_PROGRESSION.length;
+        this._musicBar += 1;
+        if (this._musicBar >= MUSIC_PROGRESSION.length) {
+          this._musicBar = 0;
+          this._musicLoop += 1;
+        }
+        // Cena nova só entra na virada do compasso.
+        if (this._musicScenePending) {
+          this._musicScene = this._musicScenePending;
+          this._musicScenePending = null;
+        }
       }
     }
-    // Intensidade desliza em direção ao alvo a cada tick do agendador.
+    // Intensidade e camada do Sanfoneiro deslizam a cada tick.
     this._musicIntensity += (this._musicIntensityTarget - this._musicIntensity) * 0.12;
+    this._sanfoneiroLevel += (this._sanfoneiroTarget - this._sanfoneiroLevel) * 0.1;
   }
 
   _playMusicStep(bar, step, time, stepDur) {
     const intensity = this._musicIntensity;
+    const scene = MUSIC_SCENES[this._musicScene];
+    const perc = scene.percussion;
     const { root, chord } = MUSIC_PROGRESSION[bar];
 
     for (const [s, force] of MUSIC_PATTERNS.zabumba) {
-      if (s === step) this._zabumba(time, force * (0.18 + 0.82 * intensity));
+      if (s === step) this._zabumba(time, force * perc * (0.18 + 0.82 * intensity));
     }
     if (intensity > 0.35) {
       for (const [s, force] of MUSIC_PATTERNS.zabumbaSlap) {
-        if (s === step) this._zabumbaSlap(time, force * intensity);
+        if (s === step) this._zabumbaSlap(time, force * perc * intensity);
       }
     }
     for (const [s, force] of MUSIC_PATTERNS.triangle) {
-      if (s === step) this._triangleHit(time, force * (0.25 + 0.75 * intensity), s % 4 === 2);
+      if (s === step) {
+        this._triangleHit(time, force * perc * (0.25 + 0.75 * intensity), s % 4 === 2);
+      }
     }
     for (const [s, chordIndex] of MUSIC_PATTERNS.viola) {
       if (s === step) {
@@ -247,14 +312,39 @@ export class SoundManager {
     for (const [s, offset] of MUSIC_PATTERNS.bass) {
       if (s === step) this._bassNote(time, root + offset, stepDur * 5);
     }
-    // Sanfona canta a melodia quando a horda aperta; na calma, só a nota
-    // longa de abertura de cada frase, bem baixinha.
-    for (const [s, midi, durSteps] of MUSIC_MELODY[bar]) {
+
+    // Sanfona protagonista: canta a melodia inteira em toda cena —
+    // no acampamento espaçada e respirando, na batalha cheia, no chefe
+    // grave e martelada. Na batalha, a segunda volta usa a variação.
+    let melodyKey = scene.melody;
+    if (this._musicScene === 'battle' && this._musicLoop % 2 === 1) melodyKey = 'variation';
+    const melody = MUSIC_MELODIES[melodyKey][bar];
+    for (const [s, midi, durSteps] of melody) {
       if (s !== step) continue;
-      if (intensity > 0.45) {
-        this._sanfonaNote(time, midi, durSteps * stepDur * 0.92, 0.16 + 0.5 * intensity);
-      } else if (s === 0 && bar % 2 === 0) {
-        this._sanfonaNote(time, midi - 12, durSteps * stepDur * 1.6, 0.14);
+      const long = this._musicScene === 'camp' || this._musicScene === 'defeat';
+      this._sanfonaNote(
+        time,
+        midi,
+        durSteps * stepDur * (long ? 1.05 : 0.92),
+        scene.sanfonaForce * (0.45 + 0.55 * intensity)
+      );
+    }
+    // Mão esquerda da sanfona: acorde curto no contratempo (o "pah"
+    // do fole), presente sem roubar a melodia.
+    if ((step === 4 || step === 12) && intensity > 0.22) {
+      this._sanfonaChord(time, chord, stepDur * 1.8, 0.32 * scene.sanfonaForce * intensity);
+    }
+    // Sanfoneiro em campo: contracanto por cima, deslizando ao entrar.
+    if (this._sanfoneiroLevel > 0.04 && this._musicScene !== 'defeat') {
+      for (const [s, midi, durSteps] of MUSIC_MELODIES.sanfoneiro[bar]) {
+        if (s === step) {
+          this._sanfonaNote(
+            time,
+            midi,
+            durSteps * stepDur * 0.9,
+            0.55 * this._sanfoneiroLevel * (0.4 + 0.6 * intensity)
+          );
+        }
       }
     }
   }
@@ -338,29 +428,93 @@ export class SoundManager {
     }
   }
 
-  /** Sanfona: duas palhetas desafinadas por filtro passa-baixa morno. */
-  _sanfonaNote(time, midi, duration, force) {
+  /**
+   * Sanfona de palhetas: três palhetas em musette (desafinadas entre si,
+   * o coro típico do instrumento) mais a palheta de oitava, filtro que
+   * abre com o fole e envelope que "respira" — ataque macio, leve queda
+   * e novo fôlego, com vibrato entrando nas notas longas e um fio de
+   * sopro do fole por baixo.
+   */
+  _sanfonaNote(time, midi, duration, force, { lean = false } = {}) {
     const ctx = this._ctx;
     const freq = midiToFreq(midi);
+    const peak = 0.11 * force;
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.frequency.value = 1500;
+    filter.Q.value = 0.6;
+    // O fole abrindo clareia o timbre ao longo da nota.
+    filter.frequency.setValueAtTime(950, time);
+    filter.frequency.linearRampToValueAtTime(2100, time + Math.min(0.22, duration));
+    filter.frequency.linearRampToValueAtTime(1300, time + duration);
     const gain = ctx.createGain();
-    const attack = Math.min(0.045, duration * 0.3);
+    const attack = Math.min(0.06, duration * 0.35);
     gain.gain.setValueAtTime(0.0005, time);
-    gain.gain.linearRampToValueAtTime(0.085 * force, time + attack);
-    gain.gain.setValueAtTime(0.085 * force, time + Math.max(attack, duration - 0.05));
+    gain.gain.linearRampToValueAtTime(peak, time + attack);
+    // Respiração do fole: cede um pouco e volta a empurrar.
+    const mid = time + duration * 0.55;
+    if (duration > 0.18) {
+      gain.gain.linearRampToValueAtTime(peak * 0.78, mid);
+      gain.gain.linearRampToValueAtTime(peak * 0.95, time + duration * 0.82);
+    }
+    gain.gain.setValueAtTime(peak * 0.9, time + Math.max(attack, duration - 0.045));
     gain.gain.exponentialRampToValueAtTime(0.0005, time + duration);
     filter.connect(gain);
     gain.connect(this._musicBus);
-    for (const detune of [-7, 7]) {
+
+    // Vibrato tardio, como o fole tremendo no fim da nota longa.
+    let vibrato = null;
+    if (duration > 0.3) {
+      vibrato = ctx.createOscillator();
+      vibrato.frequency.value = 5.2;
+      const vibGain = ctx.createGain();
+      vibGain.gain.setValueAtTime(0, time);
+      vibGain.gain.linearRampToValueAtTime(6, time + Math.min(duration, 0.45));
+      vibrato.connect(vibGain);
+      vibrato.start(time);
+      vibrato.stop(time + duration + 0.03);
+      vibrato._gainNode = vibGain;
+    }
+    // `lean` (acordes da mão esquerda): duas palhetas, sem sopro —
+    // mesmo timbre, metade dos nós, para não pesar no celular.
+    const reeds = lean
+      ? [
+          [-7, 0.9, 1],
+          [7, 0.9, 1],
+        ]
+      : [
+          [-9, 0.85, 1],
+          [0, 1, 1],
+          [9, 0.85, 1],
+          [4, 0.32, 2],
+        ];
+    for (const [detune, vol, mult] of reeds) {
       const osc = ctx.createOscillator();
       osc.type = 'sawtooth';
-      osc.frequency.value = freq;
+      osc.frequency.value = freq * mult;
       osc.detune.value = detune;
-      osc.connect(filter);
+      const reedGain = ctx.createGain();
+      reedGain.gain.value = vol;
+      osc.connect(reedGain);
+      reedGain.connect(filter);
+      if (vibrato) vibrato._gainNode.connect(osc.detune);
       osc.start(time);
       osc.stop(time + duration + 0.03);
+    }
+    if (lean) return;
+    // Sopro do fole: ruído filtrado bem baixinho acompanhando a nota.
+    this._musicNoise(time, {
+      type: 'bandpass',
+      freq: Math.min(3200, freq * 3),
+      q: 1.4,
+      duration: Math.min(duration, 0.5),
+      volume: 0.012 * force,
+    });
+  }
+
+  /** Acorde da mão esquerda da sanfona (botões dos baixos). */
+  _sanfonaChord(time, chord, duration, force) {
+    for (const midi of chord) {
+      this._sanfonaNote(time, midi - 12, duration, force * 0.55, { lean: true });
     }
   }
 
@@ -508,9 +662,15 @@ export class SoundManager {
   playShoot(towerType) {
     const now = performance.now();
     const minInterval =
-      { volante: 45, bacamarte: 60, lacador: 50, cisterna: 70, arrependido: 35, sanfoneiro: 120, curandeira: 120 }[
-        towerType
-      ] ?? 0;
+      {
+        volante: 45,
+        bacamarte: 60,
+        lacador: 50,
+        cisterna: 70,
+        arrependido: 35,
+        sanfoneiro: 120,
+        curandeira: 120,
+      }[towerType] ?? 0;
     this._lastShotByType = this._lastShotByType || {};
     if (now - (this._lastShotByType[towerType] || 0) < minInterval) return;
     this._lastShotByType[towerType] = now;
@@ -1109,8 +1269,9 @@ export class SoundManager {
   }
 
   playWaveStart(isBoss = false) {
-    // A horda chegou: o baião enche (zabumba + sanfona) durante a onda.
-    this.setMusicIntensity(1);
+    // A horda chegou: batalha intensa; onda de chefe troca para a
+    // trilha tensa (motivo grave martelado, andamento mais rápido).
+    this.setMusicScene(isBoss ? 'boss' : 'battle', { intensity: 1 });
     // Zabumba grave + triângulo metálico do sertão
     this._playTone({
       type: 'sine',
@@ -1155,34 +1316,44 @@ export class SoundManager {
     this._playTone({ type: 'sawtooth', freqStart: 200, freqEnd: 78, duration: 0.26, volume: 0.18 });
   }
 
-  playVictory() {
-    this.setMusicIntensity(0.2);
-    const notes = [523, 659, 784, 1046];
-    notes.forEach((f, idx) => {
-      this._playTone({
-        type: 'triangle',
-        freqStart: f,
-        freqEnd: f * 1.01,
-        duration: 0.22,
-        volume: 0.12,
-        delay: idx * 0.1,
-        echo: true,
-      });
+  /**
+   * Vitória: floreio de sanfona subindo a escala até a tônica aguda,
+   * com zabumba e triângulo marcando, e a trilha cai para a cena de
+   * vitória. `flourishOnly` é para marcos do sem limites, onde a
+   * batalha continua e a trilha não pode sair da onda.
+   */
+  playVictory({ flourishOnly = false } = {}) {
+    if (!flourishOnly) this.setMusicScene('victory');
+    if (!this.musicEnabled) return;
+    const ctx = this._ensureCtx();
+    if (!ctx) return;
+    const t0 = ctx.currentTime + 0.03;
+    const step = 0.085;
+    MUSIC_FLOURISH_VICTORY.forEach((midi, i) => {
+      const last = i === MUSIC_FLOURISH_VICTORY.length - 1;
+      this._sanfonaNote(t0 + i * step, midi, last ? 0.85 : step * 1.7, last ? 1.15 : 0.85);
     });
+    const hit = t0 + MUSIC_FLOURISH_VICTORY.length * step;
+    this._zabumba(hit, 0.9);
+    this._triangleHit(hit, 0.9, true);
+    this._sanfonaChord(hit, [62, 66, 69], 0.8, 0.7);
   }
 
+  /**
+   * Derrota: frase melancólica da sanfona descendo devagar até a
+   * tônica grave, e a trilha fica na cena lenta de derrota até o
+   * jogador voltar ao acampamento ou tentar de novo.
+   */
   playDefeat() {
-    this.setMusicIntensity(0.12);
-    const notes = [392, 349, 311, 246];
-    notes.forEach((f, idx) => {
-      this._playTone({
-        type: 'sawtooth',
-        freqStart: f,
-        freqEnd: f * 0.96,
-        duration: 0.26,
-        volume: 0.1,
-        delay: idx * 0.14,
-      });
+    this.setMusicScene('defeat');
+    if (!this.musicEnabled) return;
+    const ctx = this._ensureCtx();
+    if (!ctx) return;
+    const t0 = ctx.currentTime + 0.05;
+    MUSIC_PHRASE_DEFEAT.forEach((midi, i) => {
+      const last = i === MUSIC_PHRASE_DEFEAT.length - 1;
+      this._sanfonaNote(t0 + i * 0.34, midi, last ? 1.4 : 0.42, 0.8);
     });
+    this._zabumba(t0, 0.35);
   }
 }
