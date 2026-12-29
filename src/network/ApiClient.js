@@ -1,5 +1,5 @@
 /**
- * Cliente HTTP leve para a API REST do Volante do Sertão (/api/*) — EPIC-11.
+ * Cliente HTTP leve para a API REST do Lampião Defense (/api/*) — EPIC-11.
  * Quando o jogo é aberto offline (file://) ou sem PostgreSQL configurado,
  * degrada suavemente para modo visitante (localStorage).
  */

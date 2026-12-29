@@ -1,4 +1,4 @@
--- Schema PostgreSQL — Volante do Sertão (EPIC-11 / TASK-11.1)
+-- Schema PostgreSQL — Lampião Defense (EPIC-11 / TASK-11.1)
 -- Idempotente: pode ser executado com segurança na inicialização do servidor.
 
 CREATE TABLE IF NOT EXISTS users (

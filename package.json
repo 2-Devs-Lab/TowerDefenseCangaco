@@ -2,7 +2,7 @@
   "name": "volante-do-sertao",
   "version": "0.1.0",
   "private": true,
-  "description": "Volante do Sertão — Tower Defense 3D isométrico cel-shaded ambientado no sertão nordestino e no universo do cangaço",
+  "description": "Lampião Defense — Tower Defense 3D isométrico cel-shaded ambientado no sertão nordestino e no universo do cangaço",
   "type": "module",
   "engines": {
     "node": ">=20"

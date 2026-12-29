@@ -222,13 +222,13 @@ export function buildDailyShareText({ date, result, wavesCleared = 0, stars = 0,
   const lines =
     result === 'victory'
       ? [
-          `🌵 Desafio do Dia ${label} — Volante do Sertão`,
+          `🌵 Desafio do Dia ${label} — Lampião Defense`,
           `Defendi a vila e o poço: vitória com ${'★'.repeat(Math.max(1, Math.min(3, stars)))}${'☆'.repeat(3 - Math.max(1, Math.min(3, stars)))}!`,
           'O bando veio forte, mas a volante aguentou o rojão.',
           'Encara o mesmo desafio que eu?',
         ]
       : [
-          `🌵 Desafio do Dia ${label} — Volante do Sertão`,
+          `🌵 Desafio do Dia ${label} — Lampião Defense`,
           `Caí na onda ${Math.max(1, Math.min(10, wavesCleared + 1))} de 10, mas o sertão não se entrega.`,
           'Amanhã tem revanche, com o mesmo bando pra todo mundo.',
           'Encara o mesmo desafio que eu?',

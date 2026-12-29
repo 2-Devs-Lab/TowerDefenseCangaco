@@ -1,5 +1,5 @@
 /**
- * Poderes consumíveis do Volante do Sertão (issue #86).
+ * Poderes consumíveis do Lampião Defense (issue #86).
  *
  * Módulo puro (sem DOM/Three): catálogo, preços em Créditos permanentes,
  * estoque persistido e validação compartilhados por cliente, testes e

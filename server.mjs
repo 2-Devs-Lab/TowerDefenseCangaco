@@ -182,7 +182,7 @@ async function handleApi(req, res, pathname) {
     const db = getDbStatus();
     return sendJson(res, 200, {
       status: 'ok',
-      game: 'Volante do Sertão',
+      game: 'Lampião Defense',
       postgres: { connected: db.connected },
     });
   }
@@ -688,7 +688,7 @@ const server = http.createServer(async (req, res) => {
 initDatabase().finally(() => {
   server.listen(PORT, HOST, () => {
     console.log(
-      `Volante do Sertão online em http://${HOST}:${PORT} (PostgreSQL: ${isDbReady() ? 'conectado' : 'modo localStorage'})`
+      `Lampião Defense online em http://${HOST}:${PORT} (PostgreSQL: ${isDbReady() ? 'conectado' : 'modo localStorage'})`
     );
   });
 });

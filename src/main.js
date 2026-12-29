@@ -47,7 +47,7 @@ import {
 import { generateEndlessWave } from './core/EndlessMode.js';
 
 /**
- * Orquestrador principal do jogo Volante do Sertão (100 Níveis × 10 Ondas).
+ * Orquestrador principal do jogo Lampião Defense (100 Níveis × 10 Ondas).
  * Inclui áudio balístico realista, visual cel-shaded artesanal, Armaria permanente
  * com Créditos por nível e sincronização com conta/histórico/ranking no PostgreSQL.
  */
@@ -798,7 +798,7 @@ class VolanteDoSertaoApp {
     const text = buildDailyShareText({ ...best, url });
     try {
       if (navigator.share) {
-        await navigator.share({ title: 'Desafio do Dia — Volante do Sertão', text, url });
+        await navigator.share({ title: 'Desafio do Dia — Lampião Defense', text, url });
         return;
       }
       throw new Error('Web Share indisponível');

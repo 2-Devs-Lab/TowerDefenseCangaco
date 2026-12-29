@@ -1,5 +1,5 @@
 /**
- * Catálogo e lógica pura das conquistas do Volante do Sertão (issue #75).
+ * Catálogo e lógica pura das conquistas do Lampião Defense (issue #75).
  *
  * Sem dependências de DOM/Three: o mesmo módulo é usado pelo cliente,
  * pelos testes e pela validação anti-cheat do servidor.
