@@ -25,6 +25,7 @@ const DEFAULT_SAVE = {
     defaultSpeed: 1,
     muted: false,
     freePlayUnlocked: false,
+    tutorialDone: false,
   },
   stats: {
     totalKills: 0,
