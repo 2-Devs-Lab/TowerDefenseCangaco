@@ -71,21 +71,53 @@ export class DailyChallengeCard {
       ? `👥 Comunidade: ${summary.attempts} tentativa${summary.attempts === 1 ? '' : 's'} · ${Math.round(summary.winRate * 100)}% de vitórias`
       : '';
 
-    this.el.innerHTML = `
-      <div class="daily-card-title">📅 Desafio do Dia · ${formatDailyDateLabel(shownDate)}${isToday ? '' : ' (histórico)'}</div>
-      <div class="daily-card-line">Nível equivalente ${challenge.equivalentLevel} · ${modifier.icon} ${modifier.name}</div>
-      <div class="daily-card-line">${bestText}</div>
-      ${summaryText ? `<div class="daily-card-line">${summaryText}</div>` : ''}
-      <div class="daily-card-line">⏳ Próximo desafio em <b data-daily-countdown>${formatDailyCountdown(msUntilNextDaily())}</b></div>
-      <div class="daily-card-actions">
-        ${
-          this.activeDate
-            ? '<button type="button" class="cordel-btn" data-daily-exit>↩ Campanha</button>'
-            : '<button type="button" class="cordel-btn primary" data-daily-play>▶ Jogar desafio</button>'
-        }
-        <button type="button" class="cordel-btn gold" data-daily-share ${best ? '' : 'disabled'}>📣 Compartilhar</button>
-      </div>
-    `;
+    // DOM via textContent (sem innerHTML): nenhum valor dinâmico vira HTML.
+    const title = document.createElement('div');
+    title.className = 'daily-card-title';
+    title.textContent = `📅 Desafio do Dia · ${formatDailyDateLabel(shownDate)}${isToday ? '' : ' (histórico)'}`;
+    const levelLine = document.createElement('div');
+    levelLine.className = 'daily-card-line';
+    levelLine.textContent = `Nível equivalente ${challenge.equivalentLevel} · ${modifier.icon} ${modifier.name}`;
+    const bestLine = document.createElement('div');
+    bestLine.className = 'daily-card-line';
+    bestLine.textContent = bestText;
+    const nodes = [title, levelLine, bestLine];
+    if (summaryText) {
+      const summaryLine = document.createElement('div');
+      summaryLine.className = 'daily-card-line';
+      summaryLine.textContent = summaryText;
+      nodes.push(summaryLine);
+    }
+    const countdownLine = document.createElement('div');
+    countdownLine.className = 'daily-card-line';
+    countdownLine.append('⏳ Próximo desafio em ');
+    const countdown = document.createElement('b');
+    countdown.dataset.dailyCountdown = '';
+    countdown.textContent = formatDailyCountdown(msUntilNextDaily());
+    countdownLine.append(countdown);
+    nodes.push(countdownLine);
+    const actions = document.createElement('div');
+    actions.className = 'daily-card-actions';
+    const mainButton = document.createElement('button');
+    mainButton.type = 'button';
+    if (this.activeDate) {
+      mainButton.className = 'cordel-btn';
+      mainButton.dataset.dailyExit = '';
+      mainButton.textContent = '↩ Campanha';
+    } else {
+      mainButton.className = 'cordel-btn primary';
+      mainButton.dataset.dailyPlay = '';
+      mainButton.textContent = '▶ Jogar desafio';
+    }
+    const shareButton = document.createElement('button');
+    shareButton.type = 'button';
+    shareButton.className = 'cordel-btn gold';
+    shareButton.dataset.dailyShare = '';
+    shareButton.disabled = !best;
+    shareButton.textContent = '📣 Compartilhar';
+    actions.append(mainButton, shareButton);
+    nodes.push(actions);
+    this.el.replaceChildren(...nodes);
 
     this.el
       .querySelector('[data-daily-play]')
