@@ -1,2 +1,11 @@
-// Módulo utils: PRNG determinístico (Mulberry32) e utilitários matemáticos/projeção 3D->2D.
-export {};
+export { PRNG, levelSeed } from './PRNG.js';
+export {
+  clamp,
+  lerp,
+  invLerp,
+  smoothstep,
+  damp,
+  dist2D,
+  lerpAngle,
+  projectWorldToScreen,
+} from './MathUtils.js';
