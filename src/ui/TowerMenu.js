@@ -10,7 +10,7 @@ const TARGET_LABELS = {
 const TARGET_ORDER = ['first', 'strong', 'close'];
 
 /**
- * Gerencia a barra inferior de construção das 4 torres e o painel flutuante
+ * Gerencia a barra inferior de construção das torres (Luneta/Cisterna por conquista) e o painel flutuante
  * de upgrade / especialização / sobrecarga / venda ancorado na torre 3D (TASK-07.3).
  */
 export class TowerMenu {
@@ -39,19 +39,32 @@ export class TowerMenu {
     this._cards = new Map();
 
     for (const def of TOWER_LIST) {
+      const locked = this.saveManager && !this.saveManager.isTowerUnlocked(def);
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'tower-card';
-      btn.title = `${def.name} — ${def.description}`;
+      btn.className = `tower-card ${locked ? 'locked' : ''}`;
+      btn.title = locked
+        ? `${def.name} — bloqueada. ${def.unlockLabel} para liberar (conquista).`
+        : `${def.name} — ${def.description}`;
+      btn.setAttribute(
+        'aria-label',
+        locked
+          ? `${def.name}, bloqueada. ${def.unlockLabel} para liberar.`
+          : `Construir ${def.name}, ${def.cost} Réis`
+      );
       btn.innerHTML = `
         <div class="tower-card-top">
-          <span><span class="tower-dot" style="background:${def.cssColor}"></span> ${def.icon}</span>
+          <span><span class="tower-dot" style="background:${def.cssColor}"></span> ${locked ? '🔒' : def.icon}</span>
           <span class="tower-shortcut">${def.shortcut}</span>
         </div>
         <div class="tower-name">${def.shortName}</div>
-        <div class="tower-cost">🪙 ${def.cost} Réis</div>
+        <div class="tower-cost">${locked ? `🏅 ${def.unlockLabel}` : `🪙 ${def.cost} Réis`}</div>
       `;
       btn.addEventListener('click', () => {
+        if (this.saveManager && !this.saveManager.isTowerUnlocked(def)) {
+          this.callbacks.onOpenAchievements?.();
+          return;
+        }
         if (this.activePlacingType === def.id) {
           this.placementSystem.cancelPlacing();
         } else {
@@ -62,10 +75,15 @@ export class TowerMenu {
       this._cards.set(def.id, btn);
     }
 
+    if (this.activePlacingType) {
+      this._cards.get(this.activePlacingType)?.classList.add('selected');
+    }
     this._refreshAffordability();
   }
 
   _bindEvents() {
+    // Desbloqueio por conquista / Modo Livre reflete no dock sem recarregar.
+    this.saveManager?.onChange(() => this._renderDock());
     this.eventBus.on('state:reis', () => {
       this._refreshAffordability();
       if (this.selectedTower) this._renderInspector();
@@ -175,7 +193,7 @@ export class TowerMenu {
         const disabled = this.gameState.reis < ocCost ? 'disabled' : '';
         actionHtml = `
           <button class="cordel-btn gold" id="ins-overcharge" ${disabled}>
-            ⚡ Sobrecarga ★${t.overchargeRank + 1} (+48% Dano · 🪙 ${ocCost})
+            ⚡ Sobrecarga ★${t.overchargeRank + 1} (+24% Dano · 🪙 ${ocCost})
           </button>
         `;
       }
