@@ -72,8 +72,8 @@ export class GridPlacementSystem {
     this.padMesh.position.y = 0.06;
     this.previewGroup.add(this.padMesh);
 
-    // Silhueta ghost da torre
-    const ghostGeom = new THREE.CylinderGeometry(0.55, 0.7, 1.05, 8);
+    // Silhueta ghost do personagem: corpo + cabeça + chapéu.
+    const ghostGeom = new THREE.CapsuleGeometry(0.34, 0.72, 4, 10);
     this.ghostMat = new THREE.MeshBasicMaterial({
       color: 0x3ddc64,
       transparent: true,
@@ -81,8 +81,17 @@ export class GridPlacementSystem {
       depthWrite: false,
     });
     this.ghostMesh = new THREE.Mesh(ghostGeom, this.ghostMat);
-    this.ghostMesh.position.y = 0.54;
+    this.ghostMesh.position.y = 0.72;
     this.previewGroup.add(this.ghostMesh);
+    const ghostHead = new THREE.Mesh(new THREE.SphereGeometry(0.25, 10, 8), this.ghostMat);
+    ghostHead.position.y = 1.42;
+    this.previewGroup.add(ghostHead);
+    const ghostHat = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.44, 0.46, 0.07, 11),
+      this.ghostMat
+    );
+    ghostHat.position.y = 1.6;
+    this.previewGroup.add(ghostHat);
 
     // Anel de alcance
     const ringGeom = new THREE.RingGeometry(0.96, 1.0, 48);
