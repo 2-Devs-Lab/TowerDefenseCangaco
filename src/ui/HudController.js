@@ -407,13 +407,28 @@ export class HudController {
     setTimeout(() => div.remove(), 3100);
   }
 
-  _showVictoryModal({ level, stars, creditsEarned = 0, kills, livesRemaining, maxLives, daily }) {
+  _showVictoryModal({ level, stars, creditsEarned = 0, kills, livesRemaining, maxLives, daily, coop }) {
     if (!this._el.resultModal) return;
     if (this._el.btnResultShare) {
       this._el.btnResultShare.style.display = daily ? 'inline-flex' : 'none';
     }
     if (this._el.btnResultEndless) {
       this._el.btnResultEndless.style.display = daily ? 'none' : 'inline-flex';
+      if (coop) this._el.btnResultEndless.textContent = '♾️ Sem limites coop: continuar juntos';
+    }
+    if (coop) {
+      this._el.resultTitle.textContent = `🏆 Vitória coop no Nível ${level}!`;
+      this._el.resultStars.textContent = `${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}`;
+      this._el.resultDesc.textContent =
+        `O bando de ${coop.players} defendeu a vila com metade das vidas! (+🎖️ ${creditsEarned} Créditos para cada um)`;
+      this._el.resultStats.innerHTML = `
+        <div>❤️ Vida restante: <b>${livesRemaining}/${maxLives}</b></div>
+        <div>👥 Sala: <b>${coop.code}</b> · ${coop.players} jogadores</div>
+        <div>🎖️ Créditos ganhos: <b>+${creditsEarned}</b> (Total: ${this.saveManager.getCredits()})</div>
+      `;
+      this._el.btnResultPrimary.style.display = 'none';
+      this._el.resultModal.classList.remove('hidden');
+      return;
     }
     if (daily) {
       this._el.resultTitle.textContent = `🏆 Desafio vencido! (${daily.label})`;
@@ -466,22 +481,36 @@ export class HudController {
     if (!this._el.resultModal) return;
     if (this._el.btnResultEndless) this._el.btnResultEndless.style.display = 'none';
     const daily = this.dailyContext;
-    const endless = this.callbacks.getEndlessSummary?.();
+    const coop = this.coopContext;
+    const endless = coop ? null : this.callbacks.getEndlessSummary?.();
     if (this._el.btnResultShare) {
       this._el.btnResultShare.style.display = daily ? 'inline-flex' : 'none';
     }
-    this._el.resultTitle.textContent = endless
-      ? '♾️ Fim da corrida sem limites'
+    this._el.resultTitle.textContent = coop
+      ? coop.endless
+        ? '♾️ Fim do sem limites coop'
+        : '💀 Derrota coop'
+      : endless
+        ? '♾️ Fim da corrida sem limites'
       : daily
         ? `Derrota no Desafio (${daily.label})`
         : 'Derrota na Trincheira';
     this._el.resultStars.textContent = '☆☆☆';
-    this._el.resultDesc.textContent = endless
+    this._el.resultDesc.textContent = coop
+      ? coop.endless
+        ? `A horda infinita venceu o bando na onda sem limites ${coop.endlessWaves + 1}. Sobreviveram ${coop.endlessWaves} ondas juntos!`
+        : `O bando alcançou o poço na Onda ${this.gameState.wave}/10. Com metade das vidas, cada vazamento dói o dobro — ajustem a defesa e tentem de novo!`
+      : endless
       ? `A horda infinita venceu na onda sem limites ${endless.wavesSurvived + 1}. ${endless.isNewRecord ? '🏆 Novo recorde!' : `Recorde: ${endless.record.bestWaves} ondas.`}`
       : daily
         ? `O bando alcançou o poço na Onda ${this.gameState.wave}/${this.gameState.totalWaves}. O desafio de hoje continua aberto: tenta de novo ou compartilha a queda!`
         : `O bando alcançou o poço na Onda ${this.gameState.wave}/${this.gameState.totalWaves}. Ajuste sua estratégia de personagens!`;
-    this._el.resultStats.innerHTML = endless
+    this._el.resultStats.innerHTML = coop
+      ? `
+      <div>👥 Sala: <b>${coop.code}</b> · ${coop.players} jogadores</div>
+      <div>🌊 ${coop.endless ? `Ondas sem limites sobrevividas: <b>${coop.endlessWaves}</b>` : `Onda alcançada: <b>${this.gameState.wave}/10</b>`}</div>
+    `
+      : endless
       ? `
       <div>♾️ Ondas sem limites sobrevividas: <b>${endless.wavesSurvived}</b></div>
       <div>🏆 Recorde: <b>${endless.record.bestWaves} ondas</b>${endless.record.bestLevel ? ` (nível ${endless.record.bestLevel})` : ''}</div>
@@ -496,7 +525,7 @@ export class HudController {
       <div>📍 Nível: <b>${this.gameState.level}/100</b></div>
       <div>🌊 Onda alcançada: <b>${this.gameState.wave}/10</b></div>
     `;
-    if (daily) {
+    if (daily && !coop) {
       this._el.btnResultPrimary.style.display = 'inline-flex';
       this._el.btnResultPrimary.textContent = '↩ Voltar à campanha';
       this._el.btnResultPrimary.onclick = () => {
