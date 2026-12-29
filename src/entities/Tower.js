@@ -1,5 +1,10 @@
 import * as THREE from 'three';
-import { createCartoonMesh, createTowerAura, getToonMaterial } from '../scene/ToonMaterials.js';
+import {
+  createCartoonMesh,
+  createTowerAura,
+  getToonMaterial,
+  trimSmallMeshShadows,
+} from '../scene/ToonMaterials.js';
 import {
   getStoneMasonryTexture,
   getWoodPlanksTexture,
@@ -7,6 +12,12 @@ import {
 } from '../scene/ProceduralTextures.js';
 
 let _nextTowerId = 1;
+const _towerGeomCache = new Map();
+
+function cachedTowerGeom(key, factory) {
+  if (!_towerGeomCache.has(key)) _towerGeomCache.set(key, factory());
+  return _towerGeomCache.get(key);
+}
 
 /**
  * Definição completa das Torres de Defesa temáticas, níveis 1–3, especializações (Nível 4) e sobrecarga.
@@ -599,6 +610,134 @@ export class Tower {
     shieldGem.position.set(0, 0.56, 0.83);
     structure.add(shieldGem);
 
+    // --- Detalhes de acabamento (issue #81): porta, janelas, estandarte ---
+    // Porta de madeira com verga de pedra na frente da torre.
+    const door = createCartoonMesh(
+      cachedTowerGeom('tower_door', () => new THREE.BoxGeometry(0.34, 0.52, 0.08)),
+      0xffffff,
+      { thickness: 0.024, map: woodTex }
+    );
+    door.position.set(0, 0.36, 0.74);
+    structure.add(door);
+    const lintel = createCartoonMesh(
+      cachedTowerGeom('tower_lintel', () => new THREE.BoxGeometry(0.46, 0.1, 0.12)),
+      0xffffff,
+      { thickness: 0.022, map: stoneTex }
+    );
+    lintel.position.set(0, 0.66, 0.74);
+    structure.add(lintel);
+    const doorKnob = createCartoonMesh(
+      cachedTowerGeom('tower_knob', () => new THREE.SphereGeometry(0.045, 7, 5)),
+      0xd8a33a,
+      { thickness: 0.012 }
+    );
+    doorKnob.position.set(0.11, 0.36, 0.8);
+    structure.add(doorKnob);
+
+    // Janelinhas acesas dos lados a partir do nível 2 (torre habitada!).
+    if (tier >= 2) {
+      for (const side of [-1, 1]) {
+        const winFrame = createCartoonMesh(
+          cachedTowerGeom('tower_window_frame', () => new THREE.BoxGeometry(0.2, 0.28, 0.07)),
+          0x4c403a,
+          { thickness: 0.02 }
+        );
+        winFrame.position.set(side * 0.66, 0.62, 0.28);
+        winFrame.rotation.y = side * 0.65;
+        structure.add(winFrame);
+        const winGlow = createCartoonMesh(
+          cachedTowerGeom('tower_window_glow', () => new THREE.BoxGeometry(0.13, 0.2, 0.05)),
+          0xffd98a,
+          { thickness: 0, emissive: 0xffb84d, emissiveIntensity: 0.85 }
+        );
+        winGlow.position.set(side * 0.69, 0.62, 0.3);
+        winGlow.rotation.y = side * 0.65;
+        structure.add(winGlow);
+      }
+    }
+
+    // Estandarte com a cor da torre tremulando no topo (maior ao evoluir;
+    // especialização ganha ponteira dourada e flâmula extra).
+    const poleHeight = 0.95 + tier * 0.12;
+    const bannerPole = createCartoonMesh(
+      cachedTowerGeom('tower_banner_pole', () => new THREE.CylinderGeometry(0.032, 0.04, 1.45, 6)),
+      0x5a341b,
+      { thickness: 0.016 }
+    );
+    bannerPole.scale.y = poleHeight / 1.45;
+    bannerPole.position.set(-0.58, topY + poleHeight / 2, -0.42);
+    structure.add(bannerPole);
+    const finial = createCartoonMesh(
+      cachedTowerGeom('tower_finial', () => new THREE.OctahedronGeometry(0.075, 0)),
+      tier >= 4 ? 0xffd54f : this.def.auraColor,
+      {
+        thickness: 0.014,
+        emissive: tier >= 4 ? 0xffb300 : this.def.auraColor,
+        emissiveIntensity: 0.5,
+      }
+    );
+    finial.position.set(-0.58, topY + poleHeight + 0.06, -0.42);
+    structure.add(finial);
+    const banner = createCartoonMesh(
+      cachedTowerGeom('tower_banner', () => new THREE.BoxGeometry(0.52, 0.34, 0.045)),
+      this.def.auraColor,
+      { thickness: 0.02 }
+    );
+    banner.position.set(-0.58 + 0.28, topY + poleHeight - 0.22, -0.42);
+    structure.add(banner);
+    this._bannerFlag = banner;
+    const bannerStar = createCartoonMesh(
+      cachedTowerGeom('tower_banner_star', () => new THREE.OctahedronGeometry(0.09, 0)),
+      0xfff3b0,
+      { thickness: 0.012, emissive: 0xd49b1a, emissiveIntensity: 0.35 }
+    );
+    bannerStar.position.set(-0.58 + 0.28, topY + poleHeight - 0.22, -0.38);
+    structure.add(bannerStar);
+    if (tier >= 4) {
+      const pennant = createCartoonMesh(
+        cachedTowerGeom('tower_pennant', () => new THREE.ConeGeometry(0.11, 0.44, 5)),
+        0xffd54f,
+        { thickness: 0.016 }
+      );
+      pennant.rotation.z = -Math.PI / 2;
+      pennant.position.set(-0.58 + 0.24, topY + poleHeight - 0.48, -0.42);
+      structure.add(pennant);
+    }
+
+    // Lanternas acesas nos cantos do parapeito a partir do nível 3.
+    if (tier >= 3) {
+      for (const side of [-1, 1]) {
+        const lampPost = createCartoonMesh(
+          cachedTowerGeom(
+            'tower_lamp_post',
+            () => new THREE.CylinderGeometry(0.028, 0.028, 0.34, 6)
+          ),
+          0x3a2c20,
+          { thickness: 0.014 }
+        );
+        lampPost.position.set(side * 0.62, topY + 0.28, 0.42);
+        structure.add(lampPost);
+        const lamp = createCartoonMesh(
+          cachedTowerGeom('tower_lamp', () => new THREE.OctahedronGeometry(0.1, 0)),
+          0xffc46b,
+          { thickness: 0.016, emissive: 0xff9d2e, emissiveIntensity: 0.95 }
+        );
+        lamp.position.set(side * 0.62, topY + 0.5, 0.42);
+        structure.add(lamp);
+      }
+    }
+
+    // Pips de evolução sob o brasão: uma geminha por nível da torre.
+    for (let i = 0; i < tier; i++) {
+      const pip = createCartoonMesh(
+        cachedTowerGeom('tower_pip', () => new THREE.OctahedronGeometry(0.05, 0)),
+        tier >= 4 ? 0xffd54f : 0xfff3b0,
+        { thickness: 0.01, emissive: 0xd49b1a, emissiveIntensity: 0.4 }
+      );
+      pip.position.set((i - (tier - 1) / 2) * 0.14, 0.3, 0.82);
+      structure.add(pip);
+    }
+
     // Detalhes de evolução Nível 2 e 3 nos pés da torre (barris de pólvora, sacos de areia, contrafortes)
     if (tier >= 2) {
       for (const side of [-1, 1]) {
@@ -884,6 +1023,154 @@ export class Tower {
       this._floatingCrystal = gem;
     }
 
+    // --- Detalhes temáticos por torre no topo (issue #81) ---
+    if (this.typeId === 'volante') {
+      // Cartucheira cruzada e estrela dourada no chapéu do defensor.
+      const bandolier = createCartoonMesh(
+        cachedTowerGeom('volante_bandolier', () => new THREE.TorusGeometry(0.26, 0.05, 6, 12)),
+        0xcf9b3e,
+        { thickness: 0.018 }
+      );
+      bandolier.rotation.set(Math.PI / 2.4, 0, 0.6);
+      bandolier.position.y = 0.26;
+      turret.add(bandolier);
+      const hatStar = createCartoonMesh(
+        cachedTowerGeom('volante_hat_star', () => new THREE.OctahedronGeometry(0.06, 0)),
+        0xf7cf47,
+        { thickness: 0.012, emissive: 0xd49b1a, emissiveIntensity: 0.4 }
+      );
+      hatStar.position.set(0, 0.78, 0.34);
+      turret.add(hatStar);
+    } else if (this.typeId === 'bacamarte') {
+      // Pilha de balas de canhão e barril de pólvora ao lado do morteiro.
+      for (const [bx, by, bz] of [
+        [0.44, 0.1, 0.3],
+        [0.44, 0.1, 0.05],
+        [0.44, 0.28, 0.18],
+      ]) {
+        const ball = createCartoonMesh(
+          cachedTowerGeom('bacamarte_ball', () => new THREE.SphereGeometry(0.11, 9, 7)),
+          0x2c2c30,
+          { thickness: 0.02 }
+        );
+        ball.position.set(bx, by, bz);
+        turret.add(ball);
+      }
+      const keg = createCartoonMesh(
+        cachedTowerGeom('bacamarte_keg', () => new THREE.CylinderGeometry(0.15, 0.17, 0.32, 9)),
+        0xffffff,
+        { thickness: 0.026, map: woodTex }
+      );
+      keg.position.set(-0.46, 0.16, 0.24);
+      turret.add(keg);
+      const kegBand = createCartoonMesh(
+        cachedTowerGeom('bacamarte_keg_band', () => new THREE.TorusGeometry(0.165, 0.028, 6, 12)),
+        0x363132,
+        { thickness: 0.014 }
+      );
+      kegBand.rotation.x = Math.PI / 2;
+      kegBand.position.set(-0.46, 0.24, 0.24);
+      turret.add(kegBand);
+    } else if (this.typeId === 'lacador') {
+      // Braços de mandacaru com flores rosas do sertão.
+      for (const side of [-1, 1]) {
+        const arm = createCartoonMesh(
+          cachedTowerGeom('lacador_arm', () => new THREE.CapsuleGeometry(0.09, 0.3, 4, 7)),
+          0x4c9134,
+          { thickness: 0.026 }
+        );
+        arm.position.set(side * 0.34, 0.42, 0);
+        arm.rotation.z = side * -0.5;
+        turret.add(arm);
+        const flower = createCartoonMesh(
+          cachedTowerGeom('lacador_flower', () => new THREE.OctahedronGeometry(0.085, 0)),
+          0xff7fa5,
+          { thickness: 0.016, emissive: 0xd14d7c, emissiveIntensity: 0.35 }
+        );
+        flower.position.set(side * 0.46, 0.62, 0);
+        turret.add(flower);
+      }
+      const ropeCoil = createCartoonMesh(
+        cachedTowerGeom('lacador_coil', () => new THREE.TorusGeometry(0.2, 0.055, 6, 12)),
+        0xe0c48b,
+        { thickness: 0.02 }
+      );
+      ropeCoil.rotation.x = Math.PI / 2;
+      ropeCoil.position.set(0.42, 0.08, 0.34);
+      turret.add(ropeCoil);
+    } else if (this.typeId === 'canhao') {
+      // Rodas do carretão e aletas do foguetão.
+      for (const side of [-1, 1]) {
+        const wheel = createCartoonMesh(
+          cachedTowerGeom('canhao_wheel', () => new THREE.TorusGeometry(0.24, 0.06, 7, 14)),
+          0x6b3d1e,
+          { thickness: 0.024 }
+        );
+        wheel.rotation.y = Math.PI / 2;
+        wheel.position.set(side * 0.4, 0.24, -0.08);
+        turret.add(wheel);
+        const fin = createCartoonMesh(
+          cachedTowerGeom('canhao_fin', () => new THREE.BoxGeometry(0.05, 0.3, 0.34)),
+          0xb44cff,
+          { thickness: 0.018, emissive: 0x7a2fd1, emissiveIntensity: 0.3 }
+        );
+        fin.position.set(side * 0.2, 0.45, -0.28);
+        fin.rotation.z = side * 0.35;
+        turret.add(fin);
+      }
+    } else if (this.typeId === 'luneta') {
+      // Tripé do mirante, brilho da lente e flâmula de vento.
+      for (let i = 0; i < 3; i++) {
+        const ang = (i / 3) * Math.PI * 2 + 0.5;
+        const leg = createCartoonMesh(
+          cachedTowerGeom('luneta_leg', () => new THREE.CylinderGeometry(0.035, 0.045, 0.72, 6)),
+          0x5a341b,
+          { thickness: 0.018 }
+        );
+        leg.position.set(Math.cos(ang) * 0.24, 0.3, Math.sin(ang) * 0.24);
+        leg.rotation.set(Math.sin(ang) * 0.42, 0, -Math.cos(ang) * 0.42);
+        turret.add(leg);
+      }
+      const lens = createCartoonMesh(
+        cachedTowerGeom('luneta_lens', () => new THREE.CylinderGeometry(0.055, 0.055, 0.03, 10)),
+        0xbfe3ff,
+        { thickness: 0, emissive: 0x4da3ff, emissiveIntensity: 1.0 }
+      );
+      lens.rotation.x = Math.PI / 2;
+      lens.position.set(0.22, 1.02, 0.58);
+      turret.add(lens);
+    } else if (this.typeId === 'cisterna') {
+      // Arco de água translúcido, ondulação na superfície e potes de barro.
+      const arc = new THREE.Mesh(
+        cachedTowerGeom(
+          'cisterna_arc',
+          () => new THREE.TorusGeometry(0.52, 0.045, 7, 18, Math.PI * 0.85)
+        ),
+        new THREE.MeshBasicMaterial({ color: 0x7fd4f2, transparent: true, opacity: 0.75 })
+      );
+      arc.position.set(0, 0.72, 0.1);
+      arc.rotation.z = 0.25;
+      turret.add(arc);
+      const ripple = createCartoonMesh(
+        cachedTowerGeom('cisterna_ripple', () => new THREE.TorusGeometry(0.3, 0.025, 6, 18)),
+        0xbfefff,
+        { thickness: 0, emissive: 0x35b6e8, emissiveIntensity: 0.6 }
+      );
+      ripple.rotation.x = Math.PI / 2;
+      ripple.position.y = 0.62;
+      turret.add(ripple);
+      for (const side of [-1, 1]) {
+        const pot = createCartoonMesh(
+          cachedTowerGeom('cisterna_pot', () => new THREE.SphereGeometry(0.15, 9, 7)),
+          0xb85c33,
+          { thickness: 0.024 }
+        );
+        pot.scale.set(1, 1.15, 1);
+        pot.position.set(side * 0.52, 0.14, 0.36);
+        turret.add(pot);
+      }
+    }
+
     // Coroa dourada de Patente de Sobrecarga (★1..★5)
     if (this.overchargeRank > 0) {
       const halo = new THREE.Mesh(
@@ -932,6 +1219,7 @@ export class Tower {
     this.mesh.add(rangeRing);
     this._rangeRing = rangeRing;
 
+    trimSmallMeshShadows(this.mesh);
     this.mesh.traverse((child) => {
       child.userData.tower = this;
     });
@@ -966,6 +1254,12 @@ export class Tower {
     }
     if (this._overchargeHalo) {
       this._overchargeHalo.rotation.z += dt * 1.5;
+    }
+    if (this._bannerFlag) {
+      const reduced =
+        typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      this._bannerFlag.rotation.y = reduced ? 0 : Math.sin(this._animTime * 4.2 + this.z) * 0.24;
     }
     if (this._turret && this._turretBaseY !== undefined) {
       // Defensor/torreta respira de leve (vida ambiente), sem sair do lugar.

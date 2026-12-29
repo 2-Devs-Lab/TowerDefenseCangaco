@@ -1,5 +1,9 @@
 import * as THREE from 'three';
-import { createCartoonMesh, createContactShadow } from '../scene/ToonMaterials.js';
+import {
+  createCartoonMesh,
+  createContactShadow,
+  trimSmallMeshShadows,
+} from '../scene/ToonMaterials.js';
 import { getFaceTexture, getLeatherTexture } from '../scene/ProceduralTextures.js';
 
 let _nextEnemyId = 1;
@@ -72,6 +76,7 @@ export class Enemy {
     this._animTime = 0;
 
     this.mesh = this._buildModel();
+    trimSmallMeshShadows(this.mesh);
     this._buildHealthBar();
   }
 
@@ -94,12 +99,13 @@ export class Enemy {
     body.scale.setScalar(s);
     root.add(body);
 
+    // Cores bem distintas por tipo (issue #81): dá para ler a horda de longe.
     const palettes = {
-      cabra: { coat: '#8e5630', pants: 0x5c3c24, scarf: 0xd93c2a, hat: 0x6b3d1e },
-      coiteiro: { coat: '#6b5634', pants: 0x453a28, scarf: 0x2fa8c9, hat: 0x59361d },
-      rifle: { coat: '#594435', pants: 0x3b312a, scarf: 0xe59c24, hat: 0x4a2a16 },
-      chefe_bando: { coat: '#4f291c', pants: 0x2e1a14, scarf: 0xd92626, hat: 0x592c14 },
-      chefe_regiao: { coat: '#361a1a', pants: 0x201010, scarf: 0xf2b729, hat: 0x3d1a0d },
+      cabra: { coat: '#9a5a2e', pants: 0x6b4426, scarf: 0xe03a26, hat: 0x7a4a22 },
+      coiteiro: { coat: '#5f7a4a', pants: 0x44543a, scarf: 0x2fb8d9, hat: 0x6b4a26 },
+      rifle: { coat: '#4a3f52', pants: 0x332b3a, scarf: 0xf2a41c, hat: 0x3d2c1c },
+      chefe_bando: { coat: '#5c2418', pants: 0x331812, scarf: 0xe01f1f, hat: 0x4a2410 },
+      chefe_regiao: { coat: '#2e1a24', pants: 0x1d1016, scarf: 0xffc21c, hat: 0x331a0d },
     };
     const pal = palettes[this.typeId] || palettes.cabra;
     const leatherTex = getLeatherTexture(pal.coat);
@@ -116,13 +122,21 @@ export class Enemy {
       leg.position.y = -0.11;
       pivot.add(leg);
 
+      // Alpercata de couro cru com tira sobre o pé.
       const boot = createCartoonMesh(
-        cachedGeom('enemy_boot', () => new THREE.BoxGeometry(0.14, 0.09, 0.2)),
-        0x3b2314,
+        cachedGeom('enemy_boot', () => new THREE.BoxGeometry(0.15, 0.07, 0.24)),
+        0xc9a06b,
         { thickness: 0.02 }
       );
-      boot.position.set(0, -0.2, 0.04);
+      boot.position.set(0, -0.21, 0.05);
       pivot.add(boot);
+      const strap = createCartoonMesh(
+        cachedGeom('enemy_boot_strap', () => new THREE.BoxGeometry(0.16, 0.05, 0.07)),
+        0x8a5a30,
+        { thickness: 0.014 }
+      );
+      strap.position.set(0, -0.16, 0.08);
+      pivot.add(strap);
       return pivot;
     };
 
@@ -149,16 +163,48 @@ export class Enemy {
     satchel.rotation.z = 0.15;
     body.add(satchel);
 
-    // Cartucheira cruzada com balas douradas (Rifle e Chefes)
-    if (this.typeId === 'rifle' || this.isBoss) {
-      const bandolier = createCartoonMesh(
-        cachedGeom('bandolier_v2', () => new THREE.BoxGeometry(0.48, 0.095, 0.34)),
-        0xcf9b3e,
-        { thickness: 0.024 }
-      );
-      bandolier.position.set(0, 0.47, 0);
-      bandolier.rotation.z = 0.52;
-      body.add(bandolier);
+    // Cinto de couro com fivela dourada.
+    const belt = createCartoonMesh(
+      cachedGeom('enemy_belt', () => new THREE.CylinderGeometry(0.29, 0.3, 0.09, 10)),
+      0x4a2c16,
+      { thickness: 0.022 }
+    );
+    belt.position.y = 0.27;
+    body.add(belt);
+    const buckle = createCartoonMesh(
+      cachedGeom('enemy_buckle', () => new THREE.BoxGeometry(0.11, 0.08, 0.04)),
+      0xf7cf47,
+      { thickness: 0.012, emissive: 0xd49b1a, emissiveIntensity: 0.3 }
+    );
+    buckle.position.set(0, 0.27, 0.3);
+    body.add(buckle);
+
+    // Cartucheira cruzada: fina para a infantaria, larga com balas
+    // douradas enfileiradas para Rifle e Chefes.
+    const heavyBandolier = this.typeId === 'rifle' || this.isBoss;
+    const bandolier = createCartoonMesh(
+      cachedGeom(
+        heavyBandolier ? 'bandolier_v2' : 'bandolier_light',
+        () => new THREE.BoxGeometry(0.48, heavyBandolier ? 0.11 : 0.07, 0.34)
+      ),
+      heavyBandolier ? 0xcf9b3e : 0x8a5a30,
+      { thickness: 0.024 }
+    );
+    bandolier.position.set(0, 0.47, 0);
+    bandolier.rotation.z = 0.52;
+    body.add(bandolier);
+    if (heavyBandolier) {
+      for (let i = 0; i < 5; i++) {
+        const bullet = createCartoonMesh(
+          cachedGeom('bandolier_bullet', () => new THREE.CylinderGeometry(0.026, 0.026, 0.09, 6)),
+          0xf7cf47,
+          { thickness: 0.01, emissive: 0xd49b1a, emissiveIntensity: 0.25 }
+        );
+        const t = -0.16 + i * 0.08;
+        bullet.position.set(t * Math.cos(0.52), 0.47 + t * Math.sin(0.52) + 0.03, 0.18);
+        bullet.rotation.z = 0.52;
+        body.add(bullet);
+      }
     }
 
     // Braços articulados + armas temáticas
@@ -268,6 +314,15 @@ export class Enemy {
     scarf.rotation.x = Math.PI / 2;
     scarf.position.y = 0.66;
     body.add(scarf);
+    const scarfTail = createCartoonMesh(
+      cachedGeom('scarf_tail', () => new THREE.BoxGeometry(0.16, 0.3, 0.045)),
+      pal.scarf,
+      { thickness: 0.018 }
+    );
+    scarfTail.position.set(0.14, 0.5, -0.26);
+    scarfTail.rotation.x = 0.35;
+    body.add(scarfTail);
+    this._scarfTail = scarfTail;
 
     // Cabeça chibi com rosto expressivo pintado!
     const head = createCartoonMesh(
@@ -312,6 +367,39 @@ export class Enemy {
     frontCrest.rotation.x = Math.PI / 2 - 0.25;
     frontCrest.position.set(0, 0.17, 0.27);
     hatGroup.add(frontCrest);
+
+    // Faixa de couro do chapéu (dourada nos chefes) e pluma imponente.
+    const hatBand = createCartoonMesh(
+      cachedGeom('cangaco_band', () => new THREE.CylinderGeometry(0.29, 0.3, 0.07, 10)),
+      this.isBoss ? 0xd9a12b : 0x3d2412,
+      { thickness: 0.02, emissive: this.isBoss ? 0x9a6d12 : 0x000000, emissiveIntensity: 0.3 }
+    );
+    hatBand.position.y = 0.05;
+    hatGroup.add(hatBand);
+    if (this.isBoss) {
+      const plume = createCartoonMesh(
+        cachedGeom('boss_plume', () => new THREE.ConeGeometry(0.09, 0.5, 6)),
+        this.isRegionalBoss ? 0xffc21c : 0xe01f1f,
+        {
+          thickness: 0.02,
+          emissive: this.isRegionalBoss ? 0xb8860b : 0x8f1414,
+          emissiveIntensity: 0.35,
+        }
+      );
+      plume.position.set(-0.24, 0.42, -0.05);
+      plume.rotation.z = 0.45;
+      hatGroup.add(plume);
+      // Capa curta atrás dos ombros: silhueta de chefe de longe.
+      const cape = createCartoonMesh(
+        cachedGeom('boss_cape', () => new THREE.BoxGeometry(0.56, 0.72, 0.06)),
+        this.isRegionalBoss ? 0x6e1428 : 0x7a1a1a,
+        { thickness: 0.026 }
+      );
+      cape.position.set(0, 0.42, -0.3);
+      cape.rotation.x = 0.16;
+      body.add(cape);
+      this._capeMesh = cape;
+    }
 
     // Estrelas/tachinhas douradas na aba do chapéu
     const starPositions = this.isBoss ? [-0.14, 0, 0.14] : [0];
@@ -427,9 +515,54 @@ export class Enemy {
         spoke.rotation.x = (i * Math.PI) / 3;
         wheel.add(spoke);
       }
+      const hub = createCartoonMesh(
+        cachedGeom('cart_hub', () => new THREE.CylinderGeometry(0.13, 0.13, 0.12, 9)),
+        0xd8a33a,
+        { thickness: 0.02 }
+      );
+      hub.rotation.z = Math.PI / 2;
+      wheel.add(hub);
       body.add(wheel);
       this._cartWheels.push(wheel);
     }
+
+    // Lanterna acesa na frente da carroça e flâmula do bando na carga.
+    const lanternPost = createCartoonMesh(
+      cachedGeom('cart_lantern_post', () => new THREE.CylinderGeometry(0.03, 0.03, 0.62, 6)),
+      darkWood,
+      { thickness: 0.016 }
+    );
+    lanternPost.position.set(0.52, 1.1, 0.42);
+    body.add(lanternPost);
+    const lantern = createCartoonMesh(
+      cachedGeom('cart_lantern', () => new THREE.OctahedronGeometry(0.11, 0)),
+      0xffc46b,
+      { thickness: 0.018, emissive: 0xff9d2e, emissiveIntensity: 0.95 }
+    );
+    lantern.position.set(0.52, 1.48, 0.42);
+    body.add(lantern);
+    const cartFlagPole = createCartoonMesh(
+      cachedGeom('cart_flag_pole', () => new THREE.CylinderGeometry(0.028, 0.028, 0.9, 6)),
+      darkWood,
+      { thickness: 0.014 }
+    );
+    cartFlagPole.position.set(-0.48, 1.55, -1.05);
+    body.add(cartFlagPole);
+    const cartFlag = createCartoonMesh(
+      cachedGeom('cart_flag', () => new THREE.BoxGeometry(0.44, 0.28, 0.04)),
+      0xc92c28,
+      { thickness: 0.02 }
+    );
+    cartFlag.position.set(-0.48 + 0.24, 1.82, -1.05);
+    body.add(cartFlag);
+    this._flagMesh = cartFlag;
+    const cartBarrel = createCartoonMesh(
+      cachedGeom('cart_barrel', () => new THREE.CylinderGeometry(0.2, 0.22, 0.42, 9)),
+      0x9b6633,
+      { thickness: 0.028 }
+    );
+    cartBarrel.position.set(0.34, 1.02, -1.02);
+    body.add(cartBarrel);
 
     const cargo = createCartoonMesh(
       cachedGeom('cart_cargo', () => new THREE.BoxGeometry(0.92, 0.42, 0.8)),
@@ -513,6 +646,83 @@ export class Enemy {
         ox.add(leg);
       }
     }
+    // Manta colorida listrada sobre o lombo do boi.
+    const blanketColors = [0xc92c28, 0xf2a41c, 0x2fa8c9];
+    blanketColors.forEach((color, i) => {
+      const stripe = createCartoonMesh(
+        cachedGeom('ox_blanket_stripe', () => new THREE.BoxGeometry(0.78, 0.07, 0.3)),
+        color,
+        { thickness: 0.018 }
+      );
+      stripe.position.set(0, 1.22 - Math.abs(i - 1) * 0.03, -0.32 + i * 0.3);
+      ox.add(stripe);
+    });
+    // Olhos expressivos e argola no focinho.
+    for (const side of [-1, 1]) {
+      const eye = createCartoonMesh(
+        cachedGeom('ox_eye', () => new THREE.SphereGeometry(0.065, 8, 6)),
+        0x241610,
+        { thickness: 0.012 }
+      );
+      eye.position.set(side * 0.27, 1.02, 1.02);
+      ox.add(eye);
+    }
+    const noseRing = createCartoonMesh(
+      cachedGeom('ox_nose_ring', () => new THREE.TorusGeometry(0.11, 0.025, 6, 12)),
+      0xd8a33a,
+      { thickness: 0.012 }
+    );
+    noseRing.position.set(0, 0.62, 1.24);
+    ox.add(noseRing);
+    // Coleira vermelha com sinos dourados que balançam na marcha.
+    const collar = createCartoonMesh(
+      cachedGeom('ox_collar', () => new THREE.TorusGeometry(0.4, 0.07, 7, 14)),
+      0xc92c28,
+      { thickness: 0.024 }
+    );
+    collar.position.set(0, 0.95, 0.48);
+    collar.rotation.x = 0.25;
+    ox.add(collar);
+    for (const bx of [-0.24, 0, 0.24]) {
+      const bell = createCartoonMesh(
+        cachedGeom('ox_bell', () => new THREE.SphereGeometry(0.075, 8, 6)),
+        0xf7cf47,
+        { thickness: 0.014, emissive: 0xd49b1a, emissiveIntensity: 0.35 }
+      );
+      bell.position.set(bx, 0.58, 0.56);
+      ox.add(bell);
+    }
+    // Rabo com tufo, balançando para espantar mosca.
+    const tail = new THREE.Group();
+    tail.position.set(0, 1.05, -0.72);
+    const tailShaft = createCartoonMesh(
+      cachedGeom('ox_tail', () => new THREE.CylinderGeometry(0.035, 0.028, 0.72, 6)),
+      0xe8dcc8,
+      { thickness: 0.016 }
+    );
+    tailShaft.position.y = -0.34;
+    tail.add(tailShaft);
+    const tailTuft = createCartoonMesh(
+      cachedGeom('ox_tail_tuft', () => new THREE.ConeGeometry(0.09, 0.26, 7)),
+      0x5c3c24,
+      { thickness: 0.02 }
+    );
+    tailTuft.rotation.x = Math.PI;
+    tailTuft.position.y = -0.78;
+    tail.add(tailTuft);
+    ox.add(tail);
+    this._oxTail = tail;
+    // Almofadas da canga sobre o pescoço.
+    for (const side of [-1, 1]) {
+      const pad = createCartoonMesh(
+        cachedGeom('ox_yoke_pad', () => new THREE.BoxGeometry(0.22, 0.12, 0.34)),
+        0x9b6633,
+        { thickness: 0.02 }
+      );
+      pad.position.set(side * 0.3, 1.12, 0.42);
+      ox.add(pad);
+    }
+
     const yoke = createCartoonMesh(
       cachedGeom('ox_yoke', () => new THREE.CylinderGeometry(0.06, 0.06, 1.05, 7)),
       darkWood,
@@ -563,6 +773,21 @@ export class Enemy {
       hat.position.y = 0.72;
       hat.rotation.x = -0.12;
       rider.add(hat);
+      const riderBandolier = createCartoonMesh(
+        cachedGeom('cart_rider_bandolier', () => new THREE.BoxGeometry(0.36, 0.07, 0.26)),
+        0xcf9b3e,
+        { thickness: 0.018 }
+      );
+      riderBandolier.position.y = 0.24;
+      riderBandolier.rotation.z = 0.52;
+      rider.add(riderBandolier);
+      const riderStar = createCartoonMesh(
+        cachedGeom('cart_rider_star', () => new THREE.OctahedronGeometry(0.05, 0)),
+        0xf7cf47,
+        { thickness: 0.012, emissive: 0xd49b1a, emissiveIntensity: 0.35 }
+      );
+      riderStar.position.set(0, 0.76, 0.28);
+      rider.add(riderStar);
       const rifle = createCartoonMesh(
         cachedGeom('cart_rider_rifle', () => new THREE.BoxGeometry(0.06, 0.08, 0.5)),
         0x343130,
@@ -823,6 +1048,15 @@ export class Enemy {
     }
     if (this._flagMesh) {
       this._flagMesh.rotation.y = Math.sin(this._animTime * 6 + this._walkPhase) * 0.22;
+    }
+    if (this._scarfTail) {
+      this._scarfTail.rotation.x = 0.35 + Math.sin(this._animTime * 7 + this._walkPhase) * 0.18;
+    }
+    if (this._capeMesh) {
+      this._capeMesh.rotation.x = 0.16 + Math.sin(this._animTime * 5 + this._walkPhase) * 0.08;
+    }
+    if (this._oxTail) {
+      this._oxTail.rotation.z = Math.sin(this._animTime * 3.4 + this._walkPhase) * 0.5;
     }
 
     if (this._bodyGroup) {

@@ -60,8 +60,25 @@ const cartsAt = (level) =>
     .filter((group) => group.typeId === 'carro_boi')
     .reduce((acc, group) => acc + group.count, 0);
 assert.equal(cartsAt(1), 0, 'Sem Carro de Boi no nível 1');
-assert.ok(cartsAt(8) >= 1, 'Carro de Boi estreia no nível 8');
-assert.ok(cartsAt(100) > cartsAt(25), 'Mais Carros de Boi no fim da campanha');
+assert.equal(cartsAt(4), 0, 'Sem Carro de Boi antes da estreia');
+assert.ok(cartsAt(5) >= 2, 'Carro de Boi estreia no nível 5, nas ondas 9 e 10');
+assert.ok(cartsAt(25) >= 7, 'Bois em quase todas as ondas já no nível 25');
+assert.ok(cartsAt(50) >= 11, 'Comboios de bois no meio da campanha');
+assert.ok(cartsAt(100) >= 17, 'Comboios grandes no fim da campanha');
+assert.ok(cartsAt(100) > cartsAt(50) && cartsAt(50) > cartsAt(25), 'Bois crescem com o nível');
+// Comboio de verdade: alguma onda tardia traz 3+ bois de uma vez.
+const maxConvoy = Math.max(
+  ...generateWavesForLevel(100, 1).map((wave) =>
+    wave.groups.filter((g) => g.typeId === 'carro_boi').reduce((acc, g) => acc + g.count, 0)
+  )
+);
+assert.ok(maxConvoy >= 3, 'Onda tardia com comboio de 3+ Carros de Boi');
+// Bois também nas ondas intermediárias (3 e 4) do meio da campanha em diante.
+const midWaves = generateWavesForLevel(50, 1).slice(2, 4);
+assert.ok(
+  midWaves.every((wave) => wave.groups.some((g) => g.typeId === 'carro_boi')),
+  'Carro de Boi nas ondas intermediárias 3 e 4 do nível 50'
+);
 const cartWave = simulateWave(50, 10, fullDefense(50));
 assert.ok(cartWave.ridersSpawned >= 4, 'Cangaceiros descem do Carro de Boi destruído');
 

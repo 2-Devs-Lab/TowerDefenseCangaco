@@ -74,6 +74,7 @@ export function sanitizeSettings(input) {
     autoCall: raw.autoCall === true,
     defaultSpeed: speed,
     muted: raw.muted === true,
+    music: raw.music !== false,
     // Modo Livre é recurso local de teste: nunca vira progresso na nuvem.
     freePlayUnlocked: false,
   };

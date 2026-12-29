@@ -37,6 +37,7 @@ const DEFAULT_SAVE = {
     autoCall: false,
     defaultSpeed: 1,
     muted: false,
+    music: true,
     freePlayUnlocked: false,
     tutorialDone: false,
   },

@@ -71,10 +71,13 @@ export const ENEMY_BASE_STATS = Object.freeze({
     id: 'carro_boi',
     name: 'Carro de Boi do Bando',
     role: 'Transporte blindado lento',
-    hp: 760,
+    // HP um pouco menor que o original: agora os bois vêm em comboio
+    // (issue #80), então cada carro cai um pouco antes, mas o conjunto
+    // pressiona muito mais. Recompensa generosa financia os upgrades.
+    hp: 620,
     speed: 0.92,
     armor: 0.28,
-    reward: 95,
+    reward: 115,
     villageDamage: 4,
     isBoss: false,
     slowResistance: 0.55,
