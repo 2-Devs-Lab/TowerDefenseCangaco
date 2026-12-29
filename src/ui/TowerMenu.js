@@ -54,10 +54,11 @@ export class TowerMenu {
           : `Posicionar ${def.name}, ${def.cost} Réis`
       );
       btn.innerHTML = `
-        <span class="hero-portrait" style="background:${def.cssColor}" aria-hidden="true">${locked ? '🔒' : def.icon}</span>
+        <span class="hero-portrait" style="background:${def.cssColor}" aria-hidden="true">${def.icon}${locked ? '<span class="lock-badge">🔒</span>' : ''}</span>
         <span class="hero-card-body">
           <span class="tower-name">${def.shortName}</span>
-          <span class="tower-cost">${locked ? `🏅 ${def.unlockLabel} · 🎖️ ${def.unlockCreditCost}` : `🪙 ${def.cost} Réis`}</span>
+          <span class="tower-cost">${locked ? `🏅 ${def.unlockLabel}` : `🪙 ${def.cost} Réis`}</span>
+          ${locked ? `<span class="tower-credit-cost">🎖️ ${def.unlockCreditCost.toLocaleString('pt-BR')} créditos</span>` : ''}
         </span>
         <span class="tower-shortcut">${def.shortcut}</span>
       `;

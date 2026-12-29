@@ -13,7 +13,7 @@ globalThis.document = {
   createElement: () => ({ width: 0, height: 0, getContext: () => ctxStub, style: {} }),
 };
 
-const { PALETTE, ARCHETYPE_COLORS, ENEMY_COLORS, cssColor, contrastRatio } =
+const { PALETTE, ARCHETYPE_COLORS, ENEMY_COLORS, CARTOON_STYLE, cssColor, contrastRatio } =
   await import('../src/scene/Palette.js');
 const { AdaptiveQuality, QUALITY_PRESETS, QUALITY_LEVELS } =
   await import('../src/core/AdaptiveQuality.js');
@@ -61,7 +61,7 @@ for (const biome of BIOMES) {
 }
 
 // CSS espelha a paleta e tem a curva elástica + reduced-motion.
-for (const token of ['--ink: #2b1a10', '--gold: #f2b33d', '--terracotta: #d94f30', '--ease-pop']) {
+for (const token of ['--ink: #241105', '--gold: #ffa812', '--terracotta: #f0441e', '--ease-pop']) {
   assert.ok(css.includes(token), `CSS tem ${token}`);
 }
 assert.ok(css.includes('prefers-reduced-motion'), 'reduced-motion respeitado');
@@ -123,4 +123,54 @@ assert.ok(main.includes('AdaptiveQuality') && main.includes('_applyQuality'));
 assert.ok(sceneManager.includes('setQuality') && sceneManager.includes('PALETTE'));
 assert.ok(mapBuilder.includes('roadScale'), 'largura do caminho escala no coop');
 
-console.log('test-visual: paleta, juice e qualidade adaptativa OK');
+// --- Estilo cartoon saturado: contorno grosso, cor viva, menu/cartas/HUD ---
+assert.ok(CARTOON_STYLE.outlineScale >= 1.4, 'contorno grosso de desenho');
+assert.ok(CARTOON_STYLE.outlineDefault >= 0.05, 'contorno padrão espesso');
+const saturation = (hex) => {
+  const r = ((hex >> 16) & 0xff) / 255;
+  const g = ((hex >> 8) & 0xff) / 255;
+  const b = (hex & 0xff) / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  return max === 0 ? 0 : (max - min) / max;
+};
+for (const [name, color] of Object.entries(ARCHETYPE_COLORS)) {
+  assert.ok(saturation(color) > 0.55, `${name}: cor de arquétipo saturada`);
+}
+assert.ok(saturation(PALETTE.cactus) > 0.7, 'verde do JOGAR saturado');
+assert.ok(saturation(PALETTE.red) > 0.8, 'vermelho de vidas saturado');
+for (const biome of BIOMES) {
+  const ground = parseInt(biome.groundCenter.slice(1), 16);
+  assert.ok(saturation(ground) > 0.45, `${biome.id}: fundo liso saturado`);
+  assert.ok(biome.atmosphere.fogDensity <= 0.007, `${biome.id}: céu/névoa leves`);
+}
+const toon = read('src/scene/ToonMaterials.js');
+assert.ok(toon.includes('OUTLINE_SCALE') && toon.includes('thickness * OUTLINE_SCALE'));
+assert.ok(toon.includes('175, 175, 175'), 'gradiente toon chapado de 3 bandas');
+assert.ok(sceneManager.includes('hemiLight') && sceneManager.includes('* 0.78'), 'luz plana');
+assert.ok(mapBuilder.includes('Calçamento desenhado'), 'caminho de pedra calçado');
+assert.ok(mapBuilder.includes("strokeAllRoutes('#241105'"), 'borda grossa do caminho');
+const camp = read('src/ui/CampMenu.js');
+assert.ok(camp.includes('JOGAR · Nível'), 'botão verde gigante JOGAR');
+assert.ok(camp.includes('camp-round-btn') && camp.includes('camp-sun'), 'menu cartunesco');
+assert.ok(camp.includes('lock-badge'), 'cadeado amarelo no acampamento');
+const dock = read('src/ui/TowerMenu.js');
+assert.ok(
+  dock.includes('lock-badge') && dock.includes('tower-credit-cost'),
+  'carta com cadeado e créditos'
+);
+for (const token of [
+  '.lock-badge',
+  '.camp-round-btn',
+  '.camp-start',
+  '#btn-speed-cycle',
+  '.stat-chip.lives',
+]) {
+  assert.ok(css.includes(token), `CSS cartoon tem ${token}`);
+}
+// Boneco fofo: mais largo que alto, sem quebrar a pegada da arma.
+assert.ok(tower._heroBaseScale.x > tower._heroBaseScale.y, 'boneco compacto e largo');
+
+console.log(
+  'test-visual: paleta saturada, contorno grosso, menu/cartas/HUD cartoon, juice e qualidade OK'
+);

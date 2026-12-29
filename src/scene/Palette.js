@@ -1,8 +1,8 @@
 /**
- * Paleta fechada do sertão (issue #95) — fonte única de cor do Lampião
- * Defense. Inspirada nos princípios de harmonia de tower defenses
- * cartoon (poucas cores vivas repetidas em mapa, bonecos e interface),
- * sem copiar arte de nenhum jogo.
+ * Paleta fechada do sertão — fonte única de cor do Lampião Defense.
+ * Estilo cartoon saturado (referência de vídeo do Ramon): cores chapadas
+ * e vivas repetidas em mapa, bonecos e interface, contorno escuro grosso
+ * e leitura instantânea, sem copiar arte de nenhum jogo.
  *
  * Regras:
  * - Toda cor "de marca" nasce aqui: mapa, personagens, mobs, UI e
@@ -14,39 +14,39 @@
 
 export const PALETTE = Object.freeze({
   // Neutros quentes
-  ink: 0x2b1a10, // contorno e texto principal
-  inkSoft: 0x4a3220,
-  leather: 0x8a5a30, // couro / madeira média
-  leatherDark: 0x5a3a1e,
-  wood: 0xa9743f,
-  sand: 0xe8c98a, // caminho claro
-  sandLight: 0xf6e3b4, // miolo do caminho / destaques
-  parchment: 0xf7ead0, // painéis da UI
-  parchmentMid: 0xeed9ae,
+  ink: 0x241105, // contorno grosso e texto principal
+  inkSoft: 0x4a2c12,
+  leather: 0xa8641e, // couro / madeira média
+  leatherDark: 0x6b3d12,
+  wood: 0xc47e2e,
+  sand: 0xe6d3a3, // caminho de pedra claro
+  sandLight: 0xfaf0d2, // miolo do caminho / destaques
+  parchment: 0xfff3d6, // painéis da UI
+  parchmentMid: 0xffe3a1,
   cream: 0xfffaf0, // texto sobre acento
-  stone: 0x9a8a76,
-  stoneDark: 0x6e5f4e,
+  stone: 0xb8a888,
+  stoneDark: 0x7d6a4e,
 
   // Acentos saturados (identidade e estados)
-  gold: 0xf2b33d, // réis, Lampião, recompensa
-  goldBright: 0xffd23f,
-  terracotta: 0xd94f30, // perigo, bacamarte, dano
-  red: 0xc92c28, // vidas, chefes
-  orange: 0xf07f2e,
-  cactus: 0x4da33a, // verde vivo: sucesso, curandeira
-  cactusDark: 0x2f6e1e,
-  teal: 0x1fb6a6, // laçador / água
-  sky: 0x35a7e8, // luneta / informação
-  purple: 0x9b4de8, // canhão / especial
-  pink: 0xef6fa5, // sanfona / flores
-  magenta: 0xc23a6b,
+  gold: 0xffa812, // réis, Lampião, recompensa
+  goldBright: 0xffcf1f,
+  terracotta: 0xf0441e, // perigo, bacamarte, dano
+  red: 0xe01e1e, // vidas, chefes
+  orange: 0xff7a00,
+  cactus: 0x2fbf2f, // verde vivo: sucesso, curandeira, botão JOGAR
+  cactusDark: 0x1e8a1e,
+  teal: 0x00c2b8, // laçador / água
+  sky: 0x1e9ef0, // luneta / informação
+  purple: 0x9b30f0, // canhão / especial
+  pink: 0xff4f9a, // sanfona / flores
+  magenta: 0xe01e6e,
 
   // Ambiente
-  skyWarm: 0xf2c078, // fundo da cena
-  fogWarm: 0xecc088,
+  skyWarm: 0x6fd3f2, // céu cartoon saturado
+  fogWarm: 0xbdeaf7,
   sun: 0xfff1cf,
   hemiSky: 0xfff6dc,
-  hemiGround: 0xa9743f,
+  hemiGround: 0xc47e2e,
   dust: 0xf4deb0,
 });
 
@@ -57,17 +57,17 @@ export const ARCHETYPE_COLORS = Object.freeze({
   lacador: PALETTE.teal,
   canhao: PALETTE.purple,
   luneta: PALETTE.sky,
-  cisterna: 0x25c2c9,
+  cisterna: 0x00d0e0,
   arrependido: PALETTE.orange,
   sanfoneiro: PALETTE.pink,
-  curandeira: 0x63c74d,
+  curandeira: 0x4fe04f,
   lampiao: PALETTE.goldBright,
 });
 
 /** Lenço/identidade dos mobs: quentes e ameaçadores, fora da paleta dos heróis. */
 export const ENEMY_COLORS = Object.freeze({
   cabra: PALETTE.terracotta,
-  coiteiro: 0x7a9a3a,
+  coiteiro: 0x6fbf1e,
   rifle: PALETTE.orange,
   chefe_bando: PALETTE.red,
   chefe_regiao: PALETTE.goldBright,
@@ -76,12 +76,19 @@ export const ENEMY_COLORS = Object.freeze({
 
 /** Estados de leitura rápida (vida, escudo, sucesso, erro). */
 export const STATE_COLORS = Object.freeze({
-  hpGood: 0x58c94e,
+  hpGood: 0x2fe02f,
   hpMid: PALETTE.gold,
-  hpLow: 0xe04030,
+  hpLow: 0xff2a1e,
   shield: PALETTE.goldBright,
   success: PALETTE.cactus,
   danger: PALETTE.red,
+});
+
+/** Tokens do estilo cartoon: contorno grosso e sombra suave. */
+export const CARTOON_STYLE = Object.freeze({
+  outlineScale: 1.55, // multiplica a espessura pedida de cada peça
+  outlineDefault: 0.058, // contorno padrão de peça grande
+  contactShadowOpacity: 0.3,
 });
 
 /** Converte um token numérico em string CSS `#rrggbb`. */

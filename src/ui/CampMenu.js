@@ -3,8 +3,9 @@ import { POWER_LIST, POWER_STOCK_CAP } from '../core/Powers.js';
 import { generateLevelConfig, generateWavesForLevel } from '../campaign/index.js';
 
 /**
- * Acampamento (menu pré-nível, issue #86): tela inicial do jogo com
- * animação do cangaço em CSS leve (fogueira, lua, personagens em volta),
+ * Acampamento (menu pré-nível): tela inicial cartunesca do sertão com
+ * sol, nuvens, morros, mandacarus e fogueira em CSS leve, título grande,
+ * botão verde gigante JOGAR e botões redondos embaixo,
  * escolha de nível com prévia da horda, Armaria/upgrades, compra de
  * poderes com Créditos e o elenco de 10 personagens com liberação visível.
  * A batalha fica limpa: daqui sai só o botão de iniciar.
@@ -72,7 +73,7 @@ export class CampMenu {
       const price = def.unlockCreditCost || 0;
       const canAfford = price > 0 && save.getCredits() >= price;
       return `<div class="camp-hero ${isUnlocked ? '' : 'locked'}" title="${def.name} — ${isUnlocked ? def.description : `${def.unlockLabel} para liberar grátis ou compre por ${price} créditos`}">
-        <span class="hero-portrait" style="background:${def.cssColor}" aria-hidden="true">${isUnlocked ? def.icon : '🔒'}</span>
+        <span class="hero-portrait" style="background:${def.cssColor}" aria-hidden="true">${def.icon}${isUnlocked ? '' : '<span class="lock-badge">🔒</span>'}</span>
         <span class="camp-hero-name">${def.shortName}</span>
         <span class="camp-hero-sub">${isUnlocked ? `🪙 ${def.cost}` : `🏅 ${def.unlockLabel}`}</span>
         ${
@@ -100,6 +101,9 @@ export class CampMenu {
 
     this.el.innerHTML = `
       <div class="camp-scene" aria-hidden="true">
+        <div class="camp-sun"></div>
+        <div class="camp-cloud camp-cloud-a"></div>
+        <div class="camp-cloud camp-cloud-b"></div>
         <div class="camp-moon"></div>
         <div class="camp-stars"></div>
         <div class="camp-hill camp-hill-back"></div>
@@ -117,8 +121,8 @@ export class CampMenu {
       </div>
       <div class="camp-content">
         <header class="camp-header">
-          <h1 class="camp-title">🌵 Lampião Defense</h1>
-          <p class="camp-subtitle">Acampamento da volante — prepare o bando antes da horda.</p>
+          <h1 class="camp-title"><span class="camp-title-main">Lampião</span> <span class="camp-title-accent">Defense</span></h1>
+          <p class="camp-subtitle">🌵 Acampamento do bando — prepare os bonecos antes da horda!</p>
           <div class="camp-wallet">
             <span class="stat-chip credits">🎖️ ${save.getCredits()} Créditos</span>
             <span class="stat-chip">⭐ ${save.getTotalStars()}/300</span>
@@ -139,7 +143,7 @@ export class CampMenu {
             <button type="button" class="cordel-btn" data-camp-next ${level >= unlocked ? 'disabled' : ''} aria-label="Próximo nível liberado">▶</button>
           </div>
           <div class="camp-actions">
-            <button type="button" class="cordel-btn primary camp-start" data-camp-start>▶ Iniciar Nível ${level}</button>
+            <button type="button" class="cordel-btn primary camp-start" data-camp-start aria-label="Jogar nível ${level}">▶ JOGAR · Nível ${level}</button>
             <button type="button" class="cordel-btn gold" data-camp-daily>📅 Desafio do Dia</button>
             <button type="button" class="cordel-btn gold" data-camp-coop>👥 Coop em Sala</button>
             <button type="button" class="cordel-btn" data-camp-levels>🗺️ Todos os níveis</button>
@@ -157,13 +161,13 @@ export class CampMenu {
         </section>
 
         <nav class="camp-nav" aria-label="Acampamento">
-          <button type="button" class="cordel-btn gold" data-camp-shop>🏪 Armaria · upgrades</button>
-          <button type="button" class="cordel-btn" data-camp-achievements>🏅 Conquistas</button>
-          <button type="button" class="cordel-btn" data-camp-ranking>🏆 Ranking</button>
-          <button type="button" class="cordel-btn" data-camp-account>👤 Conta</button>
-          <button type="button" class="cordel-btn" data-camp-help>❓ Como jogar</button>
-          <button type="button" class="cordel-btn" data-camp-music aria-pressed="${save.data.settings.music !== false}">🪗 Música</button>
-          <button type="button" class="cordel-btn" data-camp-mute aria-pressed="${save.data.settings.muted === true}">${save.data.settings.muted ? '🔇 Som' : '🔊 Som'}</button>
+          <button type="button" class="cordel-btn gold camp-round-btn" data-camp-shop><span class="camp-round-icon" aria-hidden="true">🏪</span><span>Armaria</span></button>
+          <button type="button" class="cordel-btn camp-round-btn" data-camp-achievements><span class="camp-round-icon" aria-hidden="true">🏅</span><span>Conquistas</span></button>
+          <button type="button" class="cordel-btn camp-round-btn" data-camp-ranking><span class="camp-round-icon" aria-hidden="true">🏆</span><span>Ranking</span></button>
+          <button type="button" class="cordel-btn camp-round-btn" data-camp-account><span class="camp-round-icon" aria-hidden="true">👤</span><span>Conta</span></button>
+          <button type="button" class="cordel-btn camp-round-btn" data-camp-help><span class="camp-round-icon" aria-hidden="true">❓</span><span>Como jogar</span></button>
+          <button type="button" class="cordel-btn camp-round-btn" data-camp-music aria-pressed="${save.data.settings.music !== false}"><span class="camp-round-icon" aria-hidden="true">🪗</span><span>Música</span></button>
+          <button type="button" class="cordel-btn camp-round-btn" data-camp-mute aria-pressed="${save.data.settings.muted === true}"><span class="camp-round-icon" aria-hidden="true">${save.data.settings.muted ? '🔇' : '🔊'}</span><span>Som</span></button>
         </nav>
       </div>
     `;

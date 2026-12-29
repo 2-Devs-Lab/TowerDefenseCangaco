@@ -100,23 +100,24 @@ export class Enemy {
 
     const body = new THREE.Group();
     body.name = 'body';
-    body.scale.setScalar(s);
+    // Mob redondo de desenho: largo, compacto e colorido por tipo.
+    body.scale.set(s * 1.14, s * 0.94, s * 1.14);
     root.add(body);
 
     // Cores bem distintas por tipo (issue #81): dá para ler a horda de longe.
     const palettes = {
-      cabra: { coat: '#9a5a2e', pants: 0x6b4426, scarf: ENEMY_COLORS.cabra, hat: 0x7a4a22 },
-      coiteiro: { coat: '#5f7a4a', pants: 0x44543a, scarf: ENEMY_COLORS.coiteiro, hat: 0x6b4a26 },
-      rifle: { coat: '#4a3f52', pants: 0x332b3a, scarf: ENEMY_COLORS.rifle, hat: 0x3d2c1c },
+      cabra: { coat: '#c25e24', pants: 0x7d4e1e, scarf: ENEMY_COLORS.cabra, hat: 0x8a5a1e },
+      coiteiro: { coat: '#6fae3f', pants: 0x3d7a2e, scarf: ENEMY_COLORS.coiteiro, hat: 0x7d5c1e },
+      rifle: { coat: '#7a4a9e', pants: 0x4e2e70, scarf: ENEMY_COLORS.rifle, hat: 0x54300f },
       chefe_bando: {
-        coat: '#5c2418',
-        pants: 0x331812,
+        coat: '#b02a1e',
+        pants: 0x5e1a12,
         scarf: ENEMY_COLORS.chefe_bando,
         hat: 0x4a2410,
       },
       chefe_regiao: {
-        coat: '#2e1a24',
-        pants: 0x1d1016,
+        coat: '#5e2440',
+        pants: 0x33122a,
         scarf: ENEMY_COLORS.chefe_regiao,
         hat: 0x331a0d,
       },
@@ -129,7 +130,7 @@ export class Enemy {
       const pivot = new THREE.Group();
       pivot.position.set(side * 0.12, 0.24, 0);
       const leg = createCartoonMesh(
-        cachedGeom('enemy_leg', () => new THREE.CapsuleGeometry(0.075, 0.14, 4, 6)),
+        cachedGeom('enemy_leg_v3', () => new THREE.CapsuleGeometry(0.09, 0.14, 4, 6)),
         pal.pants,
         { thickness: 0.025 }
       );
@@ -160,7 +161,7 @@ export class Enemy {
 
     // Gibão de couro texturizado
     const torso = createCartoonMesh(
-      cachedGeom('enemy_torso_v2', () => new THREE.CylinderGeometry(0.24, 0.28, 0.42, 9)),
+      cachedGeom('enemy_torso_v3', () => new THREE.CylinderGeometry(0.29, 0.34, 0.42, 9)),
       0xffffff,
       { thickness: 0.04, map: leatherTex }
     );
@@ -226,7 +227,7 @@ export class Enemy {
       const pivot = new THREE.Group();
       pivot.position.set(side * 0.28, 0.56, 0);
       const sleeve = createCartoonMesh(
-        cachedGeom('enemy_arm', () => new THREE.CapsuleGeometry(0.068, 0.18, 4, 6)),
+        cachedGeom('enemy_arm_v3', () => new THREE.CapsuleGeometry(0.082, 0.18, 4, 6)),
         0xffffff,
         { thickness: 0.024, map: leatherTex }
       );
@@ -234,7 +235,7 @@ export class Enemy {
       pivot.add(sleeve);
 
       const hand = createCartoonMesh(
-        cachedGeom('enemy_hand', () => new THREE.SphereGeometry(0.072, 6, 5)),
+        cachedGeom('enemy_hand_v3', () => new THREE.SphereGeometry(0.088, 6, 5)),
         0xe5b085,
         { thickness: 0.02 }
       );
@@ -321,7 +322,7 @@ export class Enemy {
 
     // Lenço colorido no pescoço
     const scarf = createCartoonMesh(
-      cachedGeom('scarf_v2', () => new THREE.TorusGeometry(0.22, 0.072, 6, 10)),
+      cachedGeom('scarf_v3', () => new THREE.TorusGeometry(0.26, 0.088, 6, 10)),
       pal.scarf,
       { thickness: 0.026 }
     );
@@ -340,20 +341,20 @@ export class Enemy {
 
     // Cabeça chibi com rosto expressivo pintado!
     const head = createCartoonMesh(
-      cachedGeom('enemy_head_v2', () => new THREE.SphereGeometry(0.255, 12, 10)),
+      cachedGeom('enemy_head_v3', () => new THREE.SphereGeometry(0.31, 12, 10)),
       0xffffff,
       { thickness: 0.042, map: getFaceTexture(this.typeId) }
     );
-    head.position.y = 0.86;
+    head.position.y = 0.9;
     body.add(head);
 
     // Chapéu de Cangaceiro Meia-Lua autêntico (copa + aba traseira + aba frontal dobrada para cima!)
     const hatGroup = new THREE.Group();
-    hatGroup.position.set(0, 1.04, 0);
+    hatGroup.position.set(0, 1.12, 0);
     body.add(hatGroup);
 
     const hatBrim = createCartoonMesh(
-      cachedGeom('cangaco_brim', () => new THREE.CylinderGeometry(0.42, 0.44, 0.065, 12)),
+      cachedGeom('cangaco_brim_v3', () => new THREE.CylinderGeometry(0.5, 0.52, 0.07, 12)),
       pal.hat,
       { thickness: 0.036 }
     );
@@ -361,7 +362,7 @@ export class Enemy {
     hatGroup.add(hatBrim);
 
     const hatCrown = createCartoonMesh(
-      cachedGeom('cangaco_crown', () => new THREE.CylinderGeometry(0.2, 0.28, 0.22, 10)),
+      cachedGeom('cangaco_crown_v3', () => new THREE.CylinderGeometry(0.24, 0.33, 0.24, 10)),
       pal.hat,
       { thickness: 0.034 }
     );

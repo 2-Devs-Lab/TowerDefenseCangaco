@@ -1,24 +1,24 @@
 /* Identidade Visual Cordel & Xilogravura — Lampião Defense (TASK-07.1) */
 /* Paleta fechada do sertão (issue #95) — espelha src/scene/Palette.js */
 :root {
-  --ink: #2b1a10;
+  --ink: #241105;
   --ink-soft: rgba(43, 26, 16, 0.72);
-  --parchment: #f7ead0;
-  --parchment-mid: #eed9ae;
+  --parchment: #fff3d6;
+  --parchment-mid: #ffe3a1;
   --parchment-dark: #d9bc82;
   --ochre: #d98a2b;
-  --gold: #f2b33d;
-  --gold-bright: #ffd23f;
-  --terracotta: #d94f30;
-  --red: #c92c28;
-  --orange: #f07f2e;
-  --cactus: #4da33a;
-  --cactus-dark: #2f6e1e;
-  --cyan: #1fb6a6;
-  --sky: #35a7e8;
-  --purple: #9b4de8;
-  --pink: #ef6fa5;
-  --sand: #e8c98a;
+  --gold: #ffa812;
+  --gold-bright: #ffcf1f;
+  --terracotta: #f0441e;
+  --red: #e01e1e;
+  --orange: #ff7a00;
+  --cactus: #2fbf2f;
+  --cactus-dark: #1e8a1e;
+  --cyan: #00c2b8;
+  --sky: #1e9ef0;
+  --purple: #9b30f0;
+  --pink: #ff4f9a;
+  --sand: #e6d3a3;
   --cream: #fffaf0;
   /* Curva elástica padrão do jogo: passa do alvo e assenta. */
   --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
@@ -37,7 +37,7 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: #e0aa54;
+  background: #6fd3f2;
   font-family:
     'Trebuchet MS',
     'Segoe UI',
@@ -2392,4 +2392,392 @@ body {
 .hero-card:active,
 .camp-hero:active {
   transform: scale(0.93);
+}
+
+/* ===== Estilo gráfico cartoon saturado (referência do vídeo do Ramon) =====
+   Cores chapadas vivas, contorno escuro grosso, menu colorido com botão
+   verde gigante, botões redondos, cartas com cadeado amarelo e HUD
+   simples. Tema sertão/cangaço mantido; nenhuma arte copiada. */
+
+.cordel-panel {
+  border: 4px solid var(--ink);
+  border-radius: 20px;
+  box-shadow:
+    0 5px 0 rgba(36, 17, 5, 0.95),
+    0 12px 26px rgba(36, 17, 5, 0.3);
+}
+.cordel-btn {
+  border: 3px solid var(--ink);
+  border-radius: 14px;
+  box-shadow: 0 4px 0 var(--ink);
+  font-weight: 950;
+}
+.cordel-btn.primary {
+  background: linear-gradient(180deg, #5fe05f 0%, var(--cactus) 55%, var(--cactus-dark) 100%);
+  color: #fff;
+  text-shadow: 0 2px 0 rgba(36, 17, 5, 0.45);
+}
+.cordel-btn.primary:hover:not(:disabled) {
+  background: linear-gradient(180deg, #7df07d 0%, #3ed13e 55%, #27a327 100%);
+}
+
+/* HUD simples: coração/vidas, réis, onda e acelerar em destaque. */
+.hud-stats {
+  gap: 8px;
+  padding: 8px 12px;
+  background: linear-gradient(180deg, #fff8e2 0%, var(--parchment-mid) 100%);
+}
+.stat-chip {
+  font-size: 15px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: #fff;
+  border: 3px solid var(--ink);
+  box-shadow: 0 3px 0 var(--ink);
+}
+.stat-chip.lives {
+  color: #fff;
+  background: linear-gradient(180deg, #ff5a4e, var(--red));
+  text-shadow: 0 1px 0 rgba(36, 17, 5, 0.5);
+}
+.stat-chip.reis {
+  color: var(--ink);
+  background: linear-gradient(180deg, var(--gold-bright), var(--gold));
+}
+#hud-wave {
+  color: #fff;
+  background: linear-gradient(180deg, #3ec2f0, var(--sky));
+  text-shadow: 0 1px 0 rgba(36, 17, 5, 0.5);
+}
+#btn-next-wave {
+  min-height: 58px;
+  font-size: 18px;
+  border-radius: 16px;
+}
+#btn-speed-cycle {
+  min-height: 52px;
+  font-size: 17px;
+  color: var(--ink);
+  background: linear-gradient(180deg, #ffe95e, var(--gold-bright));
+}
+#btn-speed-cycle.active {
+  background: linear-gradient(180deg, #ffb02e, var(--orange));
+  color: #fff;
+  text-shadow: 0 1px 0 rgba(36, 17, 5, 0.5);
+}
+
+/* Cartas laterais: retrato grande, preço em faixa e cadeado amarelo. */
+.tower-dock {
+  background: linear-gradient(180deg, #8a5a24 0%, #6e4218 100%);
+  border-color: var(--ink);
+}
+.tower-card {
+  background: linear-gradient(180deg, #fff8e2 0%, var(--parchment-mid) 100%);
+  border: 3.5px solid var(--ink);
+  border-radius: 16px;
+  box-shadow: 0 4px 0 var(--ink);
+  padding: 7px 9px;
+}
+.tower-card.selected {
+  background: linear-gradient(180deg, #fff0a8 0%, var(--gold-bright) 100%);
+  outline: 4px solid var(--cactus);
+}
+.tower-card.locked {
+  opacity: 1;
+  filter: none;
+  background: linear-gradient(180deg, #d8d2c4 0%, #b8b0a0 100%);
+}
+.tower-card.locked .hero-portrait {
+  filter: grayscale(0.75);
+}
+.hero-portrait {
+  position: relative;
+  width: 50px;
+  height: 50px;
+  font-size: 27px;
+  border: 3.5px solid var(--ink);
+  box-shadow:
+    inset 0 -6px 0 rgba(36, 17, 5, 0.25),
+    0 3px 0 var(--ink);
+}
+.lock-badge {
+  position: absolute;
+  right: -9px;
+  bottom: -9px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #ffe95e, var(--gold));
+  border: 3px solid var(--ink);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  line-height: 1;
+  box-shadow: 0 2px 0 var(--ink);
+}
+.tower-name {
+  font-size: 14px;
+}
+.tower-cost {
+  display: inline-block;
+  margin-top: 3px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--gold-bright);
+  border: 2.5px solid var(--ink);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 950;
+  white-space: nowrap;
+}
+.tower-card.locked .tower-cost {
+  background: #fff;
+  white-space: normal;
+}
+.tower-credit-cost {
+  display: inline-block;
+  margin-top: 3px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffe95e, var(--gold));
+  border: 2.5px solid var(--ink);
+  font-size: 12px;
+  font-weight: 950;
+  white-space: nowrap;
+}
+.tower-shortcut {
+  background: var(--ink);
+  color: var(--gold-bright);
+  border-radius: 8px;
+  padding: 2px 7px;
+  font-size: 11px;
+}
+@media (min-width: 901px) {
+  .tower-dock::before {
+    color: #fff8e2;
+    font-size: 14px;
+    text-shadow: 0 2px 0 rgba(36, 17, 5, 0.6);
+  }
+  .tower-card {
+    width: 184px;
+    min-height: 66px;
+  }
+}
+@media (max-width: 720px) {
+  .hero-portrait {
+    width: 42px;
+    height: 42px;
+    font-size: 23px;
+  }
+  .lock-badge {
+    width: 22px;
+    height: 22px;
+    font-size: 11px;
+  }
+  .stat-chip {
+    font-size: 13px;
+    padding: 4px 9px;
+  }
+}
+
+/* Menu de início cartunesco do sertão. */
+.camp-menu {
+  background: linear-gradient(180deg, #4fc8f2 0%, #8fe0f7 34%, #ffe9a8 62%, #8fd14f 100%);
+}
+.camp-scene {
+  height: 230px;
+  border: 4px solid var(--ink);
+  border-radius: 24px;
+  box-shadow: 0 6px 0 rgba(36, 17, 5, 0.9);
+  background: linear-gradient(180deg, #3ec2f0 0%, #8fe0f7 46%, #ffe9a8 72%, #74bc3c 100%);
+}
+.camp-sun {
+  position: absolute;
+  top: 16px;
+  left: 34px;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff6b0 0%, var(--gold-bright) 62%, var(--gold) 100%);
+  border: 4px solid var(--ink);
+  box-shadow: 0 0 0 10px rgba(255, 207, 31, 0.35);
+}
+.camp-cloud {
+  position: absolute;
+  width: 110px;
+  height: 34px;
+  border-radius: 999px;
+  background: #fff;
+  border: 3.5px solid var(--ink);
+}
+.camp-cloud::before,
+.camp-cloud::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  background: #fff;
+  border: 3.5px solid var(--ink);
+}
+.camp-cloud::before {
+  width: 44px;
+  height: 44px;
+  left: 14px;
+  top: -26px;
+  border-bottom-color: transparent;
+}
+.camp-cloud::after {
+  width: 34px;
+  height: 34px;
+  right: 14px;
+  top: -18px;
+  border-bottom-color: transparent;
+}
+.camp-cloud-a {
+  top: 34px;
+  left: 24%;
+}
+.camp-cloud-b {
+  top: 58px;
+  right: 12%;
+  transform: scale(0.78);
+}
+.camp-moon,
+.camp-stars {
+  display: none;
+}
+.camp-hill-back {
+  background: #57a83a;
+  border-top: 4px solid var(--ink);
+}
+.camp-hill-front {
+  background: #3d8a2e;
+  border-top: 4px solid var(--ink);
+}
+.camp-title {
+  font-size: clamp(42px, 9vw, 72px);
+  font-weight: 950;
+  line-height: 0.98;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+}
+.camp-title-main {
+  color: #fff;
+  -webkit-text-stroke: 2px var(--ink);
+  text-shadow:
+    0 4px 0 var(--ink),
+    0 8px 18px rgba(36, 17, 5, 0.35);
+}
+.camp-title-accent {
+  color: var(--gold-bright);
+  -webkit-text-stroke: 2px var(--ink);
+  text-shadow:
+    0 4px 0 var(--ink),
+    0 8px 18px rgba(36, 17, 5, 0.35);
+}
+.camp-subtitle {
+  display: inline-block;
+  margin-top: 10px;
+  padding: 5px 16px;
+  border-radius: 999px;
+  background: rgba(255, 248, 226, 0.95);
+  border: 3px solid var(--ink);
+  color: var(--ink);
+  text-shadow: none;
+  box-shadow: 0 3px 0 var(--ink);
+}
+.camp-wallet .stat-chip {
+  background: #fff;
+}
+.camp-level,
+.camp-section {
+  background: linear-gradient(180deg, #fff8e2 0%, var(--parchment-mid) 100%);
+}
+.camp-start {
+  flex: 2 1 240px !important;
+  min-height: 76px !important;
+  font-size: clamp(24px, 5vw, 34px) !important;
+  border-radius: 22px;
+  letter-spacing: 1px;
+}
+.camp-actions .cordel-btn {
+  min-height: 58px;
+  font-size: 16px;
+  border-radius: 16px;
+}
+.camp-hero {
+  border: 3.5px solid var(--ink);
+  border-radius: 18px;
+  background: linear-gradient(180deg, #fff 0%, #fff0c8 100%);
+  box-shadow: 0 4px 0 var(--ink);
+  padding: 12px 7px;
+}
+.camp-hero.locked {
+  opacity: 1;
+  filter: none;
+  background: linear-gradient(180deg, #d8d2c4 0%, #b8b0a0 100%);
+}
+.camp-hero.locked .hero-portrait {
+  filter: grayscale(0.75);
+}
+.camp-hero .hero-portrait {
+  width: 58px;
+  height: 58px;
+  font-size: 31px;
+}
+.camp-power {
+  border: 3.5px solid var(--ink);
+  border-radius: 18px;
+  background: linear-gradient(180deg, #fff 0%, #ffe9f4 100%);
+  box-shadow: 0 4px 0 var(--ink);
+}
+.camp-nav {
+  justify-content: center;
+  gap: 12px;
+}
+.camp-round-btn {
+  flex: 0 1 104px;
+  min-height: 92px;
+  border-radius: 26px;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  padding: 10px 6px;
+  background: linear-gradient(180deg, #fff8e2 0%, var(--parchment-mid) 100%);
+}
+.camp-round-btn.gold {
+  background: linear-gradient(180deg, #ffe95e 0%, var(--gold) 100%);
+}
+.camp-round-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 25px;
+  background: #fff;
+  border: 3.5px solid var(--ink);
+  box-shadow: 0 3px 0 var(--ink);
+}
+@media (max-width: 720px) {
+  .camp-scene {
+    height: 180px;
+  }
+  .camp-sun {
+    width: 48px;
+    height: 48px;
+    left: 16px;
+  }
+  .camp-cloud-a {
+    left: 34%;
+    transform: scale(0.8);
+  }
+  .camp-round-btn {
+    flex-basis: 82px;
+    min-height: 84px;
+  }
+  .camp-start {
+    min-height: 68px !important;
+  }
 }
