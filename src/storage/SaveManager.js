@@ -3,6 +3,13 @@ import {
   computeCreditsReward,
   getTowerUnlockKey,
 } from '../campaign/ShopConfig.js';
+import {
+  emptyAchievementState,
+  evaluateAchievements,
+  mergeAchievementStates,
+  normalizeAchievementState,
+  seedAchievementStatsFromSave,
+} from '../core/Achievements.js';
 
 const STORAGE_KEY = 'volante_sertao_save_v1';
 
@@ -33,6 +40,7 @@ const DEFAULT_SAVE = {
     levelsCompleted: 0,
   },
   recentMatches: [],
+  achievements: emptyAchievementState(),
 };
 
 /**
@@ -43,6 +51,11 @@ export class SaveManager {
   constructor() {
     this.data = this._load();
     this._onChangeCallbacks = new Set();
+    this._pendingAchievementToasts = [];
+    // Conquistas justificadas por save antigo desbloqueiam de uma vez,
+    // sem toast em massa: o resumo fica para a UI mostrar uma única vez.
+    this.retroactiveAchievements = this.refreshAchievements();
+    if (this.retroactiveAchievements.length > 0) this.save();
   }
 
   onChange(fn) {
@@ -89,7 +102,9 @@ export class SaveManager {
       settings: { ...base.settings, ...(parsed?.settings || {}) },
       stats: { ...base.stats, ...(parsed?.stats || {}) },
       recentMatches: Array.isArray(parsed?.recentMatches) ? parsed.recentMatches.slice(0, 30) : [],
+      achievements: normalizeAchievementState(parsed?.achievements),
     };
+    merged.achievements = seedAchievementStatsFromSave(merged);
     return merged;
   }
 
@@ -126,6 +141,7 @@ export class SaveManager {
       credits: Math.max(prev.credits, Number(cloud.credits) || 0),
       starsByLevel: stars,
       shopUnlocks: { towers, village },
+      achievements: mergeAchievementStates(prev.achievements, cloud.achievements),
       stats: {
         totalKills: Math.max(prev.stats.totalKills, Number(cloud.stats?.totalKills) || 0),
         totalBossesDefeated: Math.max(
@@ -138,6 +154,10 @@ export class SaveManager {
         ),
       },
     });
+    const retroactive = this.refreshAchievements();
+    if (retroactive.length > 0) {
+      this.retroactiveAchievements = [...(this.retroactiveAchievements || []), ...retroactive];
+    }
     this.save();
   }
 
@@ -151,6 +171,7 @@ export class SaveManager {
       shopUnlocks: this.data.shopUnlocks,
       settings: { ...this.data.settings, freePlayUnlocked: false },
       stats: this.data.stats,
+      achievements: normalizeAchievementState(this.data.achievements),
     };
   }
 
@@ -172,6 +193,13 @@ export class SaveManager {
 
   // --- Desbloqueios da Armaria / Loja (EPIC-10) ---
 
+  /** Torre liberada para construir (básicas sempre; Luneta/Cisterna por conquista). */
+  isTowerUnlocked(def) {
+    if (!def?.unlockAchievementId) return true;
+    if (this.data.settings.freePlayUnlocked) return true;
+    return Boolean(this.data.achievements.unlocked[def.unlockAchievementId]);
+  }
+
   isTowerTierUnlocked(typeId, tierKey) {
     if (this.data.settings.freePlayUnlocked) return true;
     return Boolean(this.data.shopUnlocks.towers[getTowerUnlockKey(typeId, tierKey)]);
@@ -183,6 +211,8 @@ export class SaveManager {
     if (this.data.credits < cost) return false;
     this.data.credits -= cost;
     this.data.shopUnlocks.towers[key] = true;
+    if (!this.data.settings.freePlayUnlocked) this.data.achievements.stats.shopPurchases += 1;
+    this._pendingAchievementToasts.push(...this.refreshAchievements());
     this.save();
     return true;
   }
@@ -200,6 +230,8 @@ export class SaveManager {
 
     this.data.credits -= nextRankDef.cost;
     this.data.shopUnlocks.village[itemId] = currentRank + 1;
+    if (!this.data.settings.freePlayUnlocked) this.data.achievements.stats.shopPurchases += 1;
+    this._pendingAchievementToasts.push(...this.refreshAchievements());
     this.save();
     return true;
   }
@@ -227,7 +259,16 @@ export class SaveManager {
 
   // --- Registro de Partidas ---
 
-  recordVictory({ level, stars, kills = 0, bossKills = 0, livesRemaining = 0, durationSec = 0 }) {
+  recordVictory({
+    level,
+    stars,
+    kills = 0,
+    bossKills = 0,
+    livesRemaining = 0,
+    maxLives = 0,
+    speed = 1,
+    durationSec = 0,
+  }) {
     const key = String(level);
     const prevStars = this.data.starsByLevel[key] || 0;
     const isFirstClear = prevStars === 0;
@@ -244,6 +285,11 @@ export class SaveManager {
     this.data.stats.totalKills += kills;
     this.data.stats.totalBossesDefeated += bossKills;
     this.data.stats.levelsCompleted += 1;
+    this.data.achievements.stats.totalCreditsEarned += creditsEarned;
+    if (maxLives > 0 && livesRemaining >= maxLives) {
+      this.data.achievements.stats.perfectVictories += 1;
+    }
+    if (Number(speed) === 4) this.data.achievements.stats.victoriesAtSpeed4 += 1;
 
     this.data.recentMatches.unshift({
       level,
@@ -259,8 +305,14 @@ export class SaveManager {
     });
     this.data.recentMatches = this.data.recentMatches.slice(0, 30);
 
+    const newAchievements = this.refreshAchievements();
     this.save();
-    return { creditsEarned, isFirstClear, newStars: Math.max(0, stars - prevStars) };
+    return {
+      creditsEarned,
+      isFirstClear,
+      newStars: Math.max(0, stars - prevStars),
+      newAchievements,
+    };
   }
 
   recordDefeat({ level, wavesCleared = 0, kills = 0, bossKills = 0, durationSec = 0 }) {
@@ -279,7 +331,78 @@ export class SaveManager {
       playedAt: new Date().toISOString(),
     });
     this.data.recentMatches = this.data.recentMatches.slice(0, 30);
+    this._pendingAchievementToasts.push(...this.refreshAchievements());
     this.save();
+  }
+
+  // --- Conquistas (issue #75) ---
+
+  /**
+   * Desbloqueia conquistas já atingidas e retorna as novas (para toast).
+   * No Modo Livre nada desbloqueia nem grava.
+   */
+  refreshAchievements(now = new Date()) {
+    if (this.data.settings.freePlayUnlocked) return [];
+    const { newlyReached } = evaluateAchievements(this.data);
+    const unlockedAt = now.toISOString();
+    for (const item of newlyReached) {
+      this.data.achievements.unlocked[item.id] = unlockedAt;
+    }
+    return newlyReached;
+  }
+
+  getAchievements() {
+    return evaluateAchievements(this.data);
+  }
+
+  /** Consome o resumo retroativo para a UI mostrar uma única vez. */
+  /** Conquistas novas aguardando toast (compras e ações de torre). */
+  takePendingAchievementToasts() {
+    const list = this._pendingAchievementToasts;
+    this._pendingAchievementToasts = [];
+    return list;
+  }
+
+  takeRetroactiveAchievements() {
+    const list = this.retroactiveAchievements || [];
+    this.retroactiveAchievements = [];
+    return list;
+  }
+
+  _noteAchievementStat(mutator) {
+    if (this.data.settings.freePlayUnlocked) return [];
+    mutator(this.data.achievements.stats);
+    const newAchievements = this.refreshAchievements();
+    this._pendingAchievementToasts.push(...newAchievements);
+    this.save();
+    return newAchievements;
+  }
+
+  noteTowerBuilt(typeId) {
+    return this._noteAchievementStat((stats) => {
+      stats.towersBuilt += 1;
+      if (!stats.towerTypesBuilt.includes(typeId)) stats.towerTypesBuilt.push(typeId);
+      stats.maxTowerLevel = Math.max(stats.maxTowerLevel, 1);
+    });
+  }
+
+  noteTowerUpgraded(level) {
+    return this._noteAchievementStat((stats) => {
+      stats.maxTowerLevel = Math.max(stats.maxTowerLevel, Number(level) || 0);
+    });
+  }
+
+  noteSpecialization() {
+    return this._noteAchievementStat((stats) => {
+      stats.specializations += 1;
+      stats.maxTowerLevel = Math.max(stats.maxTowerLevel, 4);
+    });
+  }
+
+  noteOvercharge(rank) {
+    return this._noteAchievementStat((stats) => {
+      stats.maxOverchargeRank = Math.max(stats.maxOverchargeRank, Number(rank) || 0);
+    });
   }
 
   setCurrentLevel(level) {
