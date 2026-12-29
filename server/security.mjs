@@ -1,0 +1,177 @@
+/**
+ * Defesas do servidor sem dependências externas:
+ * - rate limit em memória para autenticação;
+ * - sanitização anti-cheat básica do progresso/partidas enviados pelo cliente.
+ *
+ * Isto não substitui validação de gameplay no servidor, mas impede os abusos
+ * triviais (valores absurdos, estruturas arbitrárias e força bruta simples)
+ * sem quebrar saves legítimos do cliente atual.
+ */
+
+export const LIMITS = Object.freeze({
+  credits: 50_000,
+  totalKills: 5_000_000,
+  totalBosses: 100_000,
+  levelsCompleted: 100_000,
+  matchKills: 5_000,
+  matchBossKills: 20,
+  matchCreditsEarned: 500,
+  matchLivesRemaining: 50,
+  matchDurationSec: 6 * 60 * 60,
+});
+
+const TOWER_IDS = ['volante', 'bacamarte', 'lacador', 'canhao'];
+const TOWER_TIERS = ['lvl3', 'spec', 'overcharge'];
+const VILLAGE_RANK_CAPS = { village_hp: 3, starting_reis: 3, sell_refund: 2 };
+
+function clampInt(value, min, max, fallback = min) {
+  const n = Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.max(min, Math.min(max, Math.round(n)));
+}
+
+function isPlainObject(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+export function sanitizeStarsByLevel(input) {
+  const out = {};
+  if (!isPlainObject(input)) return out;
+  for (const [key, value] of Object.entries(input)) {
+    if (!/^(100|[1-9][0-9]?)$/.test(key)) continue;
+    const stars = clampInt(value, 0, 3, 0);
+    if (stars > 0) out[key] = stars;
+  }
+  return out;
+}
+
+export function sanitizeShopUnlocks(input) {
+  const towers = {};
+  const rawTowers = isPlainObject(input?.towers) ? input.towers : {};
+  for (const towerId of TOWER_IDS) {
+    for (const tier of TOWER_TIERS) {
+      const key = `tower:${towerId}:${tier}`;
+      if (rawTowers[key] === true) towers[key] = true;
+    }
+  }
+
+  const village = {};
+  const rawVillage = isPlainObject(input?.village) ? input.village : {};
+  for (const [itemId, cap] of Object.entries(VILLAGE_RANK_CAPS)) {
+    village[itemId] = clampInt(rawVillage[itemId], 0, cap, 0);
+  }
+
+  return { towers, village };
+}
+
+export function sanitizeSettings(input) {
+  const raw = isPlainObject(input) ? input : {};
+  const speed = [1, 2, 4].includes(Number(raw.defaultSpeed)) ? Number(raw.defaultSpeed) : 1;
+  return {
+    autoCall: raw.autoCall === true,
+    defaultSpeed: speed,
+    muted: raw.muted === true,
+    // Modo Livre é recurso local de teste: nunca vira progresso na nuvem.
+    freePlayUnlocked: false,
+  };
+}
+
+export function sanitizeProgressInput(body = {}) {
+  const raw = isPlainObject(body) ? body : {};
+  const starsByLevel = sanitizeStarsByLevel(raw.starsByLevel);
+  const starredLevels = Object.keys(starsByLevel).map(Number);
+  const maxStarredLevel = starredLevels.length ? Math.max(...starredLevels) : 0;
+  const totalStars = Object.values(starsByLevel).reduce((acc, s) => acc + s, 0);
+
+  // Consistência mínima: só dá para ter desbloqueado até um nível além do
+  // maior nível com estrela (ou o nível 1, no começo do jogo).
+  const maxUnlocked = Math.min(100, maxStarredLevel + 1);
+  const unlockedLevel = Math.min(clampInt(raw.unlockedLevel, 1, 100, 1), maxUnlocked);
+  const currentLevel = Math.min(clampInt(raw.currentLevel, 1, 100, 1), unlockedLevel);
+
+  return {
+    unlockedLevel,
+    currentLevel,
+    credits: clampInt(raw.credits, 0, LIMITS.credits, 0),
+    totalStars: Math.min(300, totalStars),
+    totalKills: clampInt(raw.stats?.totalKills, 0, LIMITS.totalKills, 0),
+    totalBosses: clampInt(raw.stats?.totalBossesDefeated, 0, LIMITS.totalBosses, 0),
+    levelsCompleted: clampInt(raw.stats?.levelsCompleted, 0, LIMITS.levelsCompleted, 0),
+    starsByLevel,
+    shopUnlocks: sanitizeShopUnlocks(raw.shopUnlocks),
+    settings: sanitizeSettings(raw.settings),
+  };
+}
+
+export function sanitizeMatchInput(body = {}) {
+  const raw = isPlainObject(body) ? body : {};
+  const result = raw.result === 'victory' ? 'victory' : 'defeat';
+  const wavesCleared = result === 'victory' ? 10 : clampInt(raw.wavesCleared, 0, 9, 0);
+  return {
+    level: clampInt(raw.level, 1, 100, 1),
+    result,
+    wavesCleared,
+    stars: result === 'victory' ? clampInt(raw.stars, 1, 3, 1) : 0,
+    kills: clampInt(raw.kills, 0, LIMITS.matchKills, 0),
+    bossKills: clampInt(raw.bossKills, 0, LIMITS.matchBossKills, 0),
+    creditsEarned:
+      result === 'victory' ? clampInt(raw.creditsEarned, 0, LIMITS.matchCreditsEarned, 0) : 0,
+    livesRemaining:
+      result === 'victory' ? clampInt(raw.livesRemaining, 0, LIMITS.matchLivesRemaining, 0) : 0,
+    durationSec: clampInt(raw.durationSec, 0, LIMITS.matchDurationSec, 0),
+  };
+}
+
+/**
+ * Rate limiter simples de janela fixa, em memória.
+ * Adequado para uma instância; atrás de múltiplas instâncias, migrar para
+ * Redis/banco. `now` é injetável para testes determinísticos.
+ */
+export class RateLimiter {
+  constructor({ windowMs = 15 * 60 * 1000, max = 10, now = () => Date.now() } = {}) {
+    this.windowMs = windowMs;
+    this.max = max;
+    this.now = now;
+    this.buckets = new Map();
+  }
+
+  _prune(nowMs) {
+    if (this.buckets.size < 1000) return;
+    for (const [key, bucket] of this.buckets) {
+      if (nowMs - bucket.startedAt >= this.windowMs) this.buckets.delete(key);
+    }
+  }
+
+  check(key) {
+    const nowMs = this.now();
+    this._prune(nowMs);
+    const bucket = this.buckets.get(key);
+    if (!bucket || nowMs - bucket.startedAt >= this.windowMs) {
+      this.buckets.set(key, { startedAt: nowMs, count: 1 });
+      return { allowed: true, remaining: this.max - 1, retryAfterSec: 0 };
+    }
+    if (bucket.count >= this.max) {
+      return {
+        allowed: false,
+        remaining: 0,
+        retryAfterSec: Math.max(1, Math.ceil((bucket.startedAt + this.windowMs - nowMs) / 1000)),
+      };
+    }
+    bucket.count += 1;
+    return { allowed: true, remaining: this.max - bucket.count, retryAfterSec: 0 };
+  }
+
+  reset(key) {
+    this.buckets.delete(key);
+  }
+}
+
+export function getClientIp(req) {
+  if (process.env.TRUST_PROXY === 'true') {
+    const forwarded = String(req.headers?.['x-forwarded-for'] || '')
+      .split(',')[0]
+      .trim();
+    if (forwarded) return forwarded;
+  }
+  return req.socket?.remoteAddress || 'unknown';
+}
