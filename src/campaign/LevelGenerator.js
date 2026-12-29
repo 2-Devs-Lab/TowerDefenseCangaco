@@ -1,7 +1,7 @@
 import { PRNG, levelSeed } from '../utils/PRNG.js';
 import { getBiomeForLevel } from '../scene/BiomeConfig.js';
 import { getStartingReis } from './BalanceCurves.js';
-import { getModifierForLevel, getRegionalBossConfig } from './Modifiers.js';
+import { MODIFIERS, getModifierForLevel, getRegionalBossConfig } from './Modifiers.js';
 
 const PLACE_PREFIXES = [
   'Trilha',
@@ -140,12 +140,17 @@ function jitterWaypoints(points, prng, flipZ) {
 
 /**
  * Gera deterministicamente a definição completa de qualquer nível (1 a 100).
+ * Opções (desafio diário): seed própria muda mapa/props sem mudar o nível
+ * equivalente de balanceamento; modifierId força o modificador do dia.
  */
-export function generateLevelConfig(level) {
+export function generateLevelConfig(level, options = {}) {
   const L = Math.max(1, Math.min(100, Math.round(level)));
-  const prng = new PRNG(levelSeed(L, 0));
+  const seed = Number.isInteger(options.seed) ? options.seed >>> 0 : levelSeed(L, 0);
+  const prng = new PRNG(seed);
   const biome = getBiomeForLevel(L);
-  const modifier = getModifierForLevel(L);
+  const modifier = options.modifierId
+    ? MODIFIERS[options.modifierId] || null
+    : getModifierForLevel(L);
   const regionalBoss = getRegionalBossConfig(L);
 
   const isBifurcated = Boolean(modifier?.bifurcated);
@@ -153,11 +158,9 @@ export function generateLevelConfig(level) {
 
   let routes;
   if (isBifurcated) {
-    const tpl = BIFURCATED_TEMPLATES[(Math.floor(L / 10) + prng.int(0, 1)) % BIFURCATED_TEMPLATES.length];
-    routes = [
-      jitterWaypoints(tpl.branchA, prng, flipZ),
-      jitterWaypoints(tpl.branchB, prng, flipZ),
-    ];
+    const tpl =
+      BIFURCATED_TEMPLATES[(Math.floor(L / 10) + prng.int(0, 1)) % BIFURCATED_TEMPLATES.length];
+    routes = [jitterWaypoints(tpl.branchA, prng, flipZ), jitterWaypoints(tpl.branchB, prng, flipZ)];
     // Garante que ambas as ramificações convergem exatamente no mesmo ponto da vila
     const endPoint = routes[0][routes[0].length - 1];
     routes[1][routes[1].length - 1] = { ...endPoint };
@@ -171,7 +174,7 @@ export function generateLevelConfig(level) {
   if (modifier?.hasTerrainZones || biome.id === 'encosta_riacho') {
     terrainZones.push(
       { type: 'mud', routeIndex: 0, tStart: 0.25, tEnd: 0.44 },
-      { type: 'gravel', routeIndex: 0, tStart: 0.60, tEnd: 0.78 }
+      { type: 'gravel', routeIndex: 0, tStart: 0.6, tEnd: 0.78 }
     );
   }
 
@@ -179,15 +182,16 @@ export function generateLevelConfig(level) {
   const spawnPositions = routes.map((r) => r[0]);
 
   const title =
-    L === 1
+    options.title ||
+    (L === 1
       ? 'Trilha do Mandacaru'
       : L === 100
         ? 'Cerco Final da Fortaleza'
-        : `${prng.pick(PLACE_PREFIXES)} ${prng.pick(PLACE_SUFFIXES)}`;
+        : `${prng.pick(PLACE_PREFIXES)} ${prng.pick(PLACE_SUFFIXES)}`);
 
   return {
     level: L,
-    seed: levelSeed(L, 0),
+    seed,
     title,
     biome,
     modifier,

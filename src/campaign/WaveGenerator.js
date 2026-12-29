@@ -14,20 +14,31 @@ import { getModifierForLevel, getRegionalBossConfig } from './Modifiers.js';
  * Dificuldade extrema progressiva (issue #77): quantidade, HP, velocidade e
  * composição obrigam construir mais torres e evoluir durante as ondas.
  */
-export function generateWavesForLevel(level, routeCount = 1) {
+export function generateWavesForLevel(level, routeCount = 1, options = {}) {
+  const densityMultiplier = Number.isFinite(options.densityMultiplier)
+    ? options.densityMultiplier
+    : 1;
+  const intervalMultiplier = Number.isFinite(options.intervalMultiplier)
+    ? options.intervalMultiplier
+    : 1;
   const L = Math.max(1, Math.min(100, Math.round(level)));
   const modifier = getModifierForLevel(L);
   const regionalBoss = getRegionalBossConfig(L);
   const waves = [];
 
   for (let wave = 1; wave <= 10; wave++) {
-    const prng = new PRNG(levelSeed(L, wave));
+    const prng = new PRNG(
+      Number.isInteger(options.seed)
+        ? (options.seed ^ Math.imul(wave, 104729)) >>> 0
+        : levelSeed(L, wave)
+    );
     const groups = [];
 
     // Quantidade base cresce intra-nível e suavemente com o nível
     const levelDensity = Math.floor(Math.min(10, (L - 1) * 0.11));
-    const baseCount = Math.round(7 + wave * 2.4 + levelDensity);
-    const baseInterval = Math.max(0.26, 0.88 - wave * 0.05 - Math.min(0.22, L * 0.0022));
+    const baseCount = Math.round((7 + wave * 2.4 + levelDensity) * densityMultiplier);
+    const baseInterval =
+      Math.max(0.26, 0.88 - wave * 0.05 - Math.min(0.22, L * 0.0022)) * intervalMultiplier;
     // Carros de Boi: transporte lento e muito resistente; ao cair, 4 cangaceiros descem.
     const cartCount =
       L < 8

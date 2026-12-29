@@ -18,13 +18,22 @@ import {
   ShopModal,
   AuthRankingModal,
   AchievementsModal,
+  DailyChallengeCard,
   FloatingTextSystem,
   TutorialOverlay,
   shouldOfferTutorial,
 } from './ui/index.js';
 import { SaveManager } from './storage/index.js';
 import { SoundManager } from './audio/index.js';
-import { ApiClient, sendTelemetry } from './network/index.js';
+import { ApiClient, sendTelemetry, sendDailyResult } from './network/index.js';
+import {
+  buildDailyShareText,
+  dailyChallengeUrl,
+  formatDailyDateLabel,
+  getDailyChallenge,
+  getDailyDateString,
+  parseDailyChallengeParam,
+} from './core/DailyChallenge.js';
 
 /**
  * Orquestrador principal do jogo Volante do Sertão (100 Níveis × 10 Ondas).
@@ -86,6 +95,7 @@ class VolanteDoSertaoApp {
     this.rangeMultiplier = 1.0;
     this._levelStartWallTime = Date.now();
     this._telemetry = null;
+    this.dailyMode = null; // { date, challenge } quando jogando o Desafio do Dia
 
     this.placementSystem = new GridPlacementSystem({
       canvas: this.canvas,
@@ -153,7 +163,10 @@ class VolanteDoSertaoApp {
       saveManager: this.saveManager,
       callbacks: {
         onStartWave: () => this._startWave(),
-        onRestartLevel: () => this.loadLevel(this.gameState.level),
+        onRestartLevel: () =>
+          this.dailyMode
+            ? this.loadDailyChallenge(this.dailyMode.date)
+            : this.loadLevel(this.gameState.level),
         onLoadLevel: (lvl) => this.loadLevel(lvl),
         onOpenLevels: () => this.levelModal.open(),
         onOpenShop: (tab) => this.shopModal.open(tab),
@@ -162,6 +175,17 @@ class VolanteDoSertaoApp {
         onOpenAccount: () => this.authRankingModal.openAccount(),
         onResetCamera: () => this.isoCamera.resetView(),
         onOpenHelp: () => this._openTutorial(),
+        onExitDaily: () => this.exitDailyChallenge(),
+        onShareDaily: (date) => this.shareDailyResult(date),
+      },
+    });
+
+    this.dailyCard = new DailyChallengeCard({
+      saveManager: this.saveManager,
+      callbacks: {
+        onPlayDaily: (date) => this.loadDailyChallenge(date),
+        onExitDaily: () => this.exitDailyChallenge(),
+        onShareDaily: (date) => this.shareDailyResult(date),
       },
     });
 
@@ -170,6 +194,39 @@ class VolanteDoSertaoApp {
 
     // Registra vitória -> Créditos permanentes + localStorage + PostgreSQL
     this.eventBus.on('level:victory', (payload) => {
+      if (this.dailyMode) {
+        const durationSec = Math.max(1, Math.round((Date.now() - this._levelStartWallTime) / 1000));
+        const recorded = this.saveManager.recordDailyResult({
+          date: this.dailyMode.date,
+          result: 'victory',
+          wavesCleared: 10,
+          stars: payload.stars,
+          livesRemaining: payload.livesRemaining,
+          kills: payload.kills,
+          durationSec,
+        });
+        this.hud.showAchievementToasts(recorded.newAchievements);
+        if (!this.saveManager.data.settings.freePlayUnlocked) {
+          sendDailyResult({
+            date: this.dailyMode.date,
+            result: 'victory',
+            wavesCleared: 10,
+            stars: payload.stars,
+            durationSec,
+          });
+          this._syncCloudProgress();
+        }
+        this.dailyCard.refresh();
+        this.eventBus.emit('level:victoryProcessed', {
+          ...payload,
+          creditsEarned: 0,
+          daily: {
+            date: this.dailyMode.date,
+            label: formatDailyDateLabel(this.dailyMode.date),
+          },
+        });
+        return;
+      }
       this._telemetryFinish('level_complete');
       if (this.saveManager.data.settings.freePlayUnlocked) {
         // Modo Livre é só teste: não grava progresso, créditos nem nuvem.
@@ -203,6 +260,35 @@ class VolanteDoSertaoApp {
     // Registra derrota no histórico (local + PostgreSQL)
     this.eventBus.on('state:phase', ({ phase }) => {
       if (phase === GAME_PHASE.DEFEAT) {
+        if (this.dailyMode) {
+          const durationSec = Math.max(
+            1,
+            Math.round((Date.now() - this._levelStartWallTime) / 1000)
+          );
+          const wavesCleared = Math.max(0, this.gameState.wave - 1);
+          const recorded = this.saveManager.recordDailyResult({
+            date: this.dailyMode.date,
+            result: 'defeat',
+            wavesCleared,
+            stars: 0,
+            livesRemaining: 0,
+            kills: this.waveSystem.levelKills,
+            durationSec,
+          });
+          this.hud.showAchievementToasts(recorded.newAchievements);
+          if (!this.saveManager.data.settings.freePlayUnlocked) {
+            sendDailyResult({
+              date: this.dailyMode.date,
+              result: 'defeat',
+              wavesCleared,
+              stars: 0,
+              durationSec,
+            });
+            this._syncCloudProgress();
+          }
+          this.dailyCard.refresh();
+          return;
+        }
         this._telemetryFinish('level_complete');
         if (this.saveManager.data.settings.freePlayUnlocked) return;
         const durationSec = Math.max(1, Math.round((Date.now() - this._levelStartWallTime) / 1000));
@@ -254,9 +340,17 @@ class VolanteDoSertaoApp {
       this.saveManager.getUnlockedLevel(),
       this.saveManager.data.currentLevel || 1
     );
-    this.loadLevel(initialLevel);
-    if (initialLevel === 1 && shouldOfferTutorial(this.saveManager.data)) {
-      this.tutorial.start();
+    const dailyParam = parseDailyChallengeParam(window.location.search);
+    if (dailyParam) {
+      this.loadDailyChallenge(dailyParam.date);
+      this.hud.showToast(
+        `📅 Desafio de ${formatDailyDateLabel(dailyParam.date)} carregado pelo link compartilhado!`
+      );
+    } else {
+      this.loadLevel(initialLevel);
+      if (initialLevel === 1 && shouldOfferTutorial(this.saveManager.data)) {
+        this.tutorial.start();
+      }
     }
     this.engine.start();
     const retroactive = this.saveManager.takeRetroactiveAchievements();
@@ -304,6 +398,92 @@ class VolanteDoSertaoApp {
   }
 
   loadLevel(levelNumber) {
+    this.dailyMode = null;
+    this.dailyCard?.setActiveDate(null);
+    const cfg = generateLevelConfig(levelNumber);
+    const waves = generateWavesForLevel(levelNumber, cfg.routes.length);
+    this._applyLevelConfig(cfg, waves);
+    this.saveManager.setCurrentLevel(cfg.level);
+    if (!this.saveManager.data.settings.freePlayUnlocked) {
+      this._telemetry = { level: cfg.level, startedAt: Date.now(), finished: false };
+      sendTelemetry('level_start', cfg.level, 0);
+    } else {
+      this._telemetry = null;
+    }
+  }
+
+  /**
+   * Desafio do Dia (issue #76): mesma seed para todo mundo na data,
+   * sem tocar em progresso, créditos ou telemetria da campanha.
+   */
+  loadDailyChallenge(date = getDailyDateString()) {
+    const challenge = getDailyChallenge(date);
+    if (!challenge) return false;
+    const cfg = generateLevelConfig(challenge.equivalentLevel, {
+      seed: challenge.seed,
+      modifierId: challenge.modifierId,
+    });
+    cfg.dailyDate = date;
+    cfg.dailyLabel = formatDailyDateLabel(date);
+    const waves = generateWavesForLevel(challenge.equivalentLevel, cfg.routes.length, {
+      seed: challenge.seed,
+      densityMultiplier: challenge.densityMultiplier,
+      intervalMultiplier: challenge.intervalMultiplier,
+    });
+    this._telemetryAbandonIfUnfinished();
+    this.dailyMode = { date, challenge };
+    this._telemetry = null;
+    this._applyLevelConfig(cfg, waves);
+    this.dailyCard?.setActiveDate(date);
+    this.hud.showToast(
+      `📅 Desafio de ${cfg.dailyLabel}: nível equivalente ${challenge.equivalentLevel}, mesmo bando pra todo mundo!`
+    );
+    return true;
+  }
+
+  exitDailyChallenge() {
+    this.dailyMode = null;
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('desafio');
+      window.history.replaceState(null, '', url);
+    } catch {
+      // Sem URL válida (file://), só volta para a campanha.
+    }
+    const level = Math.min(
+      this.saveManager.getUnlockedLevel(),
+      this.saveManager.data.currentLevel || 1
+    );
+    this.loadLevel(level);
+  }
+
+  async shareDailyResult(date) {
+    const targetDate = date || this.dailyMode?.date || getDailyDateString();
+    const best = this.saveManager.getDailyResult(targetDate);
+    if (!best) {
+      this.hud.showToast('📅 Conclua o desafio primeiro para compartilhar o resultado.');
+      return;
+    }
+    const url = dailyChallengeUrl(window.location.origin, targetDate);
+    const text = buildDailyShareText({ ...best, url });
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'Desafio do Dia — Volante do Sertão', text, url });
+        return;
+      }
+      throw new Error('Web Share indisponível');
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+      try {
+        await navigator.clipboard.writeText(text);
+        this.hud.showToast('📣 Resultado copiado! Cola onde quiser compartilhar.');
+      } catch {
+        this.hud.showToast(`📣 Compartilha aí: ${url}`);
+      }
+    }
+  }
+
+  _applyLevelConfig(cfg, waves) {
     this._telemetryAbandonIfUnfinished();
     this.placementSystem.cancelPlacing();
     this.towerMenu.selectTower(null);
@@ -312,8 +492,6 @@ class VolanteDoSertaoApp {
     this.vfxSystem.clear();
     this.floatingText.clear();
 
-    const cfg = generateLevelConfig(levelNumber);
-    const waves = generateWavesForLevel(levelNumber, cfg.routes.length);
     this.currentLevelConfig = cfg;
     this._levelStartWallTime = Date.now();
 
@@ -339,18 +517,10 @@ class VolanteDoSertaoApp {
     });
 
     this.waveSystem.loadLevel(cfg, waves);
-    this.saveManager.setCurrentLevel(cfg.level);
     this.hud.setLevelMeta(cfg);
 
     if (cfg.modifier) {
       this.hud.showToast(`${cfg.modifier.icon} ${cfg.modifier.name}: ${cfg.modifier.description}`);
-    }
-
-    if (!this.saveManager.data.settings.freePlayUnlocked) {
-      this._telemetry = { level: cfg.level, startedAt: Date.now(), finished: false };
-      sendTelemetry('level_start', cfg.level, 0);
-    } else {
-      this._telemetry = null;
     }
   }
 

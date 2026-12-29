@@ -4,6 +4,12 @@ import {
   getTowerUnlockKey,
 } from '../campaign/ShopConfig.js';
 import {
+  computeDailyStreak,
+  isBetterDailyResult,
+  normalizeDailyResult,
+  normalizeDailyResults,
+} from '../core/DailyChallenge.js';
+import {
   emptyAchievementState,
   evaluateAchievements,
   mergeAchievementStates,
@@ -41,6 +47,7 @@ const DEFAULT_SAVE = {
   },
   recentMatches: [],
   achievements: emptyAchievementState(),
+  dailyResults: {},
 };
 
 /**
@@ -103,6 +110,7 @@ export class SaveManager {
       stats: { ...base.stats, ...(parsed?.stats || {}) },
       recentMatches: Array.isArray(parsed?.recentMatches) ? parsed.recentMatches.slice(0, 30) : [],
       achievements: normalizeAchievementState(parsed?.achievements),
+      dailyResults: normalizeDailyResults(parsed?.dailyResults),
     };
     merged.achievements = seedAchievementStatsFromSave(merged);
     return merged;
@@ -403,6 +411,46 @@ export class SaveManager {
     return this._noteAchievementStat((stats) => {
       stats.maxOverchargeRank = Math.max(stats.maxOverchargeRank, Number(rank) || 0);
     });
+  }
+
+  // --- Desafio Diário (issue #76) ---
+
+  getDailyResult(date) {
+    return this.data.dailyResults[date] || null;
+  }
+
+  /**
+   * Registra o fim de um Desafio do Dia sem tocar na campanha:
+   * guarda só o melhor resultado da data e alimenta as conquistas
+   * específicas (participação, vitória e sequência de dias).
+   */
+  recordDailyResult(rawResult) {
+    const result = normalizeDailyResult(rawResult);
+    if (!result || this.data.settings.freePlayUnlocked) {
+      return {
+        best: result ? this.getDailyResult(result.date) : null,
+        isNewBest: false,
+        newAchievements: [],
+      };
+    }
+    const previous = this.getDailyResult(result.date);
+    const attempts = (previous?.attempts || 0) + 1;
+    const candidate = { ...result, attempts, playedAt: new Date().toISOString() };
+    const isNewBest = isBetterDailyResult(candidate, previous);
+    this.data.dailyResults[result.date] = isNewBest ? candidate : { ...previous, attempts };
+
+    const results = Object.values(this.data.dailyResults);
+    const stats = this.data.achievements.stats;
+    stats.dailyChallengesPlayed = results.length;
+    stats.dailyChallengesWon = results.filter((r) => r.result === 'victory').length;
+    stats.maxDailyStreak = Math.max(
+      stats.maxDailyStreak,
+      computeDailyStreak(this.data.dailyResults)
+    );
+
+    const newAchievements = this.refreshAchievements();
+    this.save();
+    return { best: this.data.dailyResults[result.date], isNewBest, newAchievements };
   }
 
   setCurrentLevel(level) {

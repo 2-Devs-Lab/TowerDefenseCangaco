@@ -52,6 +52,7 @@ export class HudController {
       resultStats: document.getElementById('result-stats'),
       btnResultPrimary: document.getElementById('btn-result-primary'),
       btnResultShop: document.getElementById('btn-result-shop'),
+      btnResultShare: document.getElementById('btn-result-share'),
       btnResultRetry: document.getElementById('btn-result-retry'),
       btnResultLevels: document.getElementById('btn-result-levels'),
     };
@@ -93,6 +94,10 @@ export class HudController {
       const muted = this.soundManager.toggleMute();
       this.saveManager.updateSettings({ muted });
       this._updateMuteBtn();
+    });
+
+    this._el.btnResultShare?.addEventListener('click', () => {
+      this.callbacks.onShareDaily?.(this.dailyContext?.date);
     });
 
     this._el.btnResultShop?.addEventListener('click', () => {
@@ -147,8 +152,13 @@ export class HudController {
 
   setLevelMeta(levelConfig) {
     this.levelConfig = levelConfig;
+    this.dailyContext = levelConfig.dailyDate
+      ? { date: levelConfig.dailyDate, label: levelConfig.dailyLabel }
+      : null;
     if (this._el.level) {
-      this._el.level.textContent = `Nível ${levelConfig.level}/100 · ${levelConfig.title}`;
+      this._el.level.textContent = levelConfig.dailyDate
+        ? `📅 Desafio ${levelConfig.dailyLabel} · ${levelConfig.title}`
+        : `Nível ${levelConfig.level}/100 · ${levelConfig.title}`;
     }
     if (this._el.biome) {
       this._el.biome.textContent = levelConfig.biome.name;
@@ -274,8 +284,30 @@ export class HudController {
     setTimeout(() => div.remove(), 3100);
   }
 
-  _showVictoryModal({ level, stars, creditsEarned = 0, kills, livesRemaining, maxLives }) {
+  _showVictoryModal({ level, stars, creditsEarned = 0, kills, livesRemaining, maxLives, daily }) {
     if (!this._el.resultModal) return;
+    if (this._el.btnResultShare) {
+      this._el.btnResultShare.style.display = daily ? 'inline-flex' : 'none';
+    }
+    if (daily) {
+      this._el.resultTitle.textContent = `🏆 Desafio vencido! (${daily.label})`;
+      this._el.resultStars.textContent = `${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}`;
+      this._el.resultDesc.textContent =
+        'Mesmo bando pra todo mundo, e a sua volante aguentou o rojão. Compartilha o feito!';
+      this._el.resultStats.innerHTML = `
+        <div>❤️ Vida restante: <b>${livesRemaining}/${maxLives}</b></div>
+        <div>💀 Inimigos abatidos: <b>${kills}</b></div>
+        <div>📅 Desafio: <b>${daily.label}</b> · nível equivalente ${level}</div>
+      `;
+      this._el.btnResultPrimary.style.display = 'inline-flex';
+      this._el.btnResultPrimary.textContent = '↩ Voltar à campanha';
+      this._el.btnResultPrimary.onclick = () => {
+        this.hideResultModal();
+        this.callbacks.onExitDaily?.();
+      };
+      this._el.resultModal.classList.remove('hidden');
+      return;
+    }
     this._el.resultTitle.textContent =
       level === 100 ? '🏆 Sertão Salvo! (Nível 100)' : `Vitória no Nível ${level}!`;
     this._el.resultStars.textContent = `${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}`;
@@ -306,14 +338,36 @@ export class HudController {
 
   _showDefeatModal() {
     if (!this._el.resultModal) return;
-    this._el.resultTitle.textContent = 'Derrota na Trincheira';
+    const daily = this.dailyContext;
+    if (this._el.btnResultShare) {
+      this._el.btnResultShare.style.display = daily ? 'inline-flex' : 'none';
+    }
+    this._el.resultTitle.textContent = daily
+      ? `Derrota no Desafio (${daily.label})`
+      : 'Derrota na Trincheira';
     this._el.resultStars.textContent = '☆☆☆';
-    this._el.resultDesc.textContent = `O bando alcançou o poço na Onda ${this.gameState.wave}/${this.gameState.totalWaves}. Ajuste sua estratégia de torres!`;
-    this._el.resultStats.innerHTML = `
+    this._el.resultDesc.textContent = daily
+      ? `O bando alcançou o poço na Onda ${this.gameState.wave}/${this.gameState.totalWaves}. O desafio de hoje continua aberto: tenta de novo ou compartilha a queda!`
+      : `O bando alcançou o poço na Onda ${this.gameState.wave}/${this.gameState.totalWaves}. Ajuste sua estratégia de torres!`;
+    this._el.resultStats.innerHTML = daily
+      ? `
+      <div>📅 Desafio: <b>${daily.label}</b></div>
+      <div>🌊 Onda alcançada: <b>${this.gameState.wave}/10</b></div>
+    `
+      : `
       <div>📍 Nível: <b>${this.gameState.level}/100</b></div>
       <div>🌊 Onda alcançada: <b>${this.gameState.wave}/10</b></div>
     `;
-    this._el.btnResultPrimary.style.display = 'none';
+    if (daily) {
+      this._el.btnResultPrimary.style.display = 'inline-flex';
+      this._el.btnResultPrimary.textContent = '↩ Voltar à campanha';
+      this._el.btnResultPrimary.onclick = () => {
+        this.hideResultModal();
+        this.callbacks.onExitDaily?.();
+      };
+    } else {
+      this._el.btnResultPrimary.style.display = 'none';
+    }
     this._el.resultModal.classList.remove('hidden');
   }
 

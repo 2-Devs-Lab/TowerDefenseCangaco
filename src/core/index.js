@@ -7,3 +7,13 @@ export {
   evaluateAchievements,
   normalizeAchievementState,
 } from './Achievements.js';
+export {
+  DAILY_TIME_ZONE,
+  getDailyDateString,
+  isValidDailyDateString,
+  parseDailyChallengeParam,
+  dailySeed,
+  getDailyChallenge,
+  buildDailyShareText,
+  dailyChallengeUrl,
+} from './DailyChallenge.js';

@@ -9,6 +9,7 @@
  */
 
 import { normalizeAchievementState } from '../src/core/Achievements.js';
+import { getDailyDateString, isValidDailyDateString } from '../src/core/DailyChallenge.js';
 
 export const LIMITS = Object.freeze({
   credits: 50_000,
@@ -238,5 +239,68 @@ export function summarizeTelemetryRows(rows = []) {
       abandonRate: entry.starts > 0 ? Number((entry.abandons / entry.starts).toFixed(4)) : 0,
       avgCompleteDurationSec:
         entry.completes > 0 ? Math.round(_completeDuration / entry.completes) : 0,
+    }));
+}
+
+/**
+ * Contadores agregados do Desafio Diário (issue #76): só data, resultado,
+ * ondas e duração. Data futura (fuso America/Sao_Paulo) é rejeitada e
+ * nenhum identificador do jogador é aceito ou gravado.
+ */
+export function sanitizeDailyCounterInput(body = {}, now = new Date()) {
+  const raw = isPlainObject(body) ? body : {};
+  if (!isValidDailyDateString(raw.date)) return null;
+  if (raw.date > getDailyDateString(now)) return null;
+  if (raw.result !== 'victory' && raw.result !== 'defeat') return null;
+  const wavesCleared = clampInt(raw.wavesCleared, 0, 10, -1);
+  if (wavesCleared < 0) return null;
+  if (raw.result === 'victory' && wavesCleared !== 10) return null;
+  if (raw.result === 'defeat' && wavesCleared >= 10) return null;
+  return {
+    date: raw.date,
+    result: raw.result,
+    wavesCleared,
+    stars: raw.result === 'victory' ? clampInt(raw.stars, 1, 3, 1) : 0,
+    durationSec: clampInt(raw.durationSec, 0, LIMITS.matchDurationSec, 0),
+  };
+}
+
+/** Transforma linhas de contadores diários em resumo público por data. */
+export function summarizeDailyCounterRows(rows = []) {
+  const byDate = new Map();
+  for (const row of rows) {
+    const date =
+      row.challenge_date instanceof Date
+        ? row.challenge_date.toISOString().slice(0, 10)
+        : String(row.challenge_date || '').slice(0, 10);
+    if (!isValidDailyDateString(date)) continue;
+    if (!byDate.has(date)) {
+      byDate.set(date, {
+        date,
+        attempts: 0,
+        victories: 0,
+        defeats: 0,
+        winRate: 0,
+        avgWavesCleared: 0,
+        avgDurationSec: 0,
+        _waves: 0,
+        _duration: 0,
+      });
+    }
+    const entry = byDate.get(date);
+    const count = Math.max(0, Number(row.event_count) || 0);
+    entry.attempts += count;
+    if (row.result === 'victory') entry.victories += count;
+    else if (row.result === 'defeat') entry.defeats += count;
+    entry._waves += Math.max(0, Number(row.total_waves_cleared) || 0);
+    entry._duration += Math.max(0, Number(row.total_duration_sec) || 0);
+  }
+  return [...byDate.values()]
+    .sort((a, b) => (a.date < b.date ? 1 : -1))
+    .map(({ _waves, _duration, ...entry }) => ({
+      ...entry,
+      winRate: entry.attempts > 0 ? Number((entry.victories / entry.attempts).toFixed(4)) : 0,
+      avgWavesCleared: entry.attempts > 0 ? Number((_waves / entry.attempts).toFixed(2)) : 0,
+      avgDurationSec: entry.attempts > 0 ? Math.round(_duration / entry.attempts) : 0,
     }));
 }
