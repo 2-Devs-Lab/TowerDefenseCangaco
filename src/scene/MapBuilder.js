@@ -37,7 +37,8 @@ export class MapBuilder {
   build(levelConfig) {
     this.dispose();
 
-    const { biome, routes, terrainZones, villagePos, spawnPositions, mapSize, seed, modifier } = levelConfig;
+    const { biome, routes, terrainZones, villagePos, spawnPositions, mapSize, seed, modifier } =
+      levelConfig;
     const prng = new PRNG(seed ^ 0x51a7);
 
     // Aplica clima/luz do bioma na cena
@@ -136,6 +137,53 @@ export class MapBuilder {
       ctx.stroke();
     }
 
+    // Rio seco cortando o tabuleiro (issue #84): leito claro rachado com
+    // pedras nas margens, pintado sob a trilha para dar profundidade.
+    ctx.save();
+    ctx.translate(512, 512);
+    ctx.rotate(-0.62);
+    const riverGrad = ctx.createLinearGradient(0, -95, 0, 95);
+    riverGrad.addColorStop(0, 'rgba(214,190,150,0)');
+    riverGrad.addColorStop(0.25, 'rgba(226,204,164,0.85)');
+    riverGrad.addColorStop(0.5, 'rgba(240,222,182,0.95)');
+    riverGrad.addColorStop(0.75, 'rgba(226,204,164,0.85)');
+    riverGrad.addColorStop(1, 'rgba(214,190,150,0)');
+    ctx.fillStyle = riverGrad;
+    ctx.fillRect(-760, -95, 1520, 190);
+    ctx.strokeStyle = 'rgba(140,110,74,0.5)';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 42; i++) {
+      const rx = prng.range(-720, 720);
+      const ry = prng.range(-70, 70);
+      ctx.beginPath();
+      ctx.moveTo(rx, ry);
+      ctx.lineTo(rx + prng.range(-46, 46), ry + prng.range(-14, 14));
+      ctx.stroke();
+    }
+    for (let i = 0; i < 90; i++) {
+      const rx = prng.range(-740, 740);
+      const ry = prng.chance(0.5) ? prng.range(-108, -78) : prng.range(78, 108);
+      ctx.fillStyle = prng.chance(0.5) ? 'rgba(120,104,88,0.8)' : 'rgba(168,150,128,0.8)';
+      ctx.beginPath();
+      ctx.ellipse(rx, ry, prng.range(3, 8), prng.range(2, 5), prng.range(0, 3), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Flores do sertão e tufos pintados espalhados (sem bloquear células).
+    for (let i = 0; i < 130; i++) {
+      const fx = prng.range(24, 1000);
+      const fy = prng.range(24, 1000);
+      ctx.fillStyle = prng.chance(0.72)
+        ? biome.tuftColor
+        : prng.chance(0.5)
+          ? '#ff7fa5'
+          : '#ffd54f';
+      ctx.beginPath();
+      ctx.arc(fx, fy, prng.range(2.4, 5.2), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     const toCanvas = (v) => ({
       x: ((v.x + mapSize / 2) / mapSize) * 1024,
       y: ((v.z + mapSize / 2) / mapSize) * 1024,
@@ -192,7 +240,13 @@ export class MapBuilder {
           for (let k = 0; k < 3; k++) {
             ctx.fillStyle = k % 2 === 0 ? '#5c5852' : '#d6d0c4';
             ctx.beginPath();
-            ctx.arc(sp.x + prng.range(-22, 22), sp.y + prng.range(-22, 22), prng.range(2.2, 4.5), 0, Math.PI * 2);
+            ctx.arc(
+              sp.x + prng.range(-22, 22),
+              sp.y + prng.range(-22, 22),
+              prng.range(2.2, 4.5),
+              0,
+              Math.PI * 2
+            );
             ctx.fill();
           }
         }
@@ -241,6 +295,13 @@ export class MapBuilder {
         }
       }
     }
+
+    // Vinheta quente nas bordas: tabuleiro com cara de diorama (BTD6).
+    const vignette = ctx.createRadialGradient(512, 512, 430, 512, 512, 760);
+    vignette.addColorStop(0, 'rgba(60,32,14,0)');
+    vignette.addColorStop(1, 'rgba(60,32,14,0.34)');
+    ctx.fillStyle = vignette;
+    ctx.fillRect(0, 0, 1024, 1024);
 
     this._groundTexture = new THREE.CanvasTexture(canvas);
     this._groundTexture.colorSpace = THREE.SRGBColorSpace;
@@ -370,7 +431,7 @@ export class MapBuilder {
     for (const cell of borderCells) {
       if (cell.row === GRID_ROWS - 1) continue; // já tem cercas na borda sul
       if (nearRoad(cell.x, cell.z, 2.15)) continue;
-      if (prng.chance(0.45)) continue;
+      if (prng.chance(0.28)) continue;
 
       const roll = prng.next();
       let prop;
@@ -384,11 +445,7 @@ export class MapBuilder {
         prop = createRockCluster(biome, prng);
       }
 
-      prop.position.set(
-        cell.x + prng.range(-0.25, 0.25),
-        0,
-        cell.z + prng.range(-0.25, 0.25)
-      );
+      prop.position.set(cell.x + prng.range(-0.25, 0.25), 0, cell.z + prng.range(-0.25, 0.25));
       prop.rotation.y = prng.range(0, Math.PI * 2);
       prop.scale.setScalar(prng.range(0.82, 1.12));
       this.root.add(prop);
@@ -401,7 +458,9 @@ export class MapBuilder {
         const cell = this.grid[r][c];
         if (!cell.buildable) continue;
         // Apenas células mais afastadas da estrada para não roubar bons pontos de torre
-        const minRoadDist = Math.min(...roadSamples.map((p) => Math.hypot(cell.x - p.x, cell.z - p.z)));
+        const minRoadDist = Math.min(
+          ...roadSamples.map((p) => Math.hypot(cell.x - p.x, cell.z - p.z))
+        );
         if (minRoadDist > 3.1) {
           interiorCandidates.push(cell);
         }
