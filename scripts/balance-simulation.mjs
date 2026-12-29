@@ -63,8 +63,9 @@ export function fullDefense(level) {
     ['canhao', 25, 0],
     ['luneta', 29, 0],
     ['bacamarte', 33, 1],
-    ['volante', 37, 1],
-    ['cisterna', 40, 1],
+    ['arrependido', 37, 1],
+    ['sanfoneiro', 40, 0],
+    ['cisterna', 43, 1],
     ['canhao', 44, 1],
     ['luneta', 48, 1],
     ['lacador', 51, 1],
@@ -193,6 +194,18 @@ export function simulateWave(level, waveNumber, towers, { maxTime = 600 } = {}) 
       enemies.push(makeEnemy(queue.shift()));
     }
 
+    // Buff do Sanfoneiro (maior bônus, sem acumular) acelera aliados no alcance.
+    const buffFor = (tower) => {
+      let best = 0;
+      for (const src of towers) {
+        if (src === tower || !(src.stats.buffFireRate > 0)) continue;
+        if (Math.abs(src.position - tower.position) <= src.stats.range) {
+          best = Math.max(best, src.stats.buffFireRate);
+        }
+      }
+      return best;
+    };
+
     // Torres atiram no inimigo mais avançado dentro do alcance.
     for (const tower of towers) {
       tower.cooldown -= dt;
@@ -205,7 +218,7 @@ export function simulateWave(level, waveNumber, towers, { maxTime = 600 } = {}) 
         tower.cooldown = 0;
         continue;
       }
-      tower.cooldown = 1 / tower.stats.fireRate;
+      tower.cooldown = 1 / (tower.stats.fireRate * (1 + buffFor(tower)));
       const bossMult = target.isBoss ? tower.stats.bossBonus || 1 : 1;
       const victims =
         tower.stats.aoeRadius > 0
