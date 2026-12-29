@@ -17,7 +17,7 @@
     "test:balance": "node scripts/validate-balance.mjs && node scripts/test-balance-scenarios.mjs",
     "test:sim": "node scripts/test-simulation.mjs",
     "test:phase2": "node scripts/test-phase2.mjs",
-    "test": "npm run test:core && npm run test:balance && npm run test:sim && npm run test:phase2 && npm run test:security && npm run test:tutorial && npm run test:telemetry && npm run test:achievements && npm run test:ranking && npm run test:daily && npm run test:audio && npm run test:hud-menus && npm run test:personagens && npm run test:menu && npm run test:sem-limites",
+    "test": "npm run test:core && npm run test:balance && npm run test:sim && npm run test:phase2 && npm run test:security && npm run test:tutorial && npm run test:telemetry && npm run test:achievements && npm run test:ranking && npm run test:daily && npm run test:audio && npm run test:hud-menus && npm run test:personagens && npm run test:menu && npm run test:sem-limites && npm run test:coop",
     "test:security": "node scripts/test-security.mjs",
     "lint": "eslint .",
     "format": "prettier --write \"src/**/*.{js,css}\" \"server/**/*.mjs\" server.mjs \"scripts/**/*.mjs\" index.html eslint.config.js vite.config.js",
@@ -31,7 +31,8 @@
     "test:hud-menus": "node scripts/test-hud-menus.mjs",
     "test:personagens": "node scripts/test-personagens.mjs",
     "test:menu": "node scripts/test-menu-poderes.mjs",
-    "test:sem-limites": "node scripts/test-sem-limites.mjs"
+    "test:sem-limites": "node scripts/test-sem-limites.mjs",
+    "test:coop": "node scripts/test-coop.mjs"
   },
   "dependencies": {
     "pg": "^8.23.1",

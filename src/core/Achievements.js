@@ -12,6 +12,7 @@ export const ACHIEVEMENT_CATEGORIES = Object.freeze([
   { id: 'torres', label: 'Personagens', icon: '🤠' },
   { id: 'sessao', label: 'Sessão', icon: '🌵' },
   { id: 'desafio', label: 'Desafio Diário', icon: '📅' },
+  { id: 'coop', label: 'Coop', icon: '👥' },
 ]);
 
 const TOWER_IDS = [
@@ -43,6 +44,10 @@ export const ACHIEVEMENT_STATS_CAPS = Object.freeze({
   maxDailyStreak: 3650,
   powersPurchased: 100_000,
   powersUsed: 100_000,
+  coopMatchesPlayed: 100_000,
+  coopVictories: 100_000,
+  coopMaxPlayers: 10,
+  coopEndlessBestWaves: 2000,
 });
 
 export const ACHIEVEMENTS = Object.freeze([
@@ -409,6 +414,42 @@ export const ACHIEVEMENTS = Object.freeze([
     target: 25,
   },
   {
+    id: 'coop-primeira',
+    category: 'coop',
+    icon: '👥',
+    title: 'Bando Reunido',
+    description: 'Jogue sua primeira partida coop em sala.',
+    metric: 'coopMatchesPlayed',
+    target: 1,
+  },
+  {
+    id: 'coop-vitoria',
+    category: 'coop',
+    icon: '🏆',
+    title: 'Vitória do Bando',
+    description: 'Vença um nível em coop com metade das vidas.',
+    metric: 'coopVictories',
+    target: 1,
+  },
+  {
+    id: 'coop-dez',
+    category: 'coop',
+    icon: '🌵',
+    title: 'Volante Inteira',
+    description: 'Jogue coop com a sala cheia: 10 jogadores.',
+    metric: 'coopMaxPlayers',
+    target: 10,
+  },
+  {
+    id: 'coop-sem-limites-25',
+    category: 'coop',
+    icon: '♾️',
+    title: 'Horda Sem Fim, Bando Sem Fim',
+    description: 'Sobreviva a 25 ondas no sem limites coop.',
+    metric: 'coopEndlessBestWaves',
+    target: 25,
+  },
+  {
     id: 'veterano-50',
     category: 'sessao',
     icon: '🤠',
@@ -537,6 +578,10 @@ export function computeAchievementMetrics(save) {
     powersPurchased: stats.powersPurchased,
     powersUsed: stats.powersUsed,
     endlessBestWaves: clampInt(save?.endlessRecord?.bestWaves, 0, 2000),
+    coopMatchesPlayed: stats.coopMatchesPlayed,
+    coopVictories: stats.coopVictories,
+    coopMaxPlayers: stats.coopMaxPlayers,
+    coopEndlessBestWaves: stats.coopEndlessBestWaves,
   };
 }
 

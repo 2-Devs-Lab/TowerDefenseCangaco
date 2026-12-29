@@ -2110,3 +2110,80 @@ body {
     grid-template-columns: repeat(auto-fill, minmax(138px, 1fr));
   }
 }
+
+/* Coop em salas (issue #90) */
+.coop-panel {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+  background: rgba(28, 16, 8, 0.55);
+  overflow-y: auto;
+}
+.coop-panel.hidden { display: none; }
+.coop-box {
+  width: min(560px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  padding: 18px;
+}
+.coop-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.coop-head h2 { margin: 0; }
+.coop-note { font-size: 13px; font-weight: 700; line-height: 1.45; }
+.coop-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
+.coop-join { margin-top: 14px; }
+.coop-join label { font-weight: 800; font-size: 13px; }
+.coop-join-row { display: flex; gap: 8px; margin-top: 6px; }
+.coop-join-row input {
+  flex: 1;
+  min-height: 44px;
+  font-size: 16px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  border-radius: 10px;
+  border: 2px solid #8f5c00;
+  padding: 0 12px;
+}
+.coop-error { color: #b3261e; font-weight: 800; min-height: 18px; }
+.coop-level-row { display: flex; gap: 10px; align-items: center; font-weight: 800; margin: 10px 0; }
+.coop-players { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.coop-player {
+  display: flex; justify-content: space-between; gap: 10px;
+  padding: 8px 12px; border-radius: 10px; background: rgba(143, 92, 0, 0.12); font-weight: 700;
+}
+.coop-player.offline { opacity: 0.55; }
+.coop-chat {
+  margin-top: 10px; padding: 10px 12px; border-radius: 10px;
+  background: rgba(28, 16, 8, 0.08); font-size: 13px; display: grid; gap: 4px;
+  max-height: 140px; overflow-y: auto;
+}
+.coop-phrases { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.coop-phrase { min-height: 40px; font-size: 12px; }
+.coop-battle-bar {
+  position: fixed;
+  top: calc(64px + env(safe-area-inset-top, 0px));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 30;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: center;
+  max-width: min(860px, calc(100vw - 16px));
+  padding: 6px 10px;
+  font-size: 12px;
+  font-weight: 800;
+}
+.coop-battle-bar.hidden { display: none; }
+.coop-battle-phrases { display: inline-flex; gap: 4px; }
+.coop-battle-phrases .coop-phrase { min-height: 36px; min-width: 40px; }
+#game-root.menus-hidden .coop-battle-bar { display: none; }
+@media (max-width: 640px) {
+  .coop-battle-bar { top: calc(108px + env(safe-area-inset-top, 0px)); font-size: 11px; }
+  .coop-battle-chat { display: none; }
+}

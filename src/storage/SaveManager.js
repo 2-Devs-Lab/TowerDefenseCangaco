@@ -332,6 +332,15 @@ export class SaveManager {
     return true;
   }
 
+  /** Espelha localmente o poder baixado pelo servidor no coop. */
+  mirrorCoopPowerUsed(powerId) {
+    if (!POWER_DEFS[powerId] || this.data.settings.freePlayUnlocked) return;
+    this.data.powerStock[powerId] = Math.max(0, this.getPowerStock(powerId) - 1);
+    this.data.achievements.stats.powersUsed += 1;
+    this._pendingAchievementToasts.push(...this.refreshAchievements());
+    this.save();
+  }
+
   getEndlessRecord() {
     return normalizeEndlessRecord(this.data.endlessRecord);
   }
@@ -501,6 +510,27 @@ export class SaveManager {
   _noteAchievementStat(mutator) {
     if (this.data.settings.freePlayUnlocked) return [];
     mutator(this.data.achievements.stats);
+    const newAchievements = this.refreshAchievements();
+    this._pendingAchievementToasts.push(...newAchievements);
+    this.save();
+    return newAchievements;
+  }
+
+  /** Coop (issue #90): registra partida/vitória/sem limites nas conquistas. */
+  noteCoopMatch({ players = 1, victory = false, endlessWaves = 0, creditsEarned = 0, countMatch = true } = {}) {
+    if (this.data.settings.freePlayUnlocked) return [];
+    const stats = this.data.achievements.stats;
+    if (countMatch) stats.coopMatchesPlayed += 1;
+    if (victory) stats.coopVictories += 1;
+    stats.coopMaxPlayers = Math.max(stats.coopMaxPlayers, Math.min(10, Math.round(players) || 1));
+    stats.coopEndlessBestWaves = Math.max(
+      stats.coopEndlessBestWaves,
+      Math.max(0, Math.round(endlessWaves) || 0)
+    );
+    if (creditsEarned > 0) {
+      this.data.credits += Math.round(creditsEarned);
+      stats.totalCreditsEarned += Math.round(creditsEarned);
+    }
     const newAchievements = this.refreshAchievements();
     this._pendingAchievementToasts.push(...newAchievements);
     this.save();

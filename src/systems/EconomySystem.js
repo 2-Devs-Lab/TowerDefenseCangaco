@@ -10,6 +10,9 @@ export class EconomySystem {
     this.gameState = gameState;
     this.eventBus = eventBus;
     this.soundManager = soundManager;
+    // Coop: Réis são autoritativos no servidor (individuais por jogador);
+    // localmente só exibimos o saldo sincronizado.
+    this.externalEconomy = false;
   }
 
   canAfford(cost) {
@@ -17,6 +20,7 @@ export class EconomySystem {
   }
 
   purchase(cost, reason = 'purchase') {
+    if (this.externalEconomy) return true;
     const ok = this.gameState.spendReis(cost);
     if (ok) {
       this.eventBus.emit('economy:spent', { amount: Math.round(cost), reason, reis: this.gameState.reis });
@@ -26,14 +30,14 @@ export class EconomySystem {
 
   rewardKill(enemy) {
     const amount = enemy.reward || 8;
-    this.gameState.addReis(amount);
+    if (!this.externalEconomy) this.gameState.addReis(amount);
     this.eventBus.emit('economy:earned', { amount, source: 'kill', reis: this.gameState.reis });
     return amount;
   }
 
   rewardWaveCompletion(bonus) {
     if (bonus <= 0) return 0;
-    this.gameState.addReis(bonus);
+    if (!this.externalEconomy) this.gameState.addReis(bonus);
     this.soundManager?.playCoin();
     this.eventBus.emit('economy:earned', { amount: bonus, source: 'wave_bonus', reis: this.gameState.reis });
     return bonus;
@@ -49,14 +53,14 @@ export class EconomySystem {
 
   rewardLevelCompletion(level) {
     const bonus = getLevelCompletionBonus(level);
-    this.gameState.addReis(bonus);
+    if (!this.externalEconomy) this.gameState.addReis(bonus);
     this.eventBus.emit('economy:earned', { amount: bonus, source: 'level_bonus', reis: this.gameState.reis });
     return bonus;
   }
 
   refundTowerSale(tower, refundRate = 0.7) {
     const refund = Math.round(tower.totalInvested * refundRate);
-    this.gameState.addReis(refund);
+    if (!this.externalEconomy) this.gameState.addReis(refund);
     this.soundManager?.playCoin();
     this.eventBus.emit('economy:earned', { amount: refund, source: 'sell', reis: this.gameState.reis });
     return refund;

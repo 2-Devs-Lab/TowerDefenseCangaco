@@ -20,13 +20,14 @@ import {
   AchievementsModal,
   DailyChallengeCard,
   CampMenu,
+  CoopPanel,
   FloatingTextSystem,
   TutorialOverlay,
   shouldOfferTutorial,
 } from './ui/index.js';
 import { SaveManager } from './storage/index.js';
 import { SoundManager } from './audio/index.js';
-import { ApiClient, sendTelemetry, sendDailyResult } from './network/index.js';
+import { ApiClient, CoopClient, sendTelemetry, sendDailyResult } from './network/index.js';
 import {
   buildDailyShareText,
   dailyChallengeUrl,
@@ -36,6 +37,14 @@ import {
   parseDailyChallengeParam,
 } from './core/DailyChallenge.js';
 import { POWER_DEFS } from './core/Powers.js';
+import {
+  buildCoopRoutes,
+  coopRoomUrl,
+  parseCoopRoomParam,
+  scaleWavesForCoop,
+  coopCreditsReward,
+} from './core/Coop.js';
+import { generateEndlessWave } from './core/EndlessMode.js';
 
 /**
  * Orquestrador principal do jogo Volante do Sertão (100 Níveis × 10 Ondas).
@@ -115,6 +124,9 @@ class VolanteDoSertaoApp {
     this._powerCooldowns = {};
     this._powerTargetingId = null;
     this.endlessRun = null; // {level, wavesSurvived, creditsAwarded, finalized, summary}
+    this.coop = null; // {code, room, meId, battleLoaded, resultRecorded}
+    this._coopApplyingRemote = false;
+    this._pendingCoopCode = parseCoopRoomParam(window.location.search);
 
     this.placementSystem = new GridPlacementSystem({
       canvas: this.canvas,
@@ -153,6 +165,11 @@ class VolanteDoSertaoApp {
       onAuthChanged: (user) => {
         this.hud.setAuthUser(user);
         this.hud.syncAll();
+        if (user && this._pendingCoopCode && !this.coop) {
+          const code = this._pendingCoopCode;
+          this._pendingCoopCode = null;
+          this._coopJoin(code);
+        }
       },
     });
 
@@ -184,14 +201,16 @@ class VolanteDoSertaoApp {
       callbacks: {
         onStartWave: () => this._startWave(),
         onRestartLevel: () =>
-          this.dailyMode
-            ? this.loadDailyChallenge(this.dailyMode.date)
-            : this.loadLevel(this.gameState.level),
+          this.coop
+            ? this.hud.showToast('👥 No coop, saiam da sala para recomeçar outra partida.')
+            : this.dailyMode
+              ? this.loadDailyChallenge(this.dailyMode.date)
+              : this.loadLevel(this.gameState.level),
         onLoadLevel: (lvl) => this.startBattleLevel(lvl),
         onNextLevelCamp: (lvl) => this.showCamp(lvl),
-        onExitToCamp: () => this.showCamp(),
+        onExitToCamp: () => (this.coop ? this._coopLeave() : this.showCamp()),
         onUsePower: (powerId) => this.usePower(powerId),
-        onStartEndless: () => this.startEndless(),
+        onStartEndless: () => (this.coop ? this._coopStartEndless() : this.startEndless()),
         getEndlessSummary: () => this._endlessSummary(),
         onOpenLevels: () => this.levelModal.open(),
         onOpenShop: (tab) => this.shopModal.open(tab),
@@ -219,6 +238,7 @@ class VolanteDoSertaoApp {
       callbacks: {
         onStartLevel: (lvl) => this.startBattleLevel(lvl),
         onStartDaily: () => this.startDailyBattle(),
+        onOpenCoop: () => this._openCoop(),
         onOpenLevels: () => this.levelModal.open(),
         onOpenShop: () => this.shopModal.open(),
         onOpenAchievements: () => this.achievementsModal.open(),
@@ -248,6 +268,24 @@ class VolanteDoSertaoApp {
       },
     });
 
+    this.coopPanel = new CoopPanel({
+      callbacks: {
+        onCreate: () => this._coopCreate(),
+        onJoin: (code) => this._coopJoin(code),
+        onReady: () => this._coopAct({ type: 'ready', ready: true }),
+        onStart: () => this._coopAct({ type: 'start' }),
+        onLeave: () => this._coopLeave(),
+        onSetLevel: (level) => this._coopAct({ type: 'set_level', level }),
+        onChat: (phraseId) => this._coopAct({ type: 'chat', phraseId }),
+        onCopyLink: () => this._coopCopyLink(),
+      },
+    });
+    this.coopClient = new CoopClient({
+      onEvent: (event) => this._onCoopEvent(event),
+      onSnapshot: (room) => this._onCoopSnapshot(room),
+    });
+    this._bindCoopReports();
+
     // Clicar no badge de Créditos também abre a Armaria
     document.getElementById('hud-credits')?.addEventListener('click', () => this.shopModal.open());
 
@@ -276,6 +314,7 @@ class VolanteDoSertaoApp {
     });
 
     this.eventBus.on('level:victory', (payload) => {
+      if (this.coop) return; // vitória coop vem do servidor da sala
       if (this.dailyMode) {
         const durationSec = Math.max(1, Math.round((Date.now() - this._levelStartWallTime) / 1000));
         const recorded = this.saveManager.recordDailyResult({
@@ -342,6 +381,7 @@ class VolanteDoSertaoApp {
     // Registra derrota no histórico (local + PostgreSQL)
     this.eventBus.on('state:phase', ({ phase }) => {
       if (phase === GAME_PHASE.DEFEAT) {
+        if (this.coop) return; // derrota coop vem do servidor da sala
         if (this.endlessRun) {
           this._finalizeEndlessRun();
           if (!this.saveManager.data.settings.freePlayUnlocked) this._syncCloudProgress();
@@ -463,7 +503,18 @@ class VolanteDoSertaoApp {
     }
 
     // Verifica sessão PostgreSQL silenciosamente sem travar o início do jogo
-    this._bootstrapSession();
+    this._bootstrapSession().then(() => {
+      if (this._pendingCoopCode) {
+        if (this.apiClient.user) {
+          const code = this._pendingCoopCode;
+          this._pendingCoopCode = null;
+          this._coopJoin(code);
+        } else {
+          this.hud.showToast('👥 Faça login para entrar na sala coop do link.');
+          this.coopPanel.show();
+        }
+      }
+    });
 
     window.__VOLANTE__ = this;
   }
@@ -569,6 +620,7 @@ class VolanteDoSertaoApp {
 
   /** Acampamento (menu pré-nível): pausa a simulação e mostra a tela inicial. */
   showCamp(level = null) {
+    if (!this.coop) this._setCoopMode(false);
     if (this.endlessRun && !this.endlessRun.finalized) {
       this._finalizeEndlessRun();
       if (!this.saveManager.data.settings.freePlayUnlocked) this._syncCloudProgress();
@@ -697,6 +749,18 @@ class VolanteDoSertaoApp {
   }
 
   _applyPowerNow(def, point) {
+    if (this.coop) {
+      // Servidor valida estoque/cooldown e retransmite para o bando.
+      this._coopAct({
+        type: 'use_power',
+        powerId: def.id,
+        x: point?.x,
+        z: point?.z,
+      });
+      this._powerTargetingId = null;
+      this.hud.renderPowerBar(this._powerCooldowns, null);
+      return true;
+    }
     if (!this.saveManager.consumePower(def.id)) return false;
     const level = this.dailyMode ? this.dailyMode.challenge.equivalentLevel : this.gameState.level;
     const hit = this.combatSystem.applyPower(def, this.waveSystem.enemies, level, point);
@@ -748,6 +812,7 @@ class VolanteDoSertaoApp {
     this.currentLevelConfig = cfg;
     this._levelStartWallTime = Date.now();
 
+    this.isoCamera.setMapSize(cfg.mapSize || 22);
     const built = this.mapBuilder.build(cfg);
     this.pathSystem.configure(built.curves, cfg.terrainZones);
 
@@ -759,8 +824,10 @@ class VolanteDoSertaoApp {
     this.dustParticles.setIntensity(dustIntensity, cfg.biome.atmosphere.fogColor);
 
     // Aplica bônus permanentes comprados na Armaria (Muralha de Taipa + Cofre do Delegado)
-    const bonusLives = this.saveManager.getShopBonusLives();
-    const bonusReis = this.saveManager.getShopBonusStartingReis();
+    // Coop: vidas pela metade e Réis individuais vêm do servidor,
+    // sem bônus da Armaria (justiça entre contas diferentes).
+    const bonusLives = cfg.coopCode ? 0 : this.saveManager.getShopBonusLives();
+    const bonusReis = cfg.coopCode ? 0 : this.saveManager.getShopBonusStartingReis();
 
     this.gameState.resetForLevel({
       level: cfg.level,
@@ -798,13 +865,20 @@ class VolanteDoSertaoApp {
   }
 
   placeTower(typeId, cell) {
+    if (this.coop) {
+      this._coopAct({ type: 'place_tower', typeId, row: cell.row, col: cell.col });
+      return true; // confirmação chega pelo evento do servidor
+    }
     const def = TOWER_LIST.find((d) => d.id === typeId);
     if (!def || !cell || !cell.buildable || cell.tower) return false;
     if (!this.saveManager.isTowerUnlocked(def)) {
       this.hud.showToast(`🔒 ${def.name}: ${def.unlockLabel} para liberar.`);
       return false;
     }
-    if (def.maxPerMatch && this.towers.filter((t) => t.typeId === def.id).length >= def.maxPerMatch) {
+    if (
+      def.maxPerMatch &&
+      this.towers.filter((t) => t.typeId === def.id).length >= def.maxPerMatch
+    ) {
       this.hud.showToast(`👑 ${def.name} é único: só um por partida.`);
       return false;
     }
@@ -823,6 +897,8 @@ class VolanteDoSertaoApp {
   }
 
   upgradeTower(tower) {
+    if (this.coop)
+      return this._coopTowerAction(tower, { type: 'upgrade_tower', key: tower.coopKey });
     const cost = tower.getNextUpgradeCost();
     if (cost === null) return false;
     if (tower.level === 2 && !this.saveManager.isTowerTierUnlocked(tower.typeId, 'lvl3')) {
@@ -839,6 +915,9 @@ class VolanteDoSertaoApp {
   }
 
   specializeTower(tower, specId) {
+    if (this.coop) {
+      return this._coopTowerAction(tower, { type: 'specialize_tower', key: tower.coopKey, specId });
+    }
     if (!tower.canSpecialize()) return false;
     if (!this.saveManager.isTowerTierUnlocked(tower.typeId, 'spec')) {
       this.shopModal.open(tower.typeId);
@@ -856,6 +935,8 @@ class VolanteDoSertaoApp {
   }
 
   overchargeTower(tower) {
+    if (this.coop)
+      return this._coopTowerAction(tower, { type: 'overcharge_tower', key: tower.coopKey });
     const cost = tower.getOverchargeCost();
     if (cost === null) return false;
     if (!this.saveManager.isTowerTierUnlocked(tower.typeId, 'overcharge')) {
@@ -872,6 +953,10 @@ class VolanteDoSertaoApp {
   }
 
   sellTower(tower) {
+    if (this.coop) {
+      this._coopTowerAction(tower, { type: 'sell_tower', key: tower.coopKey });
+      return;
+    }
     const idx = this.towers.indexOf(tower);
     if (idx === -1) return;
     if (tower.cell) tower.cell.tower = null;
@@ -891,6 +976,14 @@ class VolanteDoSertaoApp {
   }
 
   _startWave() {
+    if (this.coop) {
+      if (this.coop.room?.hostId !== this.coop.meId) {
+        this.hud.showToast('👥 Só o dono da sala chama a onda. Usa o chat rápido!');
+        return false;
+      }
+      this._coopAct({ type: 'start_wave' });
+      return true;
+    }
     const started = this.waveSystem.startNextWave(true);
     if (started !== false) this.tutorial?.notify('wave_started');
     return started;
@@ -899,6 +992,439 @@ class VolanteDoSertaoApp {
   _openTutorial() {
     this.startBattleLevel(1);
     this.tutorial.start();
+  }
+
+  // --- Coop em salas (issue #90) ---
+
+  _setCoopMode(on) {
+    this.waveSystem.coopMode = on;
+    this.economySystem.externalEconomy = on;
+    if (!on) this.waveSystem.endlessWaveFactory = null;
+  }
+
+  _openCoop() {
+    if (!this.apiClient.user) {
+      this.hud.showToast('👥 Faça login para criar ou entrar numa sala coop.');
+      this.authRankingModal.openAccount();
+      return;
+    }
+    this.coopPanel.show();
+  }
+
+  async _coopCreate() {
+    const level = this.campMenu.selectedLevel || 1;
+    const r = await this.coopClient.createRoom(level);
+    if (!r.ok) {
+      this.coopPanel.showError(r.data.error || 'Não deu para criar a sala.');
+      return;
+    }
+    this._coopEnterRoom(r.data.room);
+  }
+
+  async _coopJoin(code) {
+    if (!this.apiClient.user) {
+      this._pendingCoopCode = code;
+      this.hud.showToast('👥 Faça login para entrar na sala coop.');
+      this.authRankingModal.openAccount();
+      return;
+    }
+    const r = await this.coopClient.joinRoom(code);
+    if (!r.ok) {
+      this.coopPanel.show();
+      this.coopPanel.showError(r.data.error || 'Não deu para entrar na sala.');
+      return;
+    }
+    this._coopEnterRoom(r.data.room);
+  }
+
+  _coopEnterRoom(room) {
+    this.coop = {
+      code: room.code,
+      room,
+      meId: this.apiClient.user.id,
+      battleLoaded: false,
+      resultRecorded: false,
+    };
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.set('sala', room.code);
+      window.history.replaceState(null, '', url);
+    } catch {
+      // file:// sem URL válida
+    }
+    this.coopClient.connect(room.code);
+    this.coopPanel.setRoom(room, this.coop.meId);
+    this.coopPanel.show();
+    if (room.phase !== 'waiting') this._onCoopSnapshot(room);
+  }
+
+  async _coopAct(action) {
+    if (!this.coop) return { ok: false };
+    const r = await this.coopClient.act(action);
+    if (!r.ok) {
+      this.hud.showToast(`👥 ${r.data.error || 'Ação recusada pela sala.'}`);
+      this.coopPanel.showError(r.data.error || '');
+    }
+    return r;
+  }
+
+  _coopTowerAction(tower, action) {
+    if (tower.ownerId !== this.coop.meId) {
+      this.hud.showToast('👥 Só o dono mexe neste personagem.');
+      return false;
+    }
+    this._coopAct(action);
+    return true;
+  }
+
+  async _coopLeave() {
+    if (this.coop) await this._coopAct({ type: 'leave' });
+    this.coopClient.disconnect();
+    this.coop = null;
+    this.hud.coopContext = null;
+    this.coopPanel.setRoom(null);
+    this.coopPanel.hide();
+    try {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('sala');
+      window.history.replaceState(null, '', url);
+    } catch {
+      // ignore
+    }
+    this._setCoopMode(false);
+    this.showCamp();
+  }
+
+  async _coopCopyLink() {
+    if (!this.coop) return;
+    const url = coopRoomUrl(window.location.origin, this.coop.code);
+    try {
+      await navigator.clipboard.writeText(url);
+      this.hud.showToast(`📋 Link da sala copiado: ${url}`);
+    } catch {
+      this.hud.showToast(`📋 Link da sala: ${url}`);
+    }
+  }
+
+  _coopStartEndless() {
+    if (this.coop?.room?.hostId !== this.coop?.meId) {
+      this.hud.showToast('👥 Só o dono da sala inicia o sem limites coop.');
+      return;
+    }
+    this._coopAct({ type: 'start_endless' });
+  }
+
+  /** Só um cliente relata combate (dono, ou próximo se ele caiu). */
+  _shouldReportCoop() {
+    if (!this.coop?.room) return false;
+    const room = this.coop.room;
+    const host = room.players.find((p) => p.id === room.hostId);
+    if (host?.connected) return this.coop.meId === room.hostId;
+    const firstConnected = room.players.find((p) => p.connected);
+    return firstConnected?.id === this.coop.meId;
+  }
+
+  _bindCoopReports() {
+    this.eventBus.on('enemy:killed', ({ enemy, ownerId }) => {
+      if (!this.coop || !enemy.coopUid || !this._shouldReportCoop()) return;
+      this._coopAct({
+        type: 'report_kill',
+        enemyUid: enemy.coopUid,
+        ownerId: ownerId || this.coop.meId,
+        reward: enemy.reward,
+      });
+    });
+    this.eventBus.on('coop:leak', ({ enemy, damage }) => {
+      if (!this.coop || !enemy.coopUid || !this._shouldReportCoop()) return;
+      this._coopAct({ type: 'report_leak', enemyUid: enemy.coopUid, damage });
+    });
+    this.eventBus.on('coop:heal', ({ ownerId, amount }) => {
+      // Só o dono da Curandeira reporta, para não curar em dobro.
+      if (!this.coop || ownerId !== this.coop.meId) return;
+      this._coopAct({ type: 'report_heal', amount });
+    });
+    this.eventBus.on('wave:completed', ({ wave }) => {
+      if (!this.coop || !this._shouldReportCoop()) return;
+      this._coopAct({ type: 'report_wave_complete', wave });
+    });
+    // Velocidade/pausa do dono sincronizam para o bando.
+    this.eventBus.on('state:speed', ({ speed }) => {
+      if (!this.coop || this._coopApplyingRemote) return;
+      if (this.coop.room?.hostId === this.coop.meId) {
+        this._coopAct({ type: 'set_speed', speed });
+      }
+    });
+    this.eventBus.on('state:phase', ({ phase }) => {
+      if (!this.coop || this._coopApplyingRemote) return;
+      if (this.coop.room?.hostId !== this.coop.meId) return;
+      if (phase === GAME_PHASE.PAUSED) this._coopAct({ type: 'set_paused', paused: true });
+      if (phase === GAME_PHASE.PLAYING || phase === GAME_PHASE.PREPARING) {
+        if (this.coop.room?.paused) this._coopAct({ type: 'set_paused', paused: false });
+      }
+    });
+  }
+
+  _onCoopSnapshot(room) {
+    if (!this.coop || room.code !== this.coop.code) return;
+    this.coop.room = room;
+    this.coopPanel.setRoom(room, this.coop.meId);
+    if (room.phase === 'waiting') return;
+    if (!this.coop.battleLoaded) {
+      this._loadCoopBattle(room);
+      if (room.phase === 'victory' && !this.coop.resultRecorded) {
+        const stars =
+          room.lives >= room.maxLives * 0.9 ? 3 : room.lives >= room.maxLives * 0.5 ? 2 : 1;
+        this._onCoopVictory({
+          lives: room.lives,
+          maxLives: room.maxLives,
+          stars,
+          creditsEach: coopCreditsReward(room.level, room.players.length, stars),
+          players: room.players.length,
+        });
+      } else if (room.phase === 'defeat' && !this.coop.resultRecorded) {
+        this._onCoopDefeat({ endless: room.endless, endlessWaves: room.endlessWaves || 0 });
+      }
+    }
+    this._syncCoopState(room);
+    this._reconcileCoopTowers(room);
+    // Reconexão no meio da onda: retoma a onda corrente localmente;
+    // abates/vazamentos já reportados são deduplicados no servidor.
+    if (
+      room.phase === 'playing' &&
+      room.waveActive &&
+      room.wave > 0 &&
+      this.waveSystem.currentWaveIndex < room.wave - 1
+    ) {
+      this.waveSystem.currentWaveIndex = room.wave - 2;
+      this.waveSystem.startNextWave(false);
+    }
+  }
+
+  _loadCoopBattle(room) {
+    const players = room.players.length;
+    const { spec, routes, villagePos, spawnPositions } = buildCoopRoutes(room.level, players);
+    const cfg = generateLevelConfig(room.level);
+    cfg.routes = routes;
+    cfg.villagePos = villagePos;
+    cfg.spawnPositions = spawnPositions;
+    cfg.mapSize = spec.mapSize;
+    cfg.gridCols = spec.gridCols;
+    cfg.gridRows = spec.gridRows;
+    cfg.cellSize = spec.cellSize;
+    cfg.maxLives = spec.maxLives;
+    cfg.coopCode = room.code;
+    cfg.terrainZones = [];
+    const waves = scaleWavesForCoop(generateWavesForLevel(room.level, routes.length), players);
+    this.dailyMode = null;
+    this.endlessRun = null;
+    this._setCoopMode(true);
+    this.waveSystem.endlessWaveFactory = (n) =>
+      scaleWavesForCoop([generateEndlessWave(room.level, n, routes.length)], players)[0];
+    this.gameState.setAutoCall(false);
+    this._enterBattle();
+    this.coopPanel.hide();
+    this._applyLevelConfig(cfg, waves);
+    if (room.endless) this.waveSystem.enableEndless();
+    this.coop.battleLoaded = true;
+    this.coop.resultRecorded = false;
+    this.hud.coopContext = {
+      code: room.code,
+      players,
+      endless: room.endless,
+      endlessWaves: room.endlessWaves || 0,
+    };
+    this.hud.showToast(
+      `👥 Coop ${room.code}: mapa maior, ${spec.maxLives} vidas, horda ×${spec.countMultiplier}!`
+    );
+  }
+
+  _syncCoopState(room) {
+    const me = room.players.find((p) => p.id === this.coop.meId);
+    if (me) this.gameState.reis = me.reis;
+    this.gameState.lives = room.lives;
+    this.gameState.maxLives = room.maxLives;
+    this._coopApplyingRemote = true;
+    try {
+      if (room.speed && room.speed !== this.gameState.speed) this.gameState.setSpeed(room.speed);
+      if (room.phase === 'playing') {
+        if (room.paused && !this.gameState.isPaused) this.gameState.togglePause();
+        if (!room.paused && this.gameState.isPaused) this.gameState.togglePause();
+      }
+    } finally {
+      this._coopApplyingRemote = false;
+    }
+    if (this.hud.coopContext) {
+      this.hud.coopContext.players = room.players.length;
+      this.hud.coopContext.endless = room.endless;
+      this.hud.coopContext.endlessWaves = room.endlessWaves || 0;
+    }
+    this.hud.syncAll();
+  }
+
+  _reconcileCoopTowers(room) {
+    const wanted = new Map(room.towers.map((t) => [t.key, t]));
+    for (const tower of [...this.towers]) {
+      if (tower.coopKey && !wanted.has(tower.coopKey)) {
+        if (tower.cell) tower.cell.tower = null;
+        this.sceneManager.scene.remove(tower.mesh);
+        this.towers.splice(this.towers.indexOf(tower), 1);
+      }
+    }
+    for (const data of room.towers) {
+      let tower = this.towers.find((t) => t.coopKey === data.key);
+      if (!tower) {
+        const cell = this.mapBuilder.grid[data.row]?.[data.col];
+        if (!cell) continue;
+        tower = new Tower({ typeId: data.typeId, cell, ownerId: data.ownerId, coopKey: data.key });
+        cell.tower = tower;
+        this.towers.push(tower);
+        this.sceneManager.scene.add(tower.mesh);
+        this.vfxSystem.spawnRing(tower.x, tower.z, 1.35, tower.def.auraColor, 0.35);
+        if (data.ownerId === this.coop.meId) {
+          this.soundManager.playBuild();
+          this.hud.showAchievementToasts(this.saveManager.noteTowerBuilt(data.typeId));
+        }
+      }
+      // Evolução/especialização/sobrecarga vindas do servidor.
+      while (tower.level < Math.min(3, data.level)) tower.upgrade();
+      if (data.specId && !tower.specId) tower.specialize(data.specId);
+      while (tower.overchargeRank < data.overchargeRank) tower.overcharge();
+      tower.totalInvested = data.invested;
+    }
+    this.placementSystem.setTowersList(this.towers);
+    if (this.towerMenu.selectedTower) {
+      this.towerMenu.selectTower(this.towerMenu.selectedTower, this.rangeMultiplier);
+    }
+  }
+
+  _onCoopEvent(event) {
+    if (!this.coop) return;
+    switch (event.type) {
+      case 'chat':
+        this.coopPanel.pushChat(event);
+        if (this.screen === 'battle') {
+          this.hud.showToast(`${event.username}: ${event.text}`);
+        }
+        break;
+      case 'player_joined':
+        this.hud.showToast(`👥 ${event.username} entrou na sala!`);
+        break;
+      case 'player_left':
+        this.hud.showToast('👥 Um jogador saiu da sala.');
+        break;
+      case 'match_started':
+        // Snapshot seguinte carrega a batalha para todos ao mesmo tempo.
+        this.hud.showToast('👥 Partida coop iniciada! Preparem a defesa.');
+        break;
+      case 'wave_started':
+        if (this.waveSystem.currentWaveIndex < event.wave - 1) {
+          this.waveSystem.currentWaveIndex = event.wave - 2;
+          this.waveSystem.startNextWave(false);
+        }
+        break;
+      case 'power_used': {
+        const def = POWER_DEFS[event.powerId];
+        if (!def) break;
+        const hit = this.combatSystem.applyPower(
+          def,
+          this.waveSystem.enemies,
+          this.gameState.level,
+          event.point,
+          event.playerId
+        );
+        if (event.playerId === this.coop.meId) {
+          this._powerCooldowns[def.id] = def.cooldownSec;
+          this.saveManager.mirrorCoopPowerUsed(def.id);
+          this.hud.showAchievementToasts(this.saveManager.takePendingAchievementToasts());
+        }
+        this.hud.showToast(
+          `${def.icon} ${event.username} usou ${def.name}!${hit ? ` ${hit} inimigo(s) atingido(s).` : ''}`
+        );
+        this.hud.renderPowerBar(this._powerCooldowns, null);
+        break;
+      }
+      case 'kill_credited':
+        if (event.playerId === this.coop.meId) {
+          this.gameState.reis = event.reis;
+          this.hud.syncAll();
+        }
+        break;
+      case 'village_damaged':
+        this.gameState.lives = event.lives;
+        this.hud.syncAll();
+        this.hud.showToast(`💥 A vila perdeu ${event.damage} vida(s)! Restam ${event.lives}.`);
+        break;
+      case 'village_healed':
+        this.gameState.lives = event.lives;
+        this.hud.syncAll();
+        break;
+      case 'match_victory':
+        this._onCoopVictory(event);
+        break;
+      case 'match_defeat':
+        this._onCoopDefeat(event);
+        break;
+      case 'endless_started':
+        this.waveSystem.enableEndless();
+        this.hud.hideResultModal();
+        this.hud.showToast('♾️ Sem limites coop! Sobrevivam juntos o máximo que der.');
+        break;
+      default:
+        break;
+    }
+  }
+
+  _onCoopVictory(event) {
+    this._coopApplyingRemote = true;
+    this.gameState.lives = event.lives;
+    this.gameState.setPhase(GAME_PHASE.VICTORY);
+    this._coopApplyingRemote = false;
+    this.soundManager.playVictory();
+    if (!this.coop.resultRecorded) {
+      this.coop.resultRecorded = true;
+      this.saveManager.noteCoopMatch({
+        players: event.players,
+        victory: true,
+        creditsEarned: event.creditsEach,
+      });
+      this.hud.showAchievementToasts(this.saveManager.takePendingAchievementToasts());
+      // Servidor já pagou os créditos no banco; mescla e sincroniza.
+      this._bootstrapSession().then(() => this._syncCloudProgress());
+    }
+    this.eventBus.emit('level:victoryProcessed', {
+      level: this.gameState.level,
+      stars: event.stars,
+      creditsEarned: event.creditsEach,
+      kills: this.waveSystem.levelKills,
+      livesRemaining: event.lives,
+      maxLives: event.maxLives,
+      coop: { code: this.coop.code, players: event.players },
+    });
+  }
+
+  _onCoopDefeat(event) {
+    this._coopApplyingRemote = true;
+    this.gameState.lives = 0;
+    this.gameState.setPhase(GAME_PHASE.DEFEAT);
+    this._coopApplyingRemote = false;
+    if (this.hud.coopContext) {
+      this.hud.coopContext.endless = event.endless;
+      this.hud.coopContext.endlessWaves = event.endlessWaves || 0;
+    }
+    if (!this.coop.resultRecorded || event.endless) {
+      const firstResult = !this.coop.resultRecorded;
+      this.coop.resultRecorded = true;
+      this.saveManager.noteCoopMatch({
+        players: this.coop.room?.players.length || 1,
+        victory: false,
+        endlessWaves: event.endlessWaves || 0,
+        countMatch: firstResult,
+      });
+      this.hud.showAchievementToasts(this.saveManager.takePendingAchievementToasts());
+      this._syncCloudProgress();
+    }
+    // Modal de derrota da HUD escuta a fase; força exibição coop.
+    this.hud._showDefeatModal();
   }
 
   _bindShortcuts() {
