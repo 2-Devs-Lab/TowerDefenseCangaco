@@ -31,6 +31,10 @@ const expectedNames = {
   canhao: 'Artilheiro',
   luneta: 'Atirador de Luneta',
   cisterna: 'Beato da Cisterna',
+  arrependido: 'Cangaceiro Arrependido',
+  sanfoneiro: 'Sanfoneiro',
+  curandeira: 'Curandeira',
+  lampiao: 'Lampião, Rei do Cangaço',
 };
 for (const def of TOWER_LIST) {
   assert.equal(def.name, expectedNames[def.id], `${def.id} virou personagem`);
