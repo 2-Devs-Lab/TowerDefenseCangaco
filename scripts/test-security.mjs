@@ -99,6 +99,7 @@ assert.deepEqual(cheat.settings, {
   autoCall: false,
   defaultSpeed: 1,
   muted: false,
+  music: true,
   freePlayUnlocked: false,
 });
 assert.ok(cheat.totalKills <= 5_000_000);
