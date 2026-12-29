@@ -16,6 +16,20 @@ import {
   normalizeAchievementState,
   seedAchievementStatsFromSave,
 } from '../core/Achievements.js';
+import {
+  POWER_DEFS,
+  POWER_STOCK_CAP,
+  emptyPowerStock,
+  mergePowerStocks,
+  normalizePowerStock,
+} from '../core/Powers.js';
+import {
+  chooseMilestonePower,
+  endlessCreditsEntitlement,
+  isEndlessMilestone,
+  mergeEndlessRecords,
+  normalizeEndlessRecord,
+} from '../core/EndlessMode.js';
 
 const STORAGE_KEY = 'volante_sertao_save_v1';
 
@@ -51,6 +65,8 @@ const DEFAULT_SAVE = {
   recentMatches: [],
   achievements: emptyAchievementState(),
   dailyResults: {},
+  powerStock: emptyPowerStock(),
+  endlessRecord: normalizeEndlessRecord(null),
 };
 
 /**
@@ -119,6 +135,8 @@ export class SaveManager {
       recentMatches: Array.isArray(parsed?.recentMatches) ? parsed.recentMatches.slice(0, 30) : [],
       achievements: normalizeAchievementState(parsed?.achievements),
       dailyResults: normalizeDailyResults(parsed?.dailyResults),
+      powerStock: normalizePowerStock(parsed?.powerStock),
+      endlessRecord: normalizeEndlessRecord(parsed?.endlessRecord),
     };
     merged.achievements = seedAchievementStatsFromSave(merged);
     return merged;
@@ -158,6 +176,8 @@ export class SaveManager {
       starsByLevel: stars,
       shopUnlocks: { towers, village },
       achievements: mergeAchievementStates(prev.achievements, cloud.achievements),
+      powerStock: mergePowerStocks(prev.powerStock, cloud.powerStock),
+      endlessRecord: mergeEndlessRecords(prev.endlessRecord, cloud.endlessRecord),
       stats: {
         totalKills: Math.max(prev.stats.totalKills, Number(cloud.stats?.totalKills) || 0),
         totalBossesDefeated: Math.max(
@@ -188,6 +208,8 @@ export class SaveManager {
       settings: { ...this.data.settings, freePlayUnlocked: false },
       stats: this.data.stats,
       achievements: normalizeAchievementState(this.data.achievements),
+      powerStock: normalizePowerStock(this.data.powerStock),
+      endlessRecord: normalizeEndlessRecord(this.data.endlessRecord),
     };
   }
 
@@ -271,6 +293,97 @@ export class SaveManager {
     if (rank <= 0) return 0.7;
     const def = VILLAGE_SHOP_ITEMS.find((i) => i.id === 'sell_refund');
     return def?.ranks[rank - 1]?.value || 0.7;
+  }
+
+  // --- Poderes consumíveis (issue #86) ---
+
+  getPowerStock(powerId) {
+    return this.data.powerStock[powerId] || 0;
+  }
+
+  /** Compra 1 poder com Créditos permanentes. Retorna false sem saldo/estoque cheio. */
+  buyPower(powerId) {
+    const def = POWER_DEFS[powerId];
+    if (!def) return false;
+    if (this.getPowerStock(powerId) >= POWER_STOCK_CAP) return false;
+    if (this.data.credits < def.creditCost) return false;
+    this.data.credits -= def.creditCost;
+    this.data.powerStock[powerId] = this.getPowerStock(powerId) + 1;
+    if (!this.data.settings.freePlayUnlocked) {
+      this.data.achievements.stats.powersPurchased += 1;
+      this._pendingAchievementToasts.push(...this.refreshAchievements());
+    }
+    this.save();
+    return true;
+  }
+
+  /**
+   * Consome 1 poder do estoque ao usar em batalha.
+   * Modo Livre usa sem gastar estoque nem gravar conquista.
+   */
+  consumePower(powerId) {
+    if (!POWER_DEFS[powerId]) return false;
+    if (this.data.settings.freePlayUnlocked) return true;
+    if (this.getPowerStock(powerId) <= 0) return false;
+    this.data.powerStock[powerId] -= 1;
+    this.data.achievements.stats.powersUsed += 1;
+    this._pendingAchievementToasts.push(...this.refreshAchievements());
+    this.save();
+    return true;
+  }
+
+  getEndlessRecord() {
+    return normalizeEndlessRecord(this.data.endlessRecord);
+  }
+
+  /**
+   * Onda sem limites sobrevivida: paga o delta de créditos da corrida
+   * (anti-farm sublinear com teto) e, a cada 25 ondas, concede 1 poder
+   * ao estoque. Modo Livre não grava recorde, créditos nem prêmio.
+   * `state` é o estado da corrida {level, wavesSurvived, creditsAwarded}.
+   */
+  recordEndlessWave(state, random = Math.random) {
+    const result = { creditsDelta: 0, milestonePower: null, milestoneCredits: 0 };
+    if (this.data.settings.freePlayUnlocked) return result;
+    const entitlement = endlessCreditsEntitlement(state.level, state.wavesSurvived);
+    result.creditsDelta = Math.max(0, entitlement - (state.creditsAwarded || 0));
+    if (result.creditsDelta > 0) {
+      state.creditsAwarded = entitlement;
+      this.data.credits += result.creditsDelta;
+      this.data.achievements.stats.totalCreditsEarned += result.creditsDelta;
+    }
+    if (isEndlessMilestone(state.wavesSurvived)) {
+      const def = chooseMilestonePower(this.data.powerStock, random);
+      if (def) {
+        this.data.powerStock[def.id] = this.getPowerStock(def.id) + 1;
+        result.milestonePower = def;
+      } else {
+        // Estoques cheios: o prêmio vira créditos para não se perder.
+        result.milestoneCredits = 20;
+        this.data.credits += 20;
+        this.data.achievements.stats.totalCreditsEarned += 20;
+      }
+    }
+    this._pendingAchievementToasts.push(...this.refreshAchievements());
+    this.save();
+    return result;
+  }
+
+  /** Encerra a corrida sem limites gravando o recorde (nunca regride). */
+  recordEndlessRun({ level, wavesSurvived }) {
+    const record = this.getEndlessRecord();
+    if (this.data.settings.freePlayUnlocked) return { record, isNewRecord: false };
+    const waves = Math.max(0, Math.round(wavesSurvived) || 0);
+    const isNewRecord = waves > record.bestWaves;
+    this.data.endlessRecord = normalizeEndlessRecord({
+      bestWaves: Math.max(record.bestWaves, waves),
+      bestLevel: isNewRecord ? level : record.bestLevel,
+      runs: record.runs + 1,
+      totalWaves: record.totalWaves + waves,
+    });
+    this._pendingAchievementToasts.push(...this.refreshAchievements());
+    this.save();
+    return { record: this.getEndlessRecord(), isNewRecord };
   }
 
   // --- Registro de Partidas ---
