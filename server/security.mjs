@@ -175,3 +175,57 @@ export function getClientIp(req) {
   }
   return req.socket?.remoteAddress || 'unknown';
 }
+
+export const TELEMETRY_EVENTS = Object.freeze(['level_start', 'level_complete', 'level_abandon']);
+
+/**
+ * Valida evento de telemetria agregada. Retorna null para entrada inválida
+ * (evento fora da whitelist ou nível fora de 1–100); duração é limitada.
+ * Nenhum campo identificador é aceito ou repassado.
+ */
+export function sanitizeTelemetryInput(body = {}) {
+  const raw = isPlainObject(body) ? body : {};
+  if (!TELEMETRY_EVENTS.includes(raw.event)) return null;
+  const level = Number(raw.level);
+  if (!Number.isInteger(level) || level < 1 || level > 100) return null;
+  return {
+    event: raw.event,
+    level,
+    durationSec: clampInt(raw.durationSec, 0, LIMITS.matchDurationSec, 0),
+  };
+}
+
+/** Transforma linhas (level, event, event_count, total_duration_sec) em resumo por nível. */
+export function summarizeTelemetryRows(rows = []) {
+  const byLevel = new Map();
+  for (const row of rows) {
+    const level = Number(row.level);
+    if (!Number.isInteger(level) || level < 1 || level > 100) continue;
+    if (!byLevel.has(level)) {
+      byLevel.set(level, {
+        level,
+        starts: 0,
+        completes: 0,
+        abandons: 0,
+        abandonRate: 0,
+        avgCompleteDurationSec: 0,
+        _completeDuration: 0,
+      });
+    }
+    const entry = byLevel.get(level);
+    const count = Math.max(0, Number(row.event_count) || 0);
+    if (row.event === 'level_start') entry.starts += count;
+    else if (row.event === 'level_complete') {
+      entry.completes += count;
+      entry._completeDuration += Math.max(0, Number(row.total_duration_sec) || 0);
+    } else if (row.event === 'level_abandon') entry.abandons += count;
+  }
+  return [...byLevel.values()]
+    .sort((a, b) => a.level - b.level)
+    .map(({ _completeDuration, ...entry }) => ({
+      ...entry,
+      abandonRate: entry.starts > 0 ? Number((entry.abandons / entry.starts).toFixed(4)) : 0,
+      avgCompleteDurationSec:
+        entry.completes > 0 ? Math.round(_completeDuration / entry.completes) : 0,
+    }));
+}
