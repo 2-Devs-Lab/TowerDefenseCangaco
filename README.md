@@ -38,8 +38,9 @@ npm test
 
 ## Recursos Implementados
 
-- **Visual 3D Cartoon Cel-Shaded Artesanal:** `THREE.MeshToonMaterial` + texturas pintadas à mão (alvenaria, madeira, couro e rostos *chibi* expressivos), contornos em nanquim, membros articulados, chapéu meia-lua, ameias nas torres, muzzle flash, rastros de fumaça e números flutuantes de dano/`+Réis`.
-- **Áudio Balístico Realista (Web Audio API):** Síntese multicamada de armas de fogo (rifle, bacamarte, canhão e estalo de laço) com ruído filtrado, compressor master anti-clipping e eco de cânion.
+- **Visual 3D Cartoon Cel-Shaded Artesanal:** `THREE.MeshToonMaterial` + texturas pintadas à mão (alvenaria, madeira, couro e rostos *chibi* expressivos), contornos em nanquim, membros articulados, chapéu meia-lua com estrela, ameias nas torres, muzzle flash, rastros de fumaça e números flutuantes de dano/`+Réis`. Torres têm porta, janelas acesas, estandarte tremulando na cor do arquétipo, lanternas e detalhes temáticos por tipo (balas de canhão, flores de mandacaru, tripé da luneta, arco de água da cisterna) que crescem com a evolução; mobs têm cores distintas por tipo, cartucheira, alpercatas, lenço tremulando, chefes com capa e pluma, e o boi vem de manta listrada, coleira de sinos e rabo balançando.
+- **Áudio Balístico Realista (Web Audio API):** Cada torre soa como a arma de verdade, em camadas — transiente do tiro, corpo grave, mecanismo (ferrolho da luneta, alavanca da repetição) e cauda de eco do sertão: crack distante da Carabina de Luneta, estouro espalhado do bacamarte, sub-grave de artilharia do canhão, estalo do laço e jato de água da cisterna, com variação aleatória leve a cada disparo, limite de vozes e compressor master anti-clipping.
+- **Música de Cangaço Procedural:** Baião original sintetizado sem arquivos externos (zabumba, triângulo, viola dedilhada, sanfona e baixo em Ré mixolídio, o modo nordestino da sétima menor). Calma entre as ondas, cheia durante a horda; botão 🪗 na HUD liga/desliga só a música, e o mute geral continua mandando em tudo.
 - **Armaria / Loja Permanente com Créditos:** Concluir fases e conquistar novas estrelas concede Créditos permanentes para desbloquear Nível 3, Especializações (Nível 4), Patentes de Sobrecarga (`★1–★5`) e melhorias da Vila (*Muralha de Taipa*, *Cofre do Delegado* e *Comércio Justo*).
 - **Login, Histórico de Partidas e Ranking Global (PostgreSQL):** Backend REST em [server.mjs](server.mjs) + schema SQL em [db/migrations/001_init.sql](db/migrations/001_init.sql) via `DATABASE_URL` (com fallback automático para `localStorage` quando offline).
 - **5 Biomas Progressivos (20 níveis cada):** *Caatinga Seca* (1–20), *Pedra do Seridó* (21–40), *Encosta do Riacho* (41–60), *Serra Queimada* (61–80) e *Fortaleza do Sertão* (81–100).
@@ -50,7 +51,7 @@ npm test
 
 Curva extrema progressiva: inimigos mais resistentes e rápidos, ondas finais bem mais pesadas (HP, quantidade e composição), armadura a partir do nível 6 e chefes/carros de boi com mais presença do meio para o fim. A sobrecarga foi domada (+24% de dano por patente, custo crescente) para **3 torres no máximo não carregarem a campanha**: é preciso construir mais torres e evoluir durante as ondas. A economia acompanha — recompensas e orçamento inicial crescem no meio/fim para esses upgrades serem viáveis sem inflar o começo.
 
-O **Carro de Boi do Bando** estreia no nível 8: lento, muito resistente e com recompensa proporcional; ao ser destruído, **4 cangaceiros descem e seguem a pé**.
+O **Carro de Boi do Bando** estreia no nível 5 e vira presença constante das hordas: aparece nas ondas intermediárias, em comboios de 2–4 carros do meio para o fim da campanha (17 carros no nível 100), lento, muito resistente e com recompensa generosa que financia os upgrades; ao ser destruído, **4 cangaceiros descem e seguem a pé**.
 
 A régua é reproduzível em [scripts/balance-simulation.mjs](scripts/balance-simulation.mjs) e cobrada em `npm run test:balance`: nos níveis 50, 80 e 100, 3 torres no máximo perdem a onda 10, enquanto uma defesa completa dentro do orçamento do nível vence vazando dano, mas sem perder a vila.
 
