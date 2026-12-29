@@ -32,6 +32,7 @@ export class HudController {
       btnAchievements: document.getElementById('btn-achievements'),
       btnAccount: document.getElementById('btn-account'),
       btnMute: document.getElementById('btn-mute'),
+      btnMusic: document.getElementById('btn-music'),
       btnHelp: document.getElementById('btn-help'),
       btnResetCam: document.getElementById('btn-reset-cam'),
       speedBtns: [1, 2, 4].map((s) => ({
@@ -96,6 +97,13 @@ export class HudController {
       this._updateMuteBtn();
     });
 
+    this._el.btnMusic?.addEventListener('click', () => {
+      const music = this.soundManager.toggleMusic();
+      this.saveManager.updateSettings({ music });
+      this._updateMusicBtn();
+      this.showToast(music ? '🪗 Música de cangaço ligada' : '🔇 Música desligada');
+    });
+
     this._el.btnResultShare?.addEventListener('click', () => {
       this.callbacks.onShareDaily?.(this.dailyContext?.date);
     });
@@ -130,6 +138,8 @@ export class HudController {
     });
     this.eventBus.on('wave:completed', ({ wave, bonus }) => {
       this.showToast(`Onda ${wave} vencida! +${bonus} Réis`);
+      // Onda vencida: o baião volta a respirar até a próxima horda.
+      this.soundManager.setMusicIntensity(0.25);
     });
     this.eventBus.on('boss:ability', ({ bossName, abilityName }) => {
       this.soundManager.playBossAbility();
@@ -182,6 +192,7 @@ export class HudController {
     this._updateSpeedBtns();
     this._updatePauseBtn();
     this._updateMuteBtn();
+    this._updateMusicBtn();
     if (this._el.chkAutoCall) {
       this._el.chkAutoCall.checked = this.gameState.autoCall;
     }
@@ -219,6 +230,14 @@ export class HudController {
     if (!this._el.btnMute) return;
     this._el.btnMute.textContent = this.soundManager.muted ? '🔇' : '🔊';
     this._el.btnMute.title = this.soundManager.muted ? 'Ativar som' : 'Silenciar';
+  }
+
+  _updateMusicBtn() {
+    if (!this._el.btnMusic) return;
+    const on = this.soundManager.musicEnabled;
+    this._el.btnMusic.textContent = on ? '🪗' : '🚫';
+    this._el.btnMusic.setAttribute('aria-pressed', String(on));
+    this._el.btnMusic.title = on ? 'Desligar a música de cangaço' : 'Ligar a música de cangaço';
   }
 
   /**
