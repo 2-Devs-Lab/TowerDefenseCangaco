@@ -33,6 +33,10 @@ export class WaveSystem {
     this.levelBossKills = 0;
     this.endless = false;
     this.endlessWavesSurvived = 0;
+    // Coop: servidor decide vidas/vitória; aqui só reportamos eventos.
+    this.coopMode = false;
+    this.endlessWaveFactory = null;
+    this._spawnSeq = 0;
   }
 
   loadLevel(levelConfig, waves) {
@@ -46,6 +50,7 @@ export class WaveSystem {
     this.levelBossKills = 0;
     this.endless = false;
     this.endlessWavesSurvived = 0;
+    this._spawnSeq = 0;
   }
 
   /**
@@ -92,7 +97,9 @@ export class WaveSystem {
     if (this.endless && this.currentWaveIndex >= this.waves.length) {
       const n = this.currentWaveIndex - 9; // onda 11 do mapa = sem limites 1
       this.waves.push(
-        generateEndlessWave(this.levelConfig.level, n, this.pathSystem.getRouteCount())
+        this.endlessWaveFactory
+          ? this.endlessWaveFactory(n)
+          : generateEndlessWave(this.levelConfig.level, n, this.pathSystem.getRouteCount())
       );
     }
     const waveDef = this.waves[this.currentWaveIndex];
@@ -108,6 +115,7 @@ export class WaveSystem {
     for (const group of waveDef.groups) {
       for (let i = 0; i < group.count; i++) {
         queue.push({
+          coopUid: `w${waveDef.wave}s${this._spawnSeq++}`, 
           delay: i === 0 ? group.delayBefore || 0 : group.interval,
           typeId: group.typeId,
           stats: group.stats,
@@ -162,6 +170,7 @@ export class WaveSystem {
       bossTitle: item.bossTitle,
       ability: item.ability,
       riderStats: item.riderStats,
+      coopUid: item.coopUid || null,
     });
 
     const start = this.pathSystem.sample(routeIndex, 0);
@@ -181,6 +190,7 @@ export class WaveSystem {
         typeId: spawn.typeId,
         stats: cart.riderStats,
         routeIndex: cart.routeIndex,
+        coopUid: cart.coopUid ? `${cart.coopUid}r${i}` : null,
       });
       const routeLen = this.pathSystem.getLength(cart.routeIndex);
       rider.progress = Math.max(0, cart.progress - (i * 0.55) / routeLen);
@@ -217,7 +227,11 @@ export class WaveSystem {
 
       if (!e.alive) {
         if (e.reachedVillage) {
-          this.gameState.damageVillage(e.villageDamage);
+          if (this.coopMode) {
+            this.eventBus.emit('coop:leak', { enemy: e, damage: e.villageDamage });
+          } else {
+            this.gameState.damageVillage(e.villageDamage);
+          }
           villageController?.triggerDamageFlash();
           this.soundManager?.playVillageHit();
           this.eventBus.emit('village:damaged', {
@@ -253,7 +267,9 @@ export class WaveSystem {
           });
         }
 
-        if (!this.endless && !this.hasNextWave()) {
+        if (this.coopMode) {
+          // Vitória/derrota e bônus são decididos pelo servidor da sala.
+        } else if (!this.endless && !this.hasNextWave()) {
           // Vitória do nível!
           const levelBonus = this.economySystem.rewardLevelCompletion(this.levelConfig.level);
           const stars = computeStars(this.gameState.lives, this.gameState.maxLives);
