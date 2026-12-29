@@ -22,6 +22,8 @@ import {
   sanitizePowerStock,
   sanitizeEndlessRecord,
   sanitizeAchievements,
+  sanitizeShopUnlocks,
+  mergeShopUnlocks,
   sanitizeTelemetryInput,
   summarizeTelemetryRows,
   sanitizeDailyCounterInput,
@@ -158,10 +160,7 @@ function formatProgressRow(row) {
     credits: row.credits,
     totalStars: row.total_stars,
     starsByLevel: row.stars_json || {},
-    shopUnlocks: row.shop_unlocks_json || {
-      towers: {},
-      village: { village_hp: 0, starting_reis: 0, sell_refund: 0 },
-    },
+    shopUnlocks: sanitizeShopUnlocks(row.shop_unlocks_json || {}),
     settings: row.settings_json || {},
     achievements: sanitizeAchievements(row.achievements_json || {}),
     powerStock: sanitizePowerStock(row.power_stock_json || {}),
@@ -434,7 +433,7 @@ async function handleApi(req, res, pathname) {
       const p = sanitizeProgressInput(await readBodyJson(req));
       // Conquistas nunca regridem: mescla com o que já está salvo.
       const existingProg = await query(
-        'SELECT achievements_json FROM user_progress WHERE user_id = $1',
+        'SELECT achievements_json, shop_unlocks_json, endless_record_json FROM user_progress WHERE user_id = $1',
         [claims.sub]
       );
       p.achievements = mergeAchievementStates(
@@ -445,6 +444,8 @@ async function handleApi(req, res, pathname) {
         existingProg.rows[0]?.endless_record_json || {},
         p.endlessRecord
       );
+      // Personagens comprados e tiers da Armaria nunca somem por save velho.
+      p.shopUnlocks = mergeShopUnlocks(existingProg.rows[0]?.shop_unlocks_json || {}, p.shopUnlocks);
 
       const updated = await query(
         `INSERT INTO user_progress (
