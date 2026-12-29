@@ -38,13 +38,24 @@ npm test
 
 ## Recursos Implementados
 
-- **Visual 3D Cartoon Cel-Shaded + Contorno Nanquim:** `THREE.MeshToonMaterial`, contornos escuros contínuos (*welded-normal outlines*), trilha orgânica com borda desenhada, sombras de contato e auras coloridas na base de cada torre.
+- **Visual 3D Cartoon Cel-Shaded Artesanal:** `THREE.MeshToonMaterial` + texturas pintadas à mão (alvenaria, madeira, couro e rostos *chibi* expressivos), contornos em nanquim, membros articulados, chapéu meia-lua, ameias nas torres, muzzle flash, rastros de fumaça e números flutuantes de dano/`+Réis`.
+- **Áudio Balístico Realista (Web Audio API):** Síntese multicamada de armas de fogo (rifle, bacamarte, canhão e estalo de laço) com ruído filtrado, compressor master anti-clipping e eco de cânion.
+- **Armaria / Loja Permanente com Créditos:** Concluir fases e conquistar novas estrelas concede Créditos permanentes para desbloquear Nível 3, Especializações (Nível 4), Patentes de Sobrecarga (`★1–★5`) e melhorias da Vila (*Muralha de Taipa*, *Cofre do Delegado* e *Comércio Justo*).
+- **Login, Histórico de Partidas e Ranking Global (PostgreSQL):** Backend REST em [server.mjs](server.mjs) + schema SQL em [db/migrations/001_init.sql](db/migrations/001_init.sql) via `DATABASE_URL` (com fallback automático para `localStorage` quando offline).
 - **5 Biomas Progressivos (20 níveis cada):** *Caatinga Seca* (1–20), *Pedra do Seridó* (21–40), *Encosta do Riacho* (41–60), *Serra Queimada* (61–80) e *Fortaleza do Sertão* (81–100).
-- **Campanha Determinística (100 Níveis × 10 Ondas = 1.000 Ondas):** Curva suave após o nível 40, economia anti-inflação em **Réis**, salvamento automático em `localStorage` com estrelas (`0–300`) e opção de *Modo Livre* no seletor de níveis.
-- **Modificadores a cada 10 níveis:** *Tempestade de Poeira* (-12% alcance), *Rotas Bifurcadas* (2 caminhos), *Trechos de Lama e Cascalho* e *Couro Curtido* (+25% resistência balística).
-- **Hordas do Cangaço + Chefes de Região:** *Cabra/Jagunço*, *Coiteiro/Escoteiro*, *Cangaceiro de Rifle*, *Chefe de Bando* (Ondas 5 e 10) e *Chefes de Região* (níveis múltiplos de 10) com habilidades ativas (*Escudo Temporário*, *Grito de Guerra* e *Cura em Área*).
-- **4 Torres Evolutivas (Níveis 1–3 + 2 Especializações + Sobrecarga `★1..★5`):** *Atirador (Volante)*, *Bacamarteiro/Morteiro*, *Laçador/Espinhos* e *Canhão/Foguetão*.
-- **Áudio Procedural (Web Audio API):** Efeitos sonoros temáticos sintetizados em tempo real sem arquivos externos.
+- **Campanha Determinística (100 Níveis × 10 Ondas = 1.000 Ondas):** Curva suave após o nível 40, modificadores a cada 10 níveis e 10 Chefes de Região com habilidades ativas.
+
+## Deploy na Discloud + PostgreSQL
+
+1. Copie `.env.example` para `.env` (ou configure as variáveis no painel da Discloud):
+   - `DATABASE_URL=postgresql://usuario:senha@host:5432/banco`
+   - `JWT_SECRET=sua-chave-secreta-forte`
+   - `PORT=8080`
+2. As tabelas (`users`, `user_progress`, `match_history`) são criadas automaticamente na inicialização via `db/migrations/001_init.sql`.
+3. Para gerar o pacote `.zip` pronto para upload na Discloud:
+   ```bash
+   npm run zip:discloud
+   ```
 
 ## Documentação
 

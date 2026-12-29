@@ -654,3 +654,227 @@ body {
     padding: 5px 6px;
   }
 }
+
+/* === Fase 2: Números Flutuantes, Armaria, Login, Histórico e Ranking === */
+.float-text-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 18;
+}
+
+.float-text {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: 13px;
+  font-weight: 900;
+  text-shadow: 1.5px 1.5px 0 #241610, -1px -1px 0 #241610, 1px -1px 0 #241610, -1px 1px 0 #241610;
+  white-space: nowrap;
+}
+
+.float-text.dmg {
+  color: #fff6e0;
+}
+
+.float-text.crit {
+  color: #ff5a36;
+  font-size: 16px;
+}
+
+.float-text.coin {
+  color: #ffd54f;
+  font-size: 13px;
+}
+
+.float-text.shield {
+  color: #7ee8ff;
+  font-size: 12px;
+}
+
+.stat-chip.credits {
+  color: #6b3b00;
+  background: rgba(244, 190, 65, 0.28);
+  border-color: rgba(143, 92, 0, 0.45);
+  cursor: pointer;
+}
+
+.shop-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  padding-right: 2px;
+}
+
+.shop-intro {
+  font-size: 12px;
+  font-weight: 700;
+  padding: 6px 8px;
+  background: rgba(36, 22, 16, 0.08);
+  border-radius: 6px;
+}
+
+.shop-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  background: rgba(255, 249, 232, 0.85);
+  border: 2.5px solid var(--ink);
+  border-radius: 9px;
+}
+
+.shop-card.unlocked {
+  background: rgba(212, 239, 194, 0.72);
+}
+
+.shop-card.locked {
+  opacity: 0.65;
+}
+
+.shop-card-title {
+  font-size: 14px;
+  font-weight: 900;
+}
+
+.shop-card-desc {
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.85;
+  margin-top: 2px;
+}
+
+.shop-req {
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--terracotta);
+  margin-top: 2px;
+}
+
+.shop-active-bonus {
+  font-size: 11px;
+  font-weight: 800;
+  color: #2f6e1e;
+  margin-top: 2px;
+}
+
+.shop-rank-tag {
+  font-size: 11px;
+  background: var(--ink);
+  color: var(--gold);
+  padding: 1px 6px;
+  border-radius: 4px;
+  margin-left: 4px;
+}
+
+.shop-done {
+  font-size: 12px;
+  font-weight: 900;
+  color: #2f6e1e;
+  padding: 4px 10px;
+  border: 2px solid #2f6e1e;
+  border-radius: 6px;
+  background: rgba(75, 143, 52, 0.14);
+}
+
+.auth-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.auth-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.auth-form input {
+  padding: 8px 10px;
+  border: 2.5px solid var(--ink);
+  border-radius: 7px;
+  background: #fffaf0;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  user-select: text;
+}
+
+.alert-box {
+  background: rgba(191, 68, 38, 0.14);
+  border: 2px solid var(--terracotta);
+  color: #7d1e0c;
+  padding: 8px 10px;
+  border-radius: 7px;
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.muted-note {
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0.78;
+}
+
+.profile-summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 10px;
+  background: rgba(36, 22, 16, 0.08);
+  border-radius: 8px;
+  margin-bottom: 8px;
+}
+
+.my-rank-banner {
+  background: rgba(244, 190, 65, 0.28);
+  border: 2px solid var(--ink);
+  border-radius: 7px;
+  padding: 7px 10px;
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.table-scroll {
+  overflow-y: auto;
+  max-height: 330px;
+  border: 2px solid var(--ink);
+  border-radius: 8px;
+  background: #fff9eb;
+}
+
+.cordel-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.cordel-table th,
+.cordel-table td {
+  padding: 7px 8px;
+  text-align: left;
+  border-bottom: 1px solid rgba(36, 22, 16, 0.15);
+}
+
+.cordel-table th {
+  background: var(--parchment-dark);
+  font-weight: 900;
+  position: sticky;
+  top: 0;
+}
+
+.cordel-table tr.me-row {
+  background: rgba(244, 190, 65, 0.34);
+}

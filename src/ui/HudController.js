@@ -23,6 +23,7 @@ export class HudController {
     this._el = {
       lives: document.getElementById('hud-lives'),
       reis: document.getElementById('hud-reis'),
+      credits: document.getElementById('hud-credits'),
       level: document.getElementById('hud-level'),
       biome: document.getElementById('hud-biome'),
       wave: document.getElementById('hud-wave'),
@@ -32,6 +33,9 @@ export class HudController {
       btnPause: document.getElementById('btn-pause'),
       btnRestart: document.getElementById('btn-restart'),
       btnLevels: document.getElementById('btn-levels'),
+      btnShop: document.getElementById('btn-shop'),
+      btnRanking: document.getElementById('btn-ranking'),
+      btnAccount: document.getElementById('btn-account'),
       btnMute: document.getElementById('btn-mute'),
       btnResetCam: document.getElementById('btn-reset-cam'),
       speedBtns: [1, 2, 4].map((s) => ({
@@ -51,6 +55,7 @@ export class HudController {
       resultDesc: document.getElementById('result-desc'),
       resultStats: document.getElementById('result-stats'),
       btnResultPrimary: document.getElementById('btn-result-primary'),
+      btnResultShop: document.getElementById('btn-result-shop'),
       btnResultRetry: document.getElementById('btn-result-retry'),
       btnResultLevels: document.getElementById('btn-result-levels'),
     };
@@ -79,12 +84,20 @@ export class HudController {
     this._el.btnPause?.addEventListener('click', () => this.gameState.togglePause());
     this._el.btnRestart?.addEventListener('click', () => this.callbacks.onRestartLevel?.());
     this._el.btnLevels?.addEventListener('click', () => this.callbacks.onOpenLevels?.());
+    this._el.btnShop?.addEventListener('click', () => this.callbacks.onOpenShop?.());
+    this._el.btnRanking?.addEventListener('click', () => this.callbacks.onOpenRanking?.());
+    this._el.btnAccount?.addEventListener('click', () => this.callbacks.onOpenAccount?.());
     this._el.btnResetCam?.addEventListener('click', () => this.callbacks.onResetCamera?.());
 
     this._el.btnMute?.addEventListener('click', () => {
       const muted = this.soundManager.toggleMute();
       this.saveManager.updateSettings({ muted });
       this._updateMuteBtn();
+    });
+
+    this._el.btnResultShop?.addEventListener('click', () => {
+      this.hideResultModal();
+      this.callbacks.onOpenShop?.();
     });
 
     this._el.btnResultRetry?.addEventListener('click', () => {
@@ -114,14 +127,22 @@ export class HudController {
       this.showToast(`Onda ${wave} vencida! +${bonus} Réis`);
     });
     this.eventBus.on('boss:ability', ({ bossName, abilityName }) => {
+      this.soundManager.playBossAbility();
       this.showToast(`⚡ ${bossName} usou ${abilityName}!`, 'boss');
     });
     this.eventBus.on('ui:toast', ({ message, type }) => {
       this.showToast(message, type);
     });
-    this.eventBus.on('level:victory', (payload) => {
+    this.eventBus.on('level:victoryProcessed', (payload) => {
+      this._updateStats();
       this._showVictoryModal(payload);
     });
+  }
+
+  setAuthUser(user) {
+    if (!this._el.btnAccount) return;
+    this._el.btnAccount.textContent = user ? `🤠 ${user.username}` : '👤 Entrar';
+    this._el.btnAccount.classList.toggle('active', Boolean(user));
   }
 
   setLevelMeta(levelConfig) {
@@ -162,6 +183,9 @@ export class HudController {
     }
     if (this._el.reis) {
       this._el.reis.textContent = `🪙 ${this.gameState.reis} Réis`;
+    }
+    if (this._el.credits) {
+      this._el.credits.textContent = `🎖️ ${this.saveManager.getCredits()} Cr.`;
     }
     if (this._el.wave) {
       this._el.wave.textContent = `🌊 Onda ${this.gameState.wave}/${this.gameState.totalWaves}`;
@@ -240,19 +264,19 @@ export class HudController {
     setTimeout(() => div.remove(), 3100);
   }
 
-  _showVictoryModal({ level, stars, levelBonus, kills, livesRemaining, maxLives }) {
+  _showVictoryModal({ level, stars, levelBonus, creditsEarned = 0, kills, livesRemaining, maxLives }) {
     if (!this._el.resultModal) return;
     this._el.resultTitle.textContent = level === 100 ? '🏆 Sertão Salvo! (Nível 100)' : `Vitória no Nível ${level}!`;
     this._el.resultStars.textContent = `${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}`;
     this._el.resultDesc.textContent =
       level === 100
-        ? 'Você defendeu o sertão contra todas as 1.000 ondas do cangaço!'
-        : `A vila e o poço resistiram ao bando! (+${levelBonus} Réis de bônus)`;
+        ? `Você defendeu o sertão contra todas as 1.000 ondas! (+🎖️ ${creditsEarned} Créditos)`
+        : `A vila e o poço resistiram ao bando! (+🎖️ ${creditsEarned} Créditos para a Armaria)`;
     this._el.resultStats.innerHTML = `
       <div>❤️ Vida restante: <b>${livesRemaining}/${maxLives}</b></div>
+      <div>🎖️ Créditos ganhos: <b>+${creditsEarned}</b> (Total: ${this.saveManager.getCredits()})</div>
       <div>💀 Inimigos abatidos: <b>${kills}</b></div>
       <div>⭐ Estrelas totais: <b>${this.saveManager.getTotalStars()}/300</b></div>
-      <div>🏜️ Bioma: <b>${this.levelConfig?.biome?.name || ''}</b></div>
     `;
 
     if (level < 100) {

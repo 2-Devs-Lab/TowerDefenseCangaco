@@ -9,6 +9,9 @@
     <div id="game-root">
       <canvas id="game-canvas"></canvas>
 
+      <!-- Camada de números flutuantes (dano, crítico, +Réis) -->
+      <div class="float-text-layer" id="float-text-layer"></div>
+
       <!-- HUD Superior -->
       <header class="hud-top">
         <div class="cordel-panel hud-stats">
@@ -18,6 +21,7 @@
           </div>
           <span class="stat-chip lives" id="hud-lives">❤️ 20/20</span>
           <span class="stat-chip reis" id="hud-reis">🪙 170 Réis</span>
+          <span class="stat-chip credits" id="hud-credits" title="Créditos permanentes para a Armaria">🎖️ 0 Cr.</span>
           <span class="stat-chip" id="hud-wave">🌊 Onda 0/10</span>
           <span class="modifier-pill" id="hud-modifier" style="display:none;"></span>
         </div>
@@ -28,7 +32,10 @@
           <button class="cordel-btn" id="btn-speed-4" title="Velocidade 4x">4x</button>
           <button class="cordel-btn" id="btn-pause" title="Atalho: Espaço">⏸ Pausar</button>
           <button class="cordel-btn" id="btn-restart" title="Reiniciar nível atual">↺ Reiniciar</button>
+          <button class="cordel-btn gold" id="btn-shop" title="Armaria: desbloquear níveis de torres com Créditos">🏪 Armaria</button>
           <button class="cordel-btn gold" id="btn-levels" title="Selecionar nível (1–100)">🗺️ Níveis</button>
+          <button class="cordel-btn" id="btn-ranking" title="Ranking Global (PostgreSQL)">🏆 Ranking</button>
+          <button class="cordel-btn" id="btn-account" title="Conta, Login e Histórico">👤 Entrar</button>
           <button class="cordel-btn" id="btn-reset-cam" title="Centralizar câmera (R)">🎯</button>
           <button class="cordel-btn" id="btn-mute" title="Ativar/Silenciar áudio">🔊</button>
         </div>
@@ -84,10 +91,47 @@
           <div class="modal-footer-row">
             <label class="autocall-row">
               <input type="checkbox" id="chk-freeplay" />
-              <span>Modo Livre (desbloquear todos os 100 níveis)</span>
+              <span>Modo Livre (desbloquear todos os 100 níveis e patentes)</span>
             </label>
             <button class="cordel-btn danger" id="btn-reset-save">Resetar Progresso</button>
           </div>
+        </div>
+      </div>
+
+      <!-- Modal Armaria / Loja Permanente -->
+      <div class="modal-backdrop hidden" id="shop-modal">
+        <div class="cordel-panel modal-box">
+          <div class="modal-header">
+            <div>
+              <div class="modal-title">🏪 Armaria do Sertão</div>
+              <div id="shop-credits-balance" style="font-size:13px;font-weight:900;color:#8f5c00;">🎖️ 0 Créditos</div>
+            </div>
+            <button class="cordel-btn" id="btn-close-shop">✕ Fechar</button>
+          </div>
+          <div class="biome-tabs" id="shop-tabs"></div>
+          <div class="shop-body" id="shop-body"></div>
+        </div>
+      </div>
+
+      <!-- Modal Conta / Login / Histórico -->
+      <div class="modal-backdrop hidden" id="account-modal">
+        <div class="cordel-panel modal-box">
+          <div class="modal-header">
+            <div class="modal-title">🤠 Conta & Histórico</div>
+            <button class="cordel-btn" id="btn-close-account">✕ Fechar</button>
+          </div>
+          <div id="account-body" style="overflow-y:auto;"></div>
+        </div>
+      </div>
+
+      <!-- Modal Ranking Global -->
+      <div class="modal-backdrop hidden" id="ranking-modal">
+        <div class="cordel-panel modal-box">
+          <div class="modal-header">
+            <div class="modal-title">🏆 Ranking Global do Sertão</div>
+            <button class="cordel-btn" id="btn-close-ranking">✕ Fechar</button>
+          </div>
+          <div id="ranking-body" style="overflow-y:auto;"></div>
         </div>
       </div>
 
@@ -100,8 +144,9 @@
           <div class="summary-stats" id="result-stats"></div>
           <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:6px;">
             <button class="cordel-btn primary" id="btn-result-primary">▶ Próximo Nível</button>
+            <button class="cordel-btn gold" id="btn-result-shop">🏪 Armaria</button>
             <button class="cordel-btn" id="btn-result-retry">↺ Repetir</button>
-            <button class="cordel-btn gold" id="btn-result-levels">🗺️ Níveis</button>
+            <button class="cordel-btn" id="btn-result-levels">🗺️ Níveis</button>
           </div>
         </div>
       </div>

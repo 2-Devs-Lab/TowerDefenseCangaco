@@ -54,8 +54,8 @@ export class EconomySystem {
     return bonus;
   }
 
-  refundTowerSale(tower) {
-    const refund = tower.getSellValue();
+  refundTowerSale(tower, refundRate = 0.7) {
+    const refund = Math.round(tower.totalInvested * refundRate);
     this.gameState.addReis(refund);
     this.soundManager?.playCoin();
     this.eventBus.emit('economy:earned', { amount: refund, source: 'sell', reis: this.gameState.reis });

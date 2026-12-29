@@ -19,3 +19,10 @@ export {
 } from './Modifiers.js';
 export { generateLevelConfig } from './LevelGenerator.js';
 export { generateWavesForLevel } from './WaveGenerator.js';
+export {
+  TOWER_SHOP_TIERS,
+  VILLAGE_SHOP_ITEMS,
+  getTowerUnlockKey,
+  computeCreditsReward,
+  getAllTowerShopTabs,
+} from './ShopConfig.js';

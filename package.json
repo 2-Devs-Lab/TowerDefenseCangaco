@@ -9,13 +9,15 @@
     "build": "vite build",
     "start": "node server.mjs",
     "preview": "vite preview",
-    "zip:discloud": "npm run build && rm -f volante-do-sertao-discloud.zip && zip -r volante-do-sertao-discloud.zip discloud.config .discloudignore package.json package-lock.json vite.config.js index.html server.mjs src dist",
+    "zip:discloud": "npm run build && rm -f volante-do-sertao-discloud.zip && zip -r volante-do-sertao-discloud.zip discloud.config .discloudignore package.json package-lock.json vite.config.js index.html server.mjs server db src dist",
     "test:core": "node scripts/test-epic01.mjs",
     "test:balance": "node scripts/validate-balance.mjs",
     "test:sim": "node scripts/test-simulation.mjs",
-    "test": "npm run test:core && npm run test:balance && npm run test:sim"
+    "test:phase2": "node scripts/test-phase2.mjs",
+    "test": "npm run test:core && npm run test:balance && npm run test:sim && npm run test:phase2"
   },
   "dependencies": {
+    "pg": "^8.23.1",
     "three": "^0.172.0"
   },
   "devDependencies": {

@@ -16,6 +16,7 @@ const TARGET_ORDER = ['first', 'strong', 'close'];
 export class TowerMenu {
   constructor({
     gameState,
+    saveManager,
     eventBus,
     placementSystem,
     camera,
@@ -23,6 +24,7 @@ export class TowerMenu {
     callbacks,
   }) {
     this.gameState = gameState;
+    this.saveManager = saveManager;
     this.eventBus = eventBus;
     this.placementSystem = placementSystem;
     this.camera = camera;
@@ -119,40 +121,69 @@ export class TowerMenu {
     const canSpec = t.canSpecialize();
     const canOc = t.canOvercharge();
     const ocCost = t.getOverchargeCost();
-    const sellVal = t.getSellValue();
+    const refundRate = this.saveManager ? this.saveManager.getShopSellRefundRate() : 0.7;
+    const sellVal = Math.round(t.totalInvested * refundRate);
+
+    const lvl3Unlocked = !this.saveManager || this.saveManager.isTowerTierUnlocked(t.typeId, 'lvl3');
+    const specUnlocked = !this.saveManager || this.saveManager.isTowerTierUnlocked(t.typeId, 'spec');
+    const ocUnlocked = !this.saveManager || this.saveManager.isTowerTierUnlocked(t.typeId, 'overcharge');
 
     let actionHtml = '';
     if (upCost !== null) {
-      const disabled = this.gameState.reis < upCost ? 'disabled' : '';
-      actionHtml = `
-        <button class="cordel-btn primary" id="ins-upgrade" ${disabled}>
-          ⬆ Evoluir p/ Nível ${t.level + 1} (🪙 ${upCost})
-        </button>
-      `;
-    } else if (canSpec) {
-      const specCost = t.getSpecializationCost();
-      const disabled = this.gameState.reis < specCost ? 'disabled' : '';
-      const specs = Object.values(t.def.specs);
-      actionHtml = `
-        <div style="font-size:11px;font-weight:900;color:#8f5c00;">Escolha Especialização (🪙 ${specCost}):</div>
-        ${specs
-          .map(
-            (sp) => `
-          <button class="cordel-btn gold spec-choice-btn" data-spec="${sp.id}" ${disabled}>
-            <span>⭐ ${sp.name}</span>
-            <small>${sp.desc}</small>
+      if (t.level === 2 && !lvl3Unlocked) {
+        actionHtml = `
+          <button class="cordel-btn gold" id="ins-open-shop">
+            🔒 Nível 3 bloqueado — Liberar na Armaria
           </button>
-        `
-          )
-          .join('')}
-      `;
+        `;
+      } else {
+        const disabled = this.gameState.reis < upCost ? 'disabled' : '';
+        actionHtml = `
+          <button class="cordel-btn primary" id="ins-upgrade" ${disabled}>
+            ⬆ Evoluir p/ Nível ${t.level + 1} (🪙 ${upCost})
+          </button>
+        `;
+      }
+    } else if (canSpec) {
+      if (!specUnlocked) {
+        actionHtml = `
+          <button class="cordel-btn gold" id="ins-open-shop">
+            🔒 Especializações (Nv. 4) — Liberar na Armaria
+          </button>
+        `;
+      } else {
+        const specCost = t.getSpecializationCost();
+        const disabled = this.gameState.reis < specCost ? 'disabled' : '';
+        const specs = Object.values(t.def.specs);
+        actionHtml = `
+          <div style="font-size:11px;font-weight:900;color:#8f5c00;">Escolha Especialização (🪙 ${specCost}):</div>
+          ${specs
+            .map(
+              (sp) => `
+            <button class="cordel-btn gold spec-choice-btn" data-spec="${sp.id}" ${disabled}>
+              <span>⭐ ${sp.name}</span>
+              <small>${sp.desc}</small>
+            </button>
+          `
+            )
+            .join('')}
+        `;
+      }
     } else if (canOc) {
-      const disabled = this.gameState.reis < ocCost ? 'disabled' : '';
-      actionHtml = `
-        <button class="cordel-btn gold" id="ins-overcharge" ${disabled}>
-          ⚡ Sobrecarga ★${t.overchargeRank + 1} (+48% Dano · 🪙 ${ocCost})
-        </button>
-      `;
+      if (!ocUnlocked) {
+        actionHtml = `
+          <button class="cordel-btn gold" id="ins-open-shop">
+            🔒 Sobrecarga (★1–★5) — Liberar na Armaria
+          </button>
+        `;
+      } else {
+        const disabled = this.gameState.reis < ocCost ? 'disabled' : '';
+        actionHtml = `
+          <button class="cordel-btn gold" id="ins-overcharge" ${disabled}>
+            ⚡ Sobrecarga ★${t.overchargeRank + 1} (+48% Dano · 🪙 ${ocCost})
+          </button>
+        `;
+      }
     } else {
       actionHtml = `<div class="stat-chip" style="justify-content:center;">🏆 Patente Máxima Alcançada</div>`;
     }
@@ -180,6 +211,9 @@ export class TowerMenu {
     `;
 
     this.inspectorEl.querySelector('#ins-close')?.addEventListener('click', () => this.selectTower(null));
+    this.inspectorEl.querySelector('#ins-open-shop')?.addEventListener('click', () => {
+      this.callbacks.onOpenShop?.(t.typeId);
+    });
     this.inspectorEl.querySelector('#ins-upgrade')?.addEventListener('click', () => {
       this.callbacks.onUpgradeTower?.(t);
       this._renderInspector();

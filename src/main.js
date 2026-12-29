@@ -1,5 +1,5 @@
 import './ui/styles/cordel.css';
-import { EventBus, GameEngine, GameState } from './core/index.js';
+import { EventBus, GameEngine, GameState, GAME_PHASE } from './core/index.js';
 import { SceneManager, IsometricCamera, MapBuilder, DustParticles } from './scene/index.js';
 import { generateLevelConfig, generateWavesForLevel } from './campaign/index.js';
 import { Tower, TOWER_LIST } from './entities/index.js';
@@ -11,12 +11,22 @@ import {
   EconomySystem,
   WaveSystem,
 } from './systems/index.js';
-import { HudController, TowerMenu, LevelSelectModal } from './ui/index.js';
+import {
+  HudController,
+  TowerMenu,
+  LevelSelectModal,
+  ShopModal,
+  AuthRankingModal,
+  FloatingTextSystem,
+} from './ui/index.js';
 import { SaveManager } from './storage/index.js';
 import { SoundManager } from './audio/index.js';
+import { ApiClient } from './network/index.js';
 
 /**
  * Orquestrador principal do jogo Volante do Sertão (100 Níveis × 10 Ondas).
+ * Inclui áudio balístico realista, visual cel-shaded artesanal, Armaria permanente
+ * com Créditos por nível e sincronização com conta/histórico/ranking no PostgreSQL.
  */
 class VolanteDoSertaoApp {
   constructor() {
@@ -25,14 +35,13 @@ class VolanteDoSertaoApp {
 
     this.eventBus = new EventBus();
     this.saveManager = new SaveManager();
+    this.apiClient = new ApiClient();
     this.soundManager = new SoundManager(this.saveManager.data.settings.muted);
     this.gameState = new GameState(this.eventBus);
 
-    // Restaura preferências do jogador
     this.gameState.setAutoCall(this.saveManager.data.settings.autoCall);
     this.gameState.setSpeed(this.saveManager.data.settings.defaultSpeed || 1);
 
-    // Cena 3D e câmera isométrica
     this.sceneManager = new SceneManager(this.canvas);
     this.isoCamera = new IsometricCamera(this.canvas);
     this.sceneManager.onResize((w, h) => this.isoCamera.resize(w, h));
@@ -40,9 +49,14 @@ class VolanteDoSertaoApp {
     this.mapBuilder = new MapBuilder(this.sceneManager);
     this.dustParticles = new DustParticles(this.sceneManager.scene);
 
-    // Sistemas de jogo
     this.pathSystem = new PathSystem();
     this.vfxSystem = new VfxSystem(this.sceneManager.scene);
+    this.floatingText = new FloatingTextSystem({
+      container: document.getElementById('float-text-layer'),
+      camera: this.isoCamera.camera,
+      canvas: this.canvas,
+      eventBus: this.eventBus,
+    });
     this.economySystem = new EconomySystem({
       gameState: this.gameState,
       eventBus: this.eventBus,
@@ -67,8 +81,8 @@ class VolanteDoSertaoApp {
     this.towers = [];
     this.currentLevelConfig = null;
     this.rangeMultiplier = 1.0;
+    this._levelStartWallTime = Date.now();
 
-    // Sistema de prévia de posicionamento + seleção
     this.placementSystem = new GridPlacementSystem({
       canvas: this.canvas,
       scene: this.sceneManager.scene,
@@ -80,15 +94,36 @@ class VolanteDoSertaoApp {
       onSelectTower: (tower) => this.towerMenu.selectTower(tower, this.rangeMultiplier),
     });
 
-    // Controladores de UI
     this.levelModal = new LevelSelectModal({
       saveManager: this.saveManager,
       gameState: this.gameState,
       onSelectLevel: (lvl) => this.loadLevel(lvl),
     });
 
+    this.shopModal = new ShopModal({
+      saveManager: this.saveManager,
+      soundManager: this.soundManager,
+      onShopChanged: () => {
+        this.hud.syncAll();
+        if (this.towerMenu.selectedTower) {
+          this.towerMenu.selectTower(this.towerMenu.selectedTower, this.rangeMultiplier);
+        }
+        this._syncCloudProgress();
+      },
+    });
+
+    this.authRankingModal = new AuthRankingModal({
+      apiClient: this.apiClient,
+      saveManager: this.saveManager,
+      onAuthChanged: (user) => {
+        this.hud.setAuthUser(user);
+        this.hud.syncAll();
+      },
+    });
+
     this.towerMenu = new TowerMenu({
       gameState: this.gameState,
+      saveManager: this.saveManager,
       eventBus: this.eventBus,
       placementSystem: this.placementSystem,
       camera: this.isoCamera.camera,
@@ -98,6 +133,7 @@ class VolanteDoSertaoApp {
         onSpecializeTower: (t, specId) => this.specializeTower(t, specId),
         onOverchargeTower: (t) => this.overchargeTower(t),
         onSellTower: (t) => this.sellTower(t),
+        onOpenShop: (tabId) => this.shopModal.open(tabId),
       },
     });
 
@@ -112,20 +148,62 @@ class VolanteDoSertaoApp {
         onRestartLevel: () => this.loadLevel(this.gameState.level),
         onLoadLevel: (lvl) => this.loadLevel(lvl),
         onOpenLevels: () => this.levelModal.open(),
+        onOpenShop: (tab) => this.shopModal.open(tab),
+        onOpenRanking: () => this.authRankingModal.openRanking(),
+        onOpenAccount: () => this.authRankingModal.openAccount(),
         onResetCamera: () => this.isoCamera.resetView(),
       },
     });
 
-    // Salva progresso ao vencer nível
+    // Clicar no badge de Créditos também abre a Armaria
+    document.getElementById('hud-credits')?.addEventListener('click', () => this.shopModal.open());
+
+    // Registra vitória -> Créditos permanentes + localStorage + PostgreSQL
     this.eventBus.on('level:victory', (payload) => {
-      this.saveManager.recordVictory(payload);
+      const durationSec = Math.max(1, Math.round((Date.now() - this._levelStartWallTime) / 1000));
+      const rewardInfo = this.saveManager.recordVictory({ ...payload, durationSec });
+      this.eventBus.emit('level:victoryProcessed', {
+        ...payload,
+        creditsEarned: rewardInfo.creditsEarned,
+      });
+      this._recordCloudMatch({
+        level: payload.level,
+        result: 'victory',
+        wavesCleared: 10,
+        stars: payload.stars,
+        kills: payload.kills,
+        bossKills: payload.bossKills,
+        creditsEarned: rewardInfo.creditsEarned,
+        livesRemaining: payload.livesRemaining,
+        durationSec,
+      });
     });
 
-    // Motor de loop (1x / 2x / 4x + pausa)
+    // Registra derrota no histórico (local + PostgreSQL)
+    this.eventBus.on('state:phase', ({ phase }) => {
+      if (phase === GAME_PHASE.DEFEAT) {
+        const durationSec = Math.max(1, Math.round((Date.now() - this._levelStartWallTime) / 1000));
+        const matchData = {
+          level: this.gameState.level,
+          result: 'defeat',
+          wavesCleared: Math.max(0, this.gameState.wave - 1),
+          stars: 0,
+          kills: this.waveSystem.levelKills,
+          bossKills: this.waveSystem.levelBossKills,
+          creditsEarned: 0,
+          livesRemaining: 0,
+          durationSec,
+        };
+        this.saveManager.recordDefeat(matchData);
+        this._recordCloudMatch(matchData);
+      }
+    });
+
     this.engine = new GameEngine({ gameState: this.gameState, eventBus: this.eventBus });
     this.engine.addRealtimeUpdater((rawDt) => {
       this.isoCamera.update(rawDt);
       this.towerMenu.updatePosition();
+      this.floatingText.update(rawDt);
       this.hud.updateRealtime();
     });
     this.engine.addSimUpdater((simDt) => {
@@ -141,12 +219,36 @@ class VolanteDoSertaoApp {
 
     this._bindShortcuts();
 
-    // Carrega o nível atual salvo (ou nível 1 na primeira vez)
     const initialLevel = Math.min(this.saveManager.getUnlockedLevel(), this.saveManager.data.currentLevel || 1);
     this.loadLevel(initialLevel);
     this.engine.start();
 
+    // Verifica sessão PostgreSQL silenciosamente sem travar o início do jogo
+    this._bootstrapSession();
+
     window.__VOLANTE__ = this;
+  }
+
+  async _bootstrapSession() {
+    const res = await this.apiClient.getSession();
+    if (res.ok && res.data.user) {
+      if (res.data.progress) {
+        this.saveManager.applyCloudProgress(res.data.progress);
+      }
+      this.hud.setAuthUser(res.data.user);
+      this.hud.syncAll();
+    }
+  }
+
+  async _syncCloudProgress() {
+    if (!this.apiClient.user) return;
+    await this.apiClient.syncProgress(this.saveManager.exportForCloud());
+  }
+
+  async _recordCloudMatch(matchData) {
+    if (!this.apiClient.user) return;
+    await this.apiClient.recordMatch(matchData);
+    await this.apiClient.syncProgress(this.saveManager.exportForCloud());
   }
 
   loadLevel(levelNumber) {
@@ -155,15 +257,16 @@ class VolanteDoSertaoApp {
     this._clearTowers();
     this.combatSystem.clear();
     this.vfxSystem.clear();
+    this.floatingText.clear();
 
     const cfg = generateLevelConfig(levelNumber);
     const waves = generateWavesForLevel(levelNumber, cfg.routes.length);
     this.currentLevelConfig = cfg;
+    this._levelStartWallTime = Date.now();
 
     const built = this.mapBuilder.build(cfg);
     this.pathSystem.configure(built.curves, cfg.terrainZones);
 
-    // Aplica modificadores do nível (ex.: Tempestade de Poeira reduz alcance em 12%)
     this.rangeMultiplier = cfg.modifier?.towerRangeMultiplier ?? 1.0;
     this.combatSystem.setRangeMultiplier(this.rangeMultiplier);
     this.placementSystem.setRangeMultiplier(this.rangeMultiplier);
@@ -171,10 +274,14 @@ class VolanteDoSertaoApp {
     const dustIntensity = cfg.modifier?.dustIntensity ?? 1.0;
     this.dustParticles.setIntensity(dustIntensity, cfg.biome.atmosphere.fogColor);
 
+    // Aplica bônus permanentes comprados na Armaria (Muralha de Taipa + Cofre do Delegado)
+    const bonusLives = this.saveManager.getShopBonusLives();
+    const bonusReis = this.saveManager.getShopBonusStartingReis();
+
     this.gameState.resetForLevel({
       level: cfg.level,
-      lives: cfg.maxLives,
-      reis: cfg.startingReis,
+      lives: cfg.maxLives + bonusLives,
+      reis: cfg.startingReis + bonusReis,
       totalWaves: cfg.totalWaves,
     });
 
@@ -205,6 +312,10 @@ class VolanteDoSertaoApp {
   upgradeTower(tower) {
     const cost = tower.getNextUpgradeCost();
     if (cost === null) return false;
+    if (tower.level === 2 && !this.saveManager.isTowerTierUnlocked(tower.typeId, 'lvl3')) {
+      this.shopModal.open(tower.typeId);
+      return false;
+    }
     if (!this.economySystem.purchase(cost, 'upgrade_tower')) return false;
     tower.upgrade();
     tower.setSelected(true, this.rangeMultiplier);
@@ -215,6 +326,10 @@ class VolanteDoSertaoApp {
 
   specializeTower(tower, specId) {
     if (!tower.canSpecialize()) return false;
+    if (!this.saveManager.isTowerTierUnlocked(tower.typeId, 'spec')) {
+      this.shopModal.open(tower.typeId);
+      return false;
+    }
     const cost = tower.getSpecializationCost();
     if (!this.economySystem.purchase(cost, 'specialize_tower')) return false;
     tower.specialize(specId);
@@ -228,6 +343,10 @@ class VolanteDoSertaoApp {
   overchargeTower(tower) {
     const cost = tower.getOverchargeCost();
     if (cost === null) return false;
+    if (!this.saveManager.isTowerTierUnlocked(tower.typeId, 'overcharge')) {
+      this.shopModal.open(tower.typeId);
+      return false;
+    }
     if (!this.economySystem.purchase(cost, 'overcharge_tower')) return false;
     tower.overcharge();
     tower.setSelected(true, this.rangeMultiplier);
@@ -243,7 +362,7 @@ class VolanteDoSertaoApp {
     this.sceneManager.scene.remove(tower.mesh);
     this.towers.splice(idx, 1);
     this.placementSystem.setTowersList(this.towers);
-    this.economySystem.refundTowerSale(tower);
+    this.economySystem.refundTowerSale(tower, this.saveManager.getShopSellRefundRate());
   }
 
   _clearTowers() {
@@ -266,6 +385,8 @@ class VolanteDoSertaoApp {
         this.placementSystem.cancelPlacing();
         this.towerMenu.selectTower(null);
         this.levelModal.close();
+        this.shopModal.close();
+        this.authRankingModal.closeAll();
       } else if (e.key === 'n' || e.key === 'N') {
         this.waveSystem.startNextWave(true);
       } else if (e.key === 'r' || e.key === 'R') {

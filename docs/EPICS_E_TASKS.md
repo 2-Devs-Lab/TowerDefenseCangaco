@@ -16,6 +16,10 @@ Este documento organiza o desenvolvimento do **Volante do Sertão** (*Trincheira
 | [EPIC-06](#epic-06-economia-em-réis-e-balanceamento-1100) | Economia em Réis e Balanceamento (1–100) | P0 | 4 | EPIC-03, EPIC-05 |
 | [EPIC-07](#epic-07-interface-hud-pt-br-e-fluxo-de-campanha) | Interface (HUD PT-BR) e Fluxo de Campanha | P0 | 5 | EPIC-05, EPIC-06 |
 | [EPIC-08](#epic-08-persistência-polimento-áudio-e-empacotamento) | Persistência, Polimento, Áudio e Empacotamento | P1 | 5 | EPIC-07 |
+| [EPIC-09](#epic-09-áudio-balístico-realista-e-paisagem-sonora) | Áudio Balístico Realista e Paisagem Sonora | P1 | 3 | EPIC-08 |
+| [EPIC-10](#epic-10-loja--armaria-permanente-e-progressão-por-créditos) | Loja / Armaria Permanente e Progressão por Créditos | P0 | 4 | EPIC-08 |
+| [EPIC-11](#epic-11-login-histórico-ranking-global-e-banco-postgresql) | Login, Histórico, Ranking Global e Banco PostgreSQL | P0 | 5 | EPIC-10 |
+| [EPIC-12](#epic-12-upgrade-visual-premium--torres-personagens-e-vfx) | Upgrade Visual Premium — Torres, Personagens e VFX | P1 | 4 | EPIC-08 |
 
 ---
 
@@ -293,3 +297,109 @@ Este documento organiza o desenvolvimento do **Volante do Sertão** (*Trincheira
 1. **Sprint 1 — Protótipo Jogável (Vertical Slice):** `EPIC-01` + `TASK-02.1..02.4` + `TASK-03.1..03.2` + `TASK-04.1..04.3` + `TASK-05.1..05.3` + `TASK-06.1` + HUD mínima (`TASK-07.2`).
 2. **Sprint 2 — Profundidade Tática e 100 Níveis:** `TASK-02.5..02.6` + `TASK-03.3..03.5` + `TASK-04.4..04.5` + `TASK-05.4..05.6` + `TASK-06.2..06.4`.
 3. **Sprint 3 — UI Cordel Completa, Persistência e Entrega:** `TASK-07.1`, `TASK-07.3..07.5` + `EPIC-08`.
+
+---
+
+## Fase 2 — Expansão (Áudio Realista, Loja Permanente e Backend PostgreSQL)
+
+## EPIC-09: Áudio Balístico Realista e Paisagem Sonora
+
+**Objetivo:** Evoluir o áudio dos disparos para soar como armas de fogo reais (rifle/carabina, bacamarte, canhão e estalo de laço), com impacto, eco de cânion e variação natural sem fadiga sonora.
+
+**Critério de Conclusão (DoD):** Cada torre tem assinatura sonora realista e distinta de arma de fogo/percussão, audível com clareza em `1x`, `2x` e `4x`.
+
+### Tasks
+
+- [x] **TASK-09.1** `[P0][M]` **Sintetizar disparos realistas de arma de fogo via Web Audio (ruído filtrado + transiente balístico)**
+  - Substituir osciladores simples por camadas de ruído branco/rosa com envelope percussivo + filtros bandpass/lowpass + punch grave: estalo seco de rifle/carabina (*Volante*), estouro largo de pólvora negra (*Bacamarteiro*), estampido grave + sibilo (*Canhão/Foguetão*) e estalo de chicote/corda (*Laçador*).
+  - **Aceite:** Cada torre soa imediatamente reconhecível como arma de fogo real/equipamento temático sem depender de arquivos MP3 pesados.
+
+- [x] **TASK-09.2** `[P1][P]` **Adicionar eco sutil de cânion e variação natural de pitch/ganho**
+  - Aplicar randomização controlada (`±8%`) por tiro, limiter/compressor na saída master para evitar distorção em `4x` e delay/reverb curto simulando som aberto do sertão.
+  - **Aceite:** Rajadas intensas em `4x` soam limpas, sem clipping e sem efeito robótico repetitivo.
+
+- [x] **TASK-09.3** `[P1][P]` **Aprimorar sons de impacto, armadura, chefes, moedas e interface**
+  - Criar efeitos distintos para ricochete em armadura/escudo, acerto crítico, explosão de pólvora, habilidade de Chefe de Região e compras na Loja.
+  - **Aceite:** Feedback auditivo diferencia acertos normais, críticos, escudos e explosões em combate.
+
+---
+
+## EPIC-10: Loja / Armaria Permanente e Progressão por Créditos
+
+**Objetivo:** Adicionar meta-progressão entre níveis por meio de Créditos ganhos ao vencer fases, permitindo desbloquear permanentemente novos níveis de torres, especializações e melhorias na Loja.
+
+**Critério de Conclusão (DoD):** Jogador acumula Créditos ao completar níveis, compra desbloqueios na Armaria e utiliza os novos tiers/especializações nas partidas.
+
+### Tasks
+
+- [x] **TASK-10.1** `[P0][M]` **Implementar ganho de Créditos permanentes por nível concluído e estrelas**
+  - Conceder Créditos na vitória de cada fase (recompensa maior na primeira vitória + bônus por cada nova estrela inédita `1★/2★/3★` + recompensa reduzida em replay para manter equilíbrio).
+  - **Aceite:** Tela de vitória exibe Créditos ganhos e atualiza o saldo permanente imediatamente.
+
+- [x] **TASK-10.2** `[P0][M]` **Vincular níveis avançados das torres (Nível 3, Especializações e Sobrecarga) aos desbloqueios da Loja**
+  - Níveis 1 e 2 disponíveis desde o início; Nível 3, Especializações (Nível 4) e Sobrecarga (`★1..★5`) exigem desbloqueio permanente na Loja, exibindo cadeado e atalho direto para a Armaria quando bloqueados.
+  - **Aceite:** Painel flutuante da torre respeita desbloqueios da Loja e libera o upgrade imediatamente após a compra.
+
+- [x] **TASK-10.3** `[P0][M]` **Criar modal "Armaria / Loja do Sertão" em estilo Cordel**
+  - Abas para as 4 torres + melhorias gerais da vila (`+Vida da Vila`, `+Réis Iniciais`, `+Reembolso de Venda`), exibindo custo em Créditos, status (Bloqueado / Disponível / Desbloqueado) e descrição clara.
+  - **Aceite:** Modal acessível pela HUD e pela tela de vitória, com atualização instantânea de saldo e estado dos itens.
+
+- [x] **TASK-10.4** `[P1][P]` **Persistir Créditos e itens da Loja no `SaveManager` e preparar sincronização com conta**
+  - Armazenar `credits` e `unlockedUpgrades` no `localStorage` com migração automática de saves antigos (`v1 → v2`).
+  - **Aceite:** Saves existentes não quebram e desbloqueios permanecem salvos ao recarregar a página.
+
+---
+
+## EPIC-11: Login, Histórico, Ranking Global e Banco PostgreSQL
+
+**Objetivo:** Implementar contas de usuário com autenticação segura, banco de dados PostgreSQL para persistência em nuvem, histórico de partidas por jogador e Ranking Global.
+
+**Critério de Conclusão (DoD):** Usuários conseguem criar conta, fazer login, manter nível/estrelas/créditos/loja salvos no PostgreSQL, consultar seu histórico de partidas e competir no Ranking Global.
+
+### Tasks
+
+- [x] **TASK-11.1** `[P0][M]` **Modelar schema PostgreSQL e migrations (`db/migrations/001_init.sql`)**
+  - Criar tabelas `users`, `user_progress` (nível desbloqueado, nível atual, créditos, estrelas e desbloqueios da loja), `match_history` (nível, resultado, ondas, estrelas, abates, créditos, duração, data) e índices otimizados para o Ranking.
+  - **Aceite:** Migration executa de forma idempotente em PostgreSQL local ou gerenciado (Neon/Supabase/Railway).
+
+- [x] **TASK-11.2** `[P0][G]` **Implementar API REST de Autenticação (Cadastro/Login/Sessão) no `server.mjs`**
+  - Conectar ao PostgreSQL via `pg` (`DATABASE_URL`), hash seguro de senha (`crypto.scrypt` ou `bcrypt`), token JWT em cookie `HttpOnly` e rotas `POST /api/auth/register`, `POST /api/auth/login`, `POST /api/auth/logout` e `GET /api/auth/me`.
+  - **Aceite:** Cadastro, login e sessão autenticada funcionam com validação de credenciais e proteção contra SQL injection.
+
+- [x] **TASK-11.3** `[P0][M]` **Implementar endpoints de Progresso, Loja, Histórico e Ranking Global**
+  - Criar `GET/PUT /api/progress`, `POST /api/matches`, `GET /api/matches/me` e `GET /api/ranking` (Top 50 ordenado por maior nível desbloqueado, total de estrelas e abates, mais posição do jogador atual).
+  - **Aceite:** Vitórias, derrotas e compras na loja são gravadas no PostgreSQL e refletidas em tempo real no Ranking.
+
+- [x] **TASK-11.4** `[P0][M]` **Criar UI de Login/Cadastro, Histórico de Partidas e Ranking Global na HUD**
+  - Adicionar botões **👤 Conta / Histórico** e **🏆 Ranking** na HUD; permitir jogar como visitante (`localStorage`) e migrar automaticamente o progresso local ao criar conta ou entrar.
+  - **Aceite:** Jogador visualiza seu nível atual, histórico recente de partidas e classificação no Ranking Global sem sair do jogo.
+
+- [x] **TASK-11.5** `[P1][P]` **Configurar variáveis de ambiente (`DATABASE_URL`, `JWT_SECRET`) para Discloud e testes da API**
+  - Criar `.env.example`, atualizar `server.mjs` e `README.md` com instruções de conexão PostgreSQL na Discloud e script de validação dos endpoints.
+  - **Aceite:** Aplicação sobe na Discloud servindo tanto o jogo quanto a API conectada ao PostgreSQL.
+
+---
+
+## EPIC-12: Upgrade Visual Premium — Torres, Personagens e VFX
+
+**Objetivo:** Elevar substancialmente a qualidade artística das torres, cangaceiros, chefes e efeitos de combate com texturas pintadas proceduralmente, rostos expressivos, membros articulados e detalhes estilizados inspirados em *Kingdom Rush* no sertão.
+
+**Critério de Conclusão (DoD):** Torres têm alvenaria/madeira texturizada, ameias recortadas e defensores detalhados; inimigos têm rostos expressivos, chapéu de cangaceiro meia-lua e pernas/braços animados; combate exibe clarões de disparo, fumaça e números flutuantes.
+
+### Tasks
+
+- [x] **TASK-12.1** `[P0][M]` **Criar fábrica de texturas pintadas à mão (`src/scene/ProceduralTextures.js`)**
+  - Gerar `CanvasTexture` estilizadas para alvenaria de pedra com rejunte escuro, tábuas de madeira com veios, couro/gibão costurado e rostos *chibi* expressivos por arquétipo de cangaceiro e chefe.
+  - **Aceite:** Texturas cacheadas dão riqueza artesanal sem queda de FPS.
+
+- [x] **TASK-12.2** `[P0][G]` **Remodelar Cangaceiros e Chefes com rostos, membros articulados e chapéu meia-lua real**
+  - Adicionar braços e pernas articulados em marcha, chapéu de cangaceiro com aba frontal dobrada e estrelas metálicas, bornais laterais, peixeira/rifle detalhado e ombreiras/estandarte nos Chefes.
+  - **Aceite:** Cada classe de inimigo tem silhueta carismática e animação fluida de corrida/marcha.
+
+- [x] **TASK-12.3** `[P0][G]` **Remodelar as 4 Torres com alvenaria texturizada, ameias, brasões e defensores animados**
+  - Substituir blocos lisos por torres com ameias recortadas, brasões frontais, sacos de areia/barris de pólvora nos pés conforme nível 1→3, defensor detalhado no topo e evolução visual marcante em Especializações/Sobrecarga.
+  - **Aceite:** As 4 torres ficam ricas em detalhes e imediatamente distintas na câmera isométrica.
+
+- [x] **TASK-12.4** `[P1][M]` **Adicionar Muzzle Flash, rastros de fumaça, números flutuantes de dano/+Réis e vida ambiente**
+  - Exibir clarão de disparo na boca das armas, fumaça nos projéteis pesados, números flutuantes de dano/crítico/`+Réis` em estilo cordel, brilho animado no poço artesiano e pássaros/urubus cruzando o céu.
+  - **Aceite:** Combate tem alto impacto visual ("juice") mantendo 60 FPS estáveis.
