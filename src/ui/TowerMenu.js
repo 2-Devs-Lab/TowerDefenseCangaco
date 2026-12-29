@@ -10,8 +10,9 @@ const TARGET_LABELS = {
 const TARGET_ORDER = ['first', 'strong', 'close'];
 
 /**
- * Gerencia a barra inferior de construção das torres (Luneta/Cisterna por conquista) e o painel flutuante
- * de upgrade / especialização / sobrecarga / venda ancorado na torre 3D (TASK-07.3).
+ * Gerencia o painel lateral de personagens do cangaço (roster estilo BTD6,
+ * Luneta/Beato por conquista) e o painel flutuante de evolução /
+ * especialização / sobrecarga / venda ancorado no personagem 3D.
  */
 export class TowerMenu {
   constructor({ gameState, saveManager, eventBus, placementSystem, camera, canvas, callbacks }) {
@@ -50,15 +51,15 @@ export class TowerMenu {
         'aria-label',
         locked
           ? `${def.name}, bloqueada. ${def.unlockLabel} para liberar.`
-          : `Construir ${def.name}, ${def.cost} Réis`
+          : `Posicionar ${def.name}, ${def.cost} Réis`
       );
       btn.innerHTML = `
-        <div class="tower-card-top">
-          <span><span class="tower-dot" style="background:${def.cssColor}"></span> ${locked ? '🔒' : def.icon}</span>
-          <span class="tower-shortcut">${def.shortcut}</span>
-        </div>
-        <div class="tower-name">${def.shortName}</div>
-        <div class="tower-cost">${locked ? `🏅 ${def.unlockLabel}` : `🪙 ${def.cost} Réis`}</div>
+        <span class="hero-portrait" style="background:${def.cssColor}" aria-hidden="true">${locked ? '🔒' : def.icon}</span>
+        <span class="hero-card-body">
+          <span class="tower-name">${def.shortName}</span>
+          <span class="tower-cost">${locked ? `🏅 ${def.unlockLabel}` : `🪙 ${def.cost} Réis`}</span>
+        </span>
+        <span class="tower-shortcut">${def.shortcut}</span>
       `;
       btn.addEventListener('click', () => {
         if (this.saveManager && !this.saveManager.isTowerUnlocked(def)) {
