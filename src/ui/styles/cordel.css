@@ -2781,3 +2781,65 @@ body {
     min-height: 68px !important;
   }
 }
+
+/* === Nomes dos bonecos sem quebrar + desbloqueio por abates === */
+/* Nome curto cabe inteiro: sem ellipsis, sem partir palavra no meio. */
+.tower-name,
+.camp-hero-name {
+  white-space: nowrap;
+  overflow: visible;
+  text-overflow: clip;
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: none;
+  line-height: 1.15;
+}
+.tower-cost {
+  white-space: nowrap;
+}
+.tower-card.locked .tower-cost {
+  white-space: nowrap;
+}
+.hero-card-body {
+  min-width: 0;
+  overflow: visible;
+}
+/* Cartas laterais um pouco mais largas para o nome respirar. */
+@media (min-width: 901px) {
+  .tower-card {
+    width: 184px;
+  }
+}
+@media (max-width: 720px) {
+  .tower-card {
+    flex-basis: 118px;
+    min-width: 118px;
+  }
+  .tower-name {
+    font-size: 12px;
+  }
+}
+/* Acampamento: grade com folga, carta nunca cortada na rolagem. */
+.camp-heroes {
+  grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+  align-items: stretch;
+}
+.camp-hero {
+  min-width: 0;
+  box-sizing: border-box;
+}
+.camp-hero-name {
+  font-size: 14px;
+}
+.camp-hero-sub {
+  white-space: nowrap;
+}
+.camp-hero-buy {
+  white-space: nowrap;
+  font-size: 12px;
+}
+@media (max-width: 720px) {
+  .camp-heroes {
+    grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  }
+}
