@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { hashPassword, verifyPassword, signJwt, verifyJwt } from '../server/auth.mjs';
+process.env.JWT_SECRET = 'teste-local-apenas-com-mais-de-32-caracteres-1234567890';
+const { hashPassword, verifyPassword, signJwt, verifyJwt } = await import('../server/auth.mjs');
 import { computeCreditsReward, TOWER_SHOP_TIERS } from '../src/campaign/ShopConfig.js';
 import { SaveManager } from '../src/storage/SaveManager.js';
 
@@ -24,9 +25,17 @@ assert.ok(sql.includes('idx_user_progress_ranking'));
 
 // 3. Créditos permanentes e Armaria / Loja (EPIC-10)
 const first3Stars = computeCreditsReward({ level: 1, stars: 3, prevStars: 0, isFirstClear: true });
-const replaySameStars = computeCreditsReward({ level: 1, stars: 3, prevStars: 3, isFirstClear: false });
+const replaySameStars = computeCreditsReward({
+  level: 1,
+  stars: 3,
+  prevStars: 3,
+  isFirstClear: false,
+});
 assert.ok(first3Stars > 80, `1ª vitória com 3★ deveria render >80 Créditos, obteve ${first3Stars}`);
-assert.ok(replaySameStars < first3Stars, 'Replay sem novas estrelas deve dar menos créditos que 1ª vitória');
+assert.ok(
+  replaySameStars < first3Stars,
+  'Replay sem novas estrelas deve dar menos créditos que 1ª vitória'
+);
 
 const store = new Map();
 globalThis.window = {
@@ -38,7 +47,10 @@ globalThis.window = {
 };
 
 // Testa migração de save antigo v1 -> v2
-store.set('volante_sertao_save_v1', JSON.stringify({ version: 1, unlockedLevel: 5, starsByLevel: { '1': 3 } }));
+store.set(
+  'volante_sertao_save_v1',
+  JSON.stringify({ version: 1, unlockedLevel: 5, starsByLevel: { 1: 3 } })
+);
 const save = new SaveManager();
 assert.equal(save.data.version, 2);
 assert.equal(save.data.unlockedLevel, 5);
@@ -64,7 +76,7 @@ save.applyCloudProgress({
   unlockedLevel: 12,
   currentLevel: 12,
   credits: 500,
-  starsByLevel: { '1': 1, '10': 3 },
+  starsByLevel: { 1: 1, 10: 3 },
   shopUnlocks: { towers: { 'tower:canhao:lvl3': true }, village: { sell_refund: 2 } },
 });
 assert.equal(save.data.unlockedLevel, 12);
