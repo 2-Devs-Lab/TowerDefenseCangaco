@@ -36,12 +36,13 @@ export class SceneManager {
 
   _setupLights() {
     // Luz hemisférica: céu quente claro + rebote terroso ocre
-    this.hemiLight = new THREE.HemisphereLight(PALETTE.hemiSky, PALETTE.hemiGround, 1.0);
+    // Luz plana de desenho: hemisfério forte, sol suave, cor saturada.
+    this.hemiLight = new THREE.HemisphereLight(PALETTE.hemiSky, PALETTE.hemiGround, 1.35);
     this.hemiLight.position.set(0, 25, 0);
     this.scene.add(this.hemiLight);
 
     // Sol forte do sertão com sombras marcadas
-    this.sunLight = new THREE.DirectionalLight(PALETTE.sun, 1.35);
+    this.sunLight = new THREE.DirectionalLight(PALETTE.sun, 1.0);
     this.sunLight.position.set(16, 26, 14);
     this.sunLight.castShadow = true;
     this.sunLight.shadow.mapSize.set(2048, 2048);
@@ -53,11 +54,12 @@ export class SceneManager {
     this.sunLight.shadow.camera.top = frustum;
     this.sunLight.shadow.camera.bottom = -frustum;
     this.sunLight.shadow.bias = -0.0005;
-    this.sunLight.shadow.normalBias = 0.03;
+    this.sunLight.shadow.normalBias = 0.05;
+    this.sunLight.shadow.radius = 4;
     this.scene.add(this.sunLight);
 
     // Luz de contorno sutil para destacar silhuetas
-    this.rimLight = new THREE.DirectionalLight(PALETTE.gold, 0.3);
+    this.rimLight = new THREE.DirectionalLight(PALETTE.gold, 0.16);
     this.rimLight.position.set(-14, 12, -14);
     this.scene.add(this.rimLight);
   }
@@ -78,7 +80,8 @@ export class SceneManager {
     if (fogColor !== undefined) this.scene.fog.color.set(fogColor);
     if (fogDensity !== undefined) this.scene.fog.density = fogDensity;
     if (sunColor !== undefined) this.sunLight.color.set(sunColor);
-    if (sunIntensity !== undefined) this.sunLight.intensity = sunIntensity;
+    // Sol do bioma entra suavizado: desenho chapado não pede contraste duro.
+    if (sunIntensity !== undefined) this.sunLight.intensity = sunIntensity * 0.78;
     if (hemiSky !== undefined) this.hemiLight.color.set(hemiSky);
     if (hemiGround !== undefined) this.hemiLight.groundColor.set(hemiGround);
   }
