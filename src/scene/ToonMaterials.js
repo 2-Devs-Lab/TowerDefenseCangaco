@@ -1,11 +1,15 @@
 import * as THREE from 'three';
+import { PALETTE } from './Palette.js';
 
-export const INK_COLOR = 0x241610;
+export const INK_COLOR = PALETTE.ink;
 
 const _toonMatCache = new Map();
 const _outlineMatCache = new Map();
 let _gradientMap3 = null;
 let _shadowTexture = null;
+let _shadowGeom = null;
+const _shadowMatCache = new Map();
+const _auraGeomCache = new Map();
 const _auraTextureCache = new Map();
 const _outlineGeomCache = new Map();
 
@@ -66,7 +70,7 @@ export function getOutlineMaterial(color = INK_COLOR) {
  * Gera uma geometria inflada ao longo de normais suavizadas por posição
  * (welded-normal extrusion) para contornos cartoon contínuos sem fendas nas arestas.
  */
-export function createOutlineGeometry(sourceGeometry, thickness = 0.055) {
+export function createOutlineGeometry(sourceGeometry, thickness = 0.04) {
   const geom = sourceGeometry.clone();
   geom.computeVertexNormals();
 
@@ -106,7 +110,7 @@ export function createOutlineGeometry(sourceGeometry, thickness = 0.055) {
 /**
  * Adiciona contorno escuro estilo xilogravura/cartoon a uma Mesh como filho direto.
  */
-export function addToonOutline(mesh, { thickness = 0.055, color = INK_COLOR } = {}) {
+export function addToonOutline(mesh, { thickness = 0.04, color = INK_COLOR } = {}) {
   // Contorno em cache por geometria+espessura: dezenas de mobs iguais por
   // onda reaproveitam a mesma geometria inflada, sem vazar GPU por spawn.
   const cacheKey = `${mesh.geometry.uuid}_${thickness}`;
@@ -129,7 +133,7 @@ export function createCartoonMesh(
   geometry,
   color,
   {
-    thickness = 0.055,
+    thickness = 0.04,
     outlineColor = INK_COLOR,
     castShadow = true,
     receiveShadow = true,
@@ -186,15 +190,24 @@ export function createContactShadow(radiusX = 0.55, radiusZ = 0.45, opacity = 0.
     _shadowTexture.colorSpace = THREE.SRGBColorSpace;
   }
 
-  const geom = new THREE.PlaneGeometry(radiusX * 2, radiusZ * 2);
-  geom.rotateX(-Math.PI / 2);
-  const mat = new THREE.MeshBasicMaterial({
-    map: _shadowTexture,
-    transparent: true,
-    opacity,
-    depthWrite: false,
-  });
-  const shadow = new THREE.Mesh(geom, mat);
+  // Geometria unitária e material por opacidade em cache: dezenas de
+  // mobs por onda reaproveitam, sem alocar GPU a cada spawn (issue #95).
+  if (!_shadowGeom) {
+    _shadowGeom = new THREE.PlaneGeometry(2, 2);
+    _shadowGeom.rotateX(-Math.PI / 2);
+  }
+  let mat = _shadowMatCache.get(opacity);
+  if (!mat) {
+    mat = new THREE.MeshBasicMaterial({
+      map: _shadowTexture,
+      transparent: true,
+      opacity,
+      depthWrite: false,
+    });
+    _shadowMatCache.set(opacity, mat);
+  }
+  const shadow = new THREE.Mesh(_shadowGeom, mat);
+  shadow.scale.set(radiusX, 1, radiusZ);
   shadow.position.y = 0.025;
   shadow.renderOrder = 1;
   return shadow;
@@ -229,8 +242,12 @@ export function createTowerAura(hexColor, radius = 1.45) {
     _auraTextureCache.set(key, tex);
   }
 
-  const geom = new THREE.PlaneGeometry(radius * 2, radius * 2);
-  geom.rotateX(-Math.PI / 2);
+  let geom = _auraGeomCache.get(radius);
+  if (!geom) {
+    geom = new THREE.PlaneGeometry(radius * 2, radius * 2);
+    geom.rotateX(-Math.PI / 2);
+    _auraGeomCache.set(radius, geom);
+  }
   const mat = new THREE.MeshBasicMaterial({
     map: tex,
     transparent: true,
