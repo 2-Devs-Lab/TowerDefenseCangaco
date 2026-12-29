@@ -1,0 +1,194 @@
+import { TOWER_LIST } from '../entities/Tower.js';
+import { POWER_LIST, POWER_STOCK_CAP } from '../core/Powers.js';
+import { generateLevelConfig, generateWavesForLevel } from '../campaign/index.js';
+
+/**
+ * Acampamento (menu pré-nível, issue #86): tela inicial do jogo com
+ * animação do cangaço em CSS leve (fogueira, lua, personagens em volta),
+ * escolha de nível com prévia da horda, Armaria/upgrades, compra de
+ * poderes com Créditos e o elenco de 10 personagens com liberação visível.
+ * A batalha fica limpa: daqui sai só o botão de iniciar.
+ */
+export class CampMenu {
+  constructor({ saveManager, callbacks }) {
+    this.saveManager = saveManager;
+    this.callbacks = callbacks;
+    this.el = document.getElementById('camp-menu');
+    this.selectedLevel = Math.min(
+      saveManager.getUnlockedLevel(),
+      saveManager.data.currentLevel || 1
+    );
+    this.saveManager.onChange(() => {
+      if (this.visible) this.render();
+    });
+  }
+
+  get visible() {
+    return Boolean(this.el) && !this.el.classList.contains('hidden');
+  }
+
+  show(level = null) {
+    if (level) this.selectedLevel = level;
+    this.selectedLevel = Math.max(
+      1,
+      Math.min(this.saveManager.getUnlockedLevel(), this.selectedLevel)
+    );
+    this.el?.classList.remove('hidden');
+    this.render();
+  }
+
+  hide() {
+    this.el?.classList.add('hidden');
+  }
+
+  _hordePreview(level) {
+    const cfg = generateLevelConfig(level);
+    const waves = generateWavesForLevel(level, cfg.routes.length);
+    let enemies = 0;
+    let carts = 0;
+    let bosses = 0;
+    for (const wave of waves) {
+      for (const group of wave.groups) {
+        enemies += group.count;
+        if (group.typeId === 'carro_boi') carts += group.count;
+        if (group.stats?.isBoss) bosses += group.count;
+      }
+    }
+    return { cfg, enemies, carts, bosses };
+  }
+
+  render() {
+    if (!this.el) return;
+    const save = this.saveManager;
+    const unlocked = save.getUnlockedLevel();
+    const level = Math.max(1, Math.min(unlocked, this.selectedLevel));
+    this.selectedLevel = level;
+    const { cfg, enemies, carts, bosses } = this._hordePreview(level);
+    const stars = save.getStars(level);
+    const freePlay = save.data.settings.freePlayUnlocked;
+
+    const heroChips = TOWER_LIST.map((def) => {
+      const isUnlocked = save.isTowerUnlocked(def);
+      return `<div class="camp-hero ${isUnlocked ? '' : 'locked'}" title="${def.name} — ${isUnlocked ? def.description : `${def.unlockLabel} para liberar`}">
+        <span class="hero-portrait" style="background:${def.cssColor}" aria-hidden="true">${isUnlocked ? def.icon : '🔒'}</span>
+        <span class="camp-hero-name">${def.shortName}</span>
+        <span class="camp-hero-sub">${isUnlocked ? `🪙 ${def.cost}` : `🏅 ${def.unlockLabel}`}</span>
+      </div>`;
+    }).join('');
+
+    const powerCards = POWER_LIST.map((def) => {
+      const stock = save.getPowerStock(def.id);
+      const full = stock >= POWER_STOCK_CAP;
+      const canBuy = !full && save.getCredits() >= def.creditCost;
+      return `<div class="camp-power">
+        <div class="camp-power-head"><span aria-hidden="true">${def.icon}</span> <b>${def.name}</b>
+          <span class="camp-power-stock" aria-label="Estoque ${stock} de ${POWER_STOCK_CAP}">×${stock}</span></div>
+        <p>${def.description}</p>
+        <button type="button" class="cordel-btn ${canBuy ? 'gold' : ''}" data-buy-power="${def.id}"
+          ${canBuy ? '' : 'disabled'} aria-label="Comprar ${def.name} por ${def.creditCost} créditos">
+          ${full ? 'Estoque cheio' : `Comprar · 🎖️ ${def.creditCost}`}
+        </button>
+      </div>`;
+    }).join('');
+
+    this.el.innerHTML = `
+      <div class="camp-scene" aria-hidden="true">
+        <div class="camp-moon"></div>
+        <div class="camp-stars"></div>
+        <div class="camp-hill camp-hill-back"></div>
+        <div class="camp-hill camp-hill-front"></div>
+        <div class="camp-cactus camp-cactus-left">🌵</div>
+        <div class="camp-cactus camp-cactus-right">🌵</div>
+        <div class="camp-fire"><span class="camp-flame flame-a"></span><span class="camp-flame flame-b"></span><span class="camp-flame flame-c"></span><span class="camp-logs"></span></div>
+        <div class="camp-crew">
+          <span class="camp-crew-member crew-1">🤠</span>
+          <span class="camp-crew-member crew-2">🪗</span>
+          <span class="camp-crew-member crew-3">👑</span>
+          <span class="camp-crew-member crew-4">🌿</span>
+          <span class="camp-crew-member crew-5">🔫</span>
+        </div>
+      </div>
+      <div class="camp-content">
+        <header class="camp-header">
+          <h1 class="camp-title">🌵 Volante do Sertão</h1>
+          <p class="camp-subtitle">Acampamento da volante — prepare o bando antes da horda.</p>
+          <div class="camp-wallet">
+            <span class="stat-chip credits">🎖️ ${save.getCredits()} Créditos</span>
+            <span class="stat-chip">⭐ ${save.getTotalStars()}/300</span>
+            <span class="stat-chip">🏅 ${save.getAchievements().unlockedCount} conquistas</span>
+            ${save.getEndlessRecord().bestWaves ? `<span class="stat-chip">♾️ Recorde sem limites: ${save.getEndlessRecord().bestWaves} ondas</span>` : ''}
+            ${freePlay ? '<span class="stat-chip">🆓 Modo Livre</span>' : ''}
+          </div>
+        </header>
+
+        <section class="cordel-panel camp-level" aria-label="Escolher nível">
+          <div class="camp-level-nav">
+            <button type="button" class="cordel-btn" data-camp-prev ${level <= 1 ? 'disabled' : ''} aria-label="Nível anterior">◀</button>
+            <div class="camp-level-info">
+              <div class="camp-level-name">Nível ${level}/100 · ${cfg.title}</div>
+              <div class="camp-level-meta">${cfg.biome.name}${cfg.modifier ? ` · ${cfg.modifier.icon} ${cfg.modifier.name}` : ''} · ${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>
+              <div class="camp-level-meta">🌊 10 ondas · 👥 ${enemies} inimigos${carts ? ` · 🐂 ${carts} carros de boi` : ''}${bosses ? ` · 💀 ${bosses} chefes` : ''}</div>
+            </div>
+            <button type="button" class="cordel-btn" data-camp-next ${level >= unlocked ? 'disabled' : ''} aria-label="Próximo nível liberado">▶</button>
+          </div>
+          <div class="camp-actions">
+            <button type="button" class="cordel-btn primary camp-start" data-camp-start>▶ Iniciar Nível ${level}</button>
+            <button type="button" class="cordel-btn gold" data-camp-daily>📅 Desafio do Dia</button>
+            <button type="button" class="cordel-btn" data-camp-levels>🗺️ Todos os níveis</button>
+          </div>
+        </section>
+
+        <section class="cordel-panel camp-section" aria-label="Personagens do bando">
+          <h2>🤠 Bando (${TOWER_LIST.filter((d) => save.isTowerUnlocked(d)).length}/${TOWER_LIST.length} liberados)</h2>
+          <div class="camp-heroes">${heroChips}</div>
+        </section>
+
+        <section class="cordel-panel camp-section" aria-label="Poderes">
+          <h2>🧨 Poderes (comprados com Créditos, usados na batalha)</h2>
+          <div class="camp-powers">${powerCards}</div>
+        </section>
+
+        <nav class="camp-nav" aria-label="Acampamento">
+          <button type="button" class="cordel-btn gold" data-camp-shop>🏪 Armaria · upgrades</button>
+          <button type="button" class="cordel-btn" data-camp-achievements>🏅 Conquistas</button>
+          <button type="button" class="cordel-btn" data-camp-ranking>🏆 Ranking</button>
+          <button type="button" class="cordel-btn" data-camp-account>👤 Conta</button>
+          <button type="button" class="cordel-btn" data-camp-help>❓ Como jogar</button>
+          <button type="button" class="cordel-btn" data-camp-music aria-pressed="${save.data.settings.music !== false}">🪗 Música</button>
+          <button type="button" class="cordel-btn" data-camp-mute aria-pressed="${save.data.settings.muted === true}">${save.data.settings.muted ? '🔇 Som' : '🔊 Som'}</button>
+        </nav>
+      </div>
+    `;
+
+    const on = (selector, fn) => this.el.querySelector(selector)?.addEventListener('click', fn);
+    on('[data-camp-prev]', () => {
+      this.selectedLevel = Math.max(1, level - 1);
+      this.render();
+    });
+    on('[data-camp-next]', () => {
+      this.selectedLevel = Math.min(unlocked, level + 1);
+      this.render();
+    });
+    on('[data-camp-start]', () => this.callbacks.onStartLevel?.(level));
+    on('[data-camp-daily]', () => this.callbacks.onStartDaily?.());
+    on('[data-camp-levels]', () => this.callbacks.onOpenLevels?.());
+    on('[data-camp-shop]', () => this.callbacks.onOpenShop?.());
+    on('[data-camp-achievements]', () => this.callbacks.onOpenAchievements?.());
+    on('[data-camp-ranking]', () => this.callbacks.onOpenRanking?.());
+    on('[data-camp-account]', () => this.callbacks.onOpenAccount?.());
+    on('[data-camp-help]', () => this.callbacks.onOpenHelp?.());
+    on('[data-camp-music]', () => {
+      this.callbacks.onToggleMusic?.();
+      this.render();
+    });
+    on('[data-camp-mute]', () => {
+      this.callbacks.onToggleMute?.();
+      this.render();
+    });
+    this.el.querySelectorAll('[data-buy-power]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (this.callbacks.onBuyPower?.(btn.dataset.buyPower)) this.render();
+      });
+    });
+  }
+}
