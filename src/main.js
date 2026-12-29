@@ -670,6 +670,8 @@ class VolanteDoSertaoApp {
         this.shopModal.close();
         this.achievementsModal.close();
         this.authRankingModal.closeAll();
+      } else if (e.key === 'h' || e.key === 'H') {
+        this.hud.toggleMenus();
       } else if (e.key === 'n' || e.key === 'N') {
         this._startWave();
       } else if (e.key === 'r' || e.key === 'R') {
