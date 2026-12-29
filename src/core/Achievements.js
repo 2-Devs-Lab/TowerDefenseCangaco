@@ -14,7 +14,18 @@ export const ACHIEVEMENT_CATEGORIES = Object.freeze([
   { id: 'desafio', label: 'Desafio Diário', icon: '📅' },
 ]);
 
-const TOWER_IDS = ['volante', 'bacamarte', 'lacador', 'canhao', 'luneta', 'cisterna'];
+const TOWER_IDS = [
+  'volante',
+  'bacamarte',
+  'lacador',
+  'canhao',
+  'luneta',
+  'cisterna',
+  'arrependido',
+  'sanfoneiro',
+  'curandeira',
+  'lampiao',
+];
 const TOWER_TIERS = ['lvl3', 'spec', 'overcharge'];
 const VILLAGE_CAPS = { village_hp: 3, starting_reis: 3, sell_refund: 2 };
 
@@ -30,6 +41,8 @@ export const ACHIEVEMENT_STATS_CAPS = Object.freeze({
   dailyChallengesPlayed: 100_000,
   dailyChallengesWon: 100_000,
   maxDailyStreak: 3650,
+  powersPurchased: 100_000,
+  powersUsed: 100_000,
 });
 
 export const ACHIEVEMENTS = Object.freeze([
@@ -69,6 +82,33 @@ export const ACHIEVEMENTS = Object.freeze([
     description: 'Conclua o nível 50.',
     metric: 'highestLevelCleared',
     target: 50,
+  },
+  {
+    id: 'nivel-35',
+    category: 'campanha',
+    icon: '🪗',
+    title: 'Forró no Acampamento',
+    description: 'Conclua o nível 35 e libere o Sanfoneiro.',
+    metric: 'highestLevelCleared',
+    target: 35,
+  },
+  {
+    id: 'nivel-65',
+    category: 'campanha',
+    icon: '🌿',
+    title: 'Chá de Ervas',
+    description: 'Conclua o nível 65 e libere a Curandeira.',
+    metric: 'highestLevelCleared',
+    target: 65,
+  },
+  {
+    id: 'nivel-85',
+    category: 'campanha',
+    icon: '👑',
+    title: 'O Rei Chegou',
+    description: 'Conclua o nível 85 e libere Lampião, Rei do Cangaço.',
+    metric: 'highestLevelCleared',
+    target: 85,
   },
   {
     id: 'nivel-100',
@@ -207,7 +247,7 @@ export const ACHIEVEMENTS = Object.freeze([
     title: 'Armaria Completa',
     description: 'Desbloqueie todos os itens permanentes da Armaria.',
     metric: 'shopItemsOwned',
-    target: 26,
+    target: 38,
   },
   {
     id: 'creditos-1000',
@@ -323,6 +363,51 @@ export const ACHIEVEMENTS = Object.freeze([
     target: 3,
   },
 
+  {
+    id: 'bando-dez',
+    category: 'torres',
+    icon: '🌵',
+    title: 'Bando dos Dez',
+    description: 'Posicione os dez personagens ao longo da campanha.',
+    metric: 'distinctTowerTypesBuilt',
+    target: 10,
+  },
+  {
+    id: 'primeiro-poder',
+    category: 'economia',
+    icon: '🧨',
+    title: 'Pavio Aceso',
+    description: 'Use um poder comprado com Créditos em batalha.',
+    metric: 'powersUsed',
+    target: 1,
+  },
+  {
+    id: 'poderes-25',
+    category: 'economia',
+    icon: '🌪️',
+    title: 'Tempestade do Sertão',
+    description: 'Use 25 poderes em batalha no total.',
+    metric: 'powersUsed',
+    target: 25,
+  },
+  {
+    id: 'sem-limites-10',
+    category: 'campanha',
+    icon: '♾️',
+    title: 'Sem Limites',
+    description: 'Sobreviva a 10 ondas no modo sem limites após vencer um nível.',
+    metric: 'endlessBestWaves',
+    target: 10,
+  },
+  {
+    id: 'sem-limites-25',
+    category: 'campanha',
+    icon: '🌵',
+    title: 'Lenda do Sertão',
+    description: 'Sobreviva a 25 ondas no modo sem limites e ganhe um poder de prêmio.',
+    metric: 'endlessBestWaves',
+    target: 25,
+  },
   {
     id: 'veterano-50',
     category: 'sessao',
@@ -449,6 +534,9 @@ export function computeAchievementMetrics(save) {
     dailyChallengesPlayed: stats.dailyChallengesPlayed,
     dailyChallengesWon: stats.dailyChallengesWon,
     maxDailyStreak: stats.maxDailyStreak,
+    powersPurchased: stats.powersPurchased,
+    powersUsed: stats.powersUsed,
+    endlessBestWaves: clampInt(save?.endlessRecord?.bestWaves, 0, 2000),
   };
 }
 
