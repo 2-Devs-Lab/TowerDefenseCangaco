@@ -14,6 +14,7 @@ export class CampMenu {
   constructor({ saveManager, callbacks }) {
     this.saveManager = saveManager;
     this.callbacks = callbacks;
+    this.photoMode = false;
     this.el = document.getElementById('camp-menu');
     this.selectedLevel = Math.min(
       saveManager.getUnlockedLevel(),
@@ -39,6 +40,8 @@ export class CampMenu {
   }
 
   hide() {
+    this.photoMode = false;
+    this.el?.classList.remove('camp-photo-mode');
     // Fora do acampamento o banner não precisa decodificar vídeo.
     this.el?.querySelector('.camp-banner-video')?.pause();
     this.el?.classList.add('hidden');
@@ -62,6 +65,7 @@ export class CampMenu {
 
   render() {
     if (!this.el) return;
+    this.el.classList.toggle('camp-photo-mode', this.photoMode);
     const save = this.saveManager;
     const unlocked = save.getUnlockedLevel();
     const level = Math.max(1, Math.min(unlocked, this.selectedLevel));
@@ -177,6 +181,14 @@ export class CampMenu {
           </div>
         </header>
 
+        ${
+          this.photoMode
+            ? `<div class="camp-photo-controls" role="group" aria-label="Modo foto do acampamento">
+            <button type="button" class="cordel-btn primary" data-photo-share>📸 Compartilhar foto</button>
+            <button type="button" class="cordel-btn" data-photo-exit>✕ Sair do modo foto</button>
+          </div>`
+            : ''
+        }
         <section class="cordel-panel camp-level" aria-label="Escolher nível">
           <div class="camp-level-nav">
             <button type="button" class="cordel-btn" data-camp-prev ${level <= 1 ? 'disabled' : ''} aria-label="Nível anterior">◀</button>
@@ -214,6 +226,7 @@ export class CampMenu {
           <button type="button" class="cordel-btn camp-round-btn" data-camp-ranking><span class="camp-round-icon" aria-hidden="true">🏆</span><span>Ranking</span></button>
           <button type="button" class="cordel-btn camp-round-btn" data-camp-account><span class="camp-round-icon" aria-hidden="true">👤</span><span>Conta</span></button>
           <button type="button" class="cordel-btn camp-round-btn" data-camp-help><span class="camp-round-icon" aria-hidden="true">❓</span><span>Como jogar</span></button>
+          <button type="button" class="cordel-btn camp-round-btn" data-camp-photo><span class="camp-round-icon" aria-hidden="true">📸</span><span>Foto</span></button>
           <button type="button" class="cordel-btn camp-round-btn" data-camp-music aria-pressed="${save.data.settings.music !== false}"><span class="camp-round-icon" aria-hidden="true">🪗</span><span>Música</span></button>
           <button type="button" class="cordel-btn camp-round-btn" data-camp-mute aria-pressed="${save.data.settings.muted === true}"><span class="camp-round-icon" aria-hidden="true">${save.data.settings.muted ? '🔇' : '🔊'}</span><span>Som</span></button>
         </nav>
@@ -248,6 +261,16 @@ export class CampMenu {
     on('[data-camp-ranking]', () => this.callbacks.onOpenRanking?.());
     on('[data-camp-account]', () => this.callbacks.onOpenAccount?.());
     on('[data-camp-help]', () => this.callbacks.onOpenHelp?.());
+    on('[data-camp-photo]', () => {
+      this.photoMode = true;
+      this.render();
+      this.el.querySelector('[data-photo-share]')?.focus();
+    });
+    on('[data-photo-exit]', () => {
+      this.photoMode = false;
+      this.render();
+    });
+    on('[data-photo-share]', () => this.shareCampPhoto());
     on('[data-camp-music]', () => {
       this.callbacks.onToggleMusic?.();
       this.render();
@@ -279,5 +302,79 @@ export class CampMenu {
         if (this.callbacks.onBuyPower?.(btn.dataset.buyPower)) this.render();
       });
     });
+  }
+
+  /** Modo foto: gera imagem do acampamento com estatísticas e compartilha. */
+  async shareCampPhoto() {
+    const save = this.saveManager;
+    const canvas = document.createElement('canvas');
+    canvas.width = 1080;
+    canvas.height = 1350;
+    const ctx = canvas.getContext('2d');
+    const sky = ctx.createLinearGradient(0, 0, 0, 1350);
+    sky.addColorStop(0, '#3ec2f0');
+    sky.addColorStop(0.55, '#ffe9a8');
+    sky.addColorStop(1, '#8fd14f');
+    ctx.fillStyle = sky;
+    ctx.fillRect(0, 0, 1080, 1350);
+    try {
+      const img = new Image();
+      img.src = '/banner-cangaceiros-fogueira.jpg?v=2';
+      await img.decode();
+      const scale = Math.max(1080 / img.width, 620 / img.height);
+      const w = img.width * scale;
+      const h = img.height * scale;
+      ctx.drawImage(img, (1080 - w) / 2, (620 - h) / 2, w, h);
+    } catch {
+      ctx.font = '180px serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('🔥', 540, 380);
+    }
+    ctx.fillStyle = 'rgba(255,248,226,0.96)';
+    ctx.strokeStyle = '#241105';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.roundRect(54, 660, 972, 600, 36);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#241105';
+    ctx.textAlign = 'center';
+    ctx.font = '900 76px system-ui, sans-serif';
+    ctx.fillText('Lampião Defense', 540, 770);
+    ctx.font = '800 42px system-ui, sans-serif';
+    const lines = [
+      `⭐ ${save.getTotalStars()}/300 estrelas · 🏅 ${save.getAchievements().unlockedCount} conquistas`,
+      `🎖️ ${save.getCredits().toLocaleString('pt-BR')} créditos · 🏆 ${save.getWeeklyScore().toLocaleString('pt-BR')} pts na semana`,
+      `🗺️ Nível liberado: ${save.getUnlockedLevel()}/100`,
+      '🌵 Acampamento do bando',
+      window.location.origin,
+    ];
+    lines.forEach((line, i) => ctx.fillText(line, 540, 865 + i * 72));
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+    if (!blob) {
+      this.callbacks.onShowToast?.('📸 Não consegui gerar a foto agora.');
+      return;
+    }
+    const file = new File([blob], 'lampiao-defense-acampamento.png', { type: 'image/png' });
+    try {
+      if (navigator.canShare?.({ files: [file] })) {
+        await navigator.share({
+          title: 'Lampião Defense',
+          text: '🌵 Meu acampamento no Lampião Defense!',
+          files: [file],
+        });
+        return;
+      }
+      throw new Error('Compartilhar arquivo indisponível');
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = file.name;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      this.callbacks.onShowToast?.('📸 Foto do acampamento baixada!');
+    }
   }
 }
