@@ -72,7 +72,7 @@ const SECURITY_HEADERS = {
   // O build é um HTML único com script/style inline; a CSP libera só isso,
   // imagens data:/blob: geradas pelo jogo e conexões com a própria origem.
   'Content-Security-Policy':
-    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'",
+    "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self'; connect-src 'self'; font-src 'self' data:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'",
   'X-Content-Type-Options': 'nosniff',
   'Referrer-Policy': 'no-referrer',
   'X-Frame-Options': 'DENY',
@@ -671,11 +671,63 @@ async function handleApi(req, res, pathname) {
   }
 }
 
+// Assets públicos do banner do acampamento: o Vite copia public/ para
+// dist/ ao lado do HTML único; o servidor entrega só estes arquivos
+// conhecidos (nada de servir o diretório inteiro), com Range para o
+// vídeo tocar em streaming no iPhone/Safari.
+const STATIC_ASSETS = {
+  '/banner-cangaceiros-fogueira.mp4': 'video/mp4',
+  '/banner-cangaceiros-fogueira.jpg': 'image/jpeg',
+};
+
+function serveStaticAsset(req, res, pathname) {
+  const contentType = STATIC_ASSETS[pathname];
+  const filePath = path.join(__dirname, 'dist', pathname.slice(1));
+  let stat;
+  try {
+    stat = fs.statSync(filePath);
+  } catch {
+    return sendJson(res, 404, { error: 'Arquivo não encontrado.' });
+  }
+  const headers = {
+    ...SECURITY_HEADERS,
+    'Content-Type': contentType,
+    'Accept-Ranges': 'bytes',
+    // Nome versionado (?v=1 no cliente): pode cachear forte.
+    'Cache-Control': 'public, max-age=31536000, immutable',
+  };
+  const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+  if (range && (range[1] || range[2])) {
+    let start = range[1] ? Number(range[1]) : stat.size - Number(range[2]);
+    let end = range[1] && range[2] ? Number(range[2]) : stat.size - 1;
+    start = Math.max(0, start);
+    end = Math.min(end, stat.size - 1);
+    if (start > end) {
+      res.writeHead(416, { ...headers, 'Content-Range': `bytes */${stat.size}` });
+      return res.end();
+    }
+    res.writeHead(206, {
+      ...headers,
+      'Content-Range': `bytes ${start}-${end}/${stat.size}`,
+      'Content-Length': end - start + 1,
+    });
+    if (req.method === 'HEAD') return res.end();
+    return fs.createReadStream(filePath, { start, end }).pipe(res);
+  }
+  res.writeHead(200, { ...headers, 'Content-Length': stat.size });
+  if (req.method === 'HEAD') return res.end();
+  return fs.createReadStream(filePath).pipe(res);
+}
+
 const server = http.createServer(async (req, res) => {
   const pathname = (req.url || '/').split('?')[0];
 
   if (pathname === '/health' || pathname.startsWith('/api/')) {
     return handleApi(req, res, pathname);
+  }
+
+  if (STATIC_ASSETS[pathname]) {
+    return serveStaticAsset(req, res, pathname);
   }
 
   if (pathname !== '/' && pathname !== '/index.html') {
