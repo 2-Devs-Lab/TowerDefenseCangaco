@@ -21,6 +21,7 @@ import {
   DailyChallengeCard,
   CampMenu,
   CoopPanel,
+  SettingsModal,
   FloatingTextSystem,
   TutorialOverlay,
   shouldOfferTutorial,
@@ -46,7 +47,7 @@ import {
 } from './core/Coop.js';
 import { generateEndlessWave } from './core/EndlessMode.js';
 import { buildVictoryShareText } from './core/Polish.js';
-import { ABILITY_DEFS, COSMETICS } from './core/Expansion.js';
+import { ABILITY_DEFS, COSMETICS, heroDef } from './core/Expansion.js';
 
 /**
  * Orquestrador principal do jogo Lampião Defense (120 Níveis × 10 Ondas, Capítulo 2 desenhado à mão).
@@ -63,7 +64,8 @@ class VolanteDoSertaoApp {
     this.apiClient = new ApiClient();
     this.soundManager = new SoundManager(
       this.saveManager.data.settings.muted,
-      this.saveManager.data.settings.music
+      this.saveManager.data.settings.music,
+      this.saveManager.data.settings
     );
     // O baião só pode começar após um gesto do jogador (política de autoplay
     // dos navegadores): primeiro clique/tecla libera o áudio e a música entra.
@@ -141,7 +143,10 @@ class VolanteDoSertaoApp {
       gameState: this.gameState,
       eventBus: this.eventBus,
       onPlaceTower: (typeId, cell) => this.placeTower(typeId, cell),
+      onPlaceHero: (hero, cell) => this.placeHero(hero, cell),
       onSelectTower: (tower) => this.towerMenu.selectTower(tower, this.rangeMultiplier),
+      onEnemyPick: (enemy) => this._pickManualTarget(enemy),
+      getEnemies: () => this.waveSystem.enemies,
     });
 
     this.levelModal = new LevelSelectModal({
@@ -196,7 +201,17 @@ class VolanteDoSertaoApp {
         getAbilityCooldown: (t) => this._abilityCooldownRemaining(t),
         onOpenShop: (tabId) => this.shopModal.open(tabId),
         onOpenAchievements: () => this.achievementsModal.open(),
+        getHeroState: () => this._heroState(),
+        onHeroUnavailable: (hero) =>
+          this.hud.showToast(`👑 ${hero.name} já está em campo nesta partida.`),
+        onClearManualTarget: (t) => this._setManualTarget(t, null),
+        onTargetModeChange: (t) => this._syncTargetMode(t),
       },
+    });
+
+    this.settingsModal = new SettingsModal({
+      getSettings: () => this.saveManager.data.settings,
+      onChange: (partial) => this._updateSettings(partial),
     });
 
     this.hud = new HudController({
@@ -228,6 +243,7 @@ class VolanteDoSertaoApp {
         onOpenAccount: () => this.authRankingModal.openAccount(),
         onResetCamera: () => this.isoCamera.resetView(),
         onOpenHelp: () => this._openTutorial(),
+        onOpenSettings: () => this.settingsModal.open(),
         onExitDaily: () => this.showCamp(),
         onShareDaily: (date) => this.shareDailyResult(date),
         onShareVictory: (payload) => this.shareVictoryResult(payload),
@@ -257,15 +273,21 @@ class VolanteDoSertaoApp {
         onOpenAccount: () => this.authRankingModal.openAccount(),
         onOpenHelp: () => this._openTutorial(),
         onShowToast: (message) => this.hud.showToast(message),
-        onToggleMusic: () => {
-          const music = this.soundManager.toggleMusic();
-          this.saveManager.updateSettings({ music });
-          this.hud.syncAll();
-        },
-        onToggleMute: () => {
-          const muted = this.soundManager.toggleMute();
-          this.saveManager.updateSettings({ muted });
-          this.hud.syncAll();
+        onOpenSettings: () => this.settingsModal.open(),
+        onSelectHero: (heroId) => {
+          const result = this.saveManager.selectHero(heroId);
+          if (result.ok) {
+            this.hud.showToast(
+              `${result.hero.icon} ${result.hero.name} escolhido como herói da partida!`
+            );
+            this.towerMenu.refreshDock();
+            this._syncCloudProgress();
+          } else if (result.reason === 'locked') {
+            this.hud.showToast(
+              `🔒 Faltam ${result.missingKills.toLocaleString('pt-BR')} abates para liberar ${result.hero.name}.`
+            );
+          }
+          return result;
         },
         onBuyCharacter: (typeId) => {
           const def = TOWER_LIST.find((d) => d.id === typeId);
@@ -571,6 +593,7 @@ class VolanteDoSertaoApp {
     // Qualidade adaptativa (issue #95): FPS real sobe/desce o degrau
     // (resolução, sombras, efeitos, poeira) com histerese, alvo 60fps.
     this.adaptiveQuality = new AdaptiveQuality();
+    this._applySettings(this.saveManager.data.settings);
     this._applyQuality(this.adaptiveQuality.preset);
     this.eventBus.on('engine:fps', ({ fps }) => {
       const changed = this.adaptiveQuality.sample(fps);
@@ -662,6 +685,9 @@ class VolanteDoSertaoApp {
     if (res.ok && res.data.user) {
       if (res.data.progress) {
         this.saveManager.applyCloudProgress(res.data.progress);
+        this._applySettings(this.saveManager.data.settings);
+        this.towerMenu.refreshDock();
+        if (this.campMenu?.visible) this.campMenu.render();
       }
       this.hud.setAuthUser(res.data.user);
       this.hud.syncAll();
@@ -679,6 +705,99 @@ class VolanteDoSertaoApp {
   async _syncCloudProgress() {
     if (!this.apiClient.user || this.saveManager.data.settings.freePlayUnlocked) return;
     await this.apiClient.syncProgress(this.saveManager.exportForCloud());
+  }
+
+  /** Aplica configurações ao vivo: áudio, acessibilidade e qualidade. */
+  _applySettings(settings) {
+    const reduceMotionChanged = this._lastReduceMotion !== Boolean(settings.reduceMotion);
+    this._lastReduceMotion = Boolean(settings.reduceMotion);
+    const root = document.documentElement;
+    root.classList.toggle('text-large', settings.textScale === 'large');
+    root.classList.toggle('text-xlarge', settings.textScale === 'xlarge');
+    root.classList.toggle('high-contrast', Boolean(settings.highContrast));
+    root.classList.toggle('colorblind', Boolean(settings.colorblind));
+    root.classList.toggle('reduce-motion', Boolean(settings.reduceMotion));
+    this.soundManager.setVolumes(settings);
+    this.soundManager.setMuted(settings.muted);
+    if (settings.music !== this.soundManager.musicEnabled) {
+      this.soundManager.setMusicEnabled(settings.music);
+    }
+    this.placementSystem?.setColorblind(settings.colorblind);
+    if (this.adaptiveQuality) {
+      this.adaptiveQuality.setMode(settings.qualityMode || 'auto');
+      this._applyQuality(this.adaptiveQuality.preset);
+    }
+    if (!this.coop) {
+      this.gameState.setAutoCall(settings.autoCall);
+      if (settings.defaultSpeed && settings.defaultSpeed !== this.gameState.speed) {
+        try {
+          this.gameState.setSpeed(settings.defaultSpeed);
+        } catch {
+          /* velocidade legada inválida: mantém a atual */
+        }
+      }
+    }
+    this.hud?.syncAll();
+    if (reduceMotionChanged && this.campMenu?.visible) this.campMenu.render();
+  }
+
+  _updateSettings(partial) {
+    const settings = this.saveManager.updateSettings(partial);
+    this._applySettings(settings);
+    clearTimeout(this._settingsSyncTimer);
+    this._settingsSyncTimer = setTimeout(() => this._syncCloudProgress(), 700);
+    return settings;
+  }
+
+  _heroState() {
+    const hero = this.saveManager.getSelectedHero();
+    const deployed = this.towers.some(
+      (t) => t.isHero && (!this.coop || t.ownerId === this.coop.meId)
+    );
+    return { hero, deployed };
+  }
+
+  _refreshManualMarkers() {
+    const marked = new Set(this.towers.map((t) => t.manualTarget).filter((e) => e?.alive));
+    for (const enemy of this.waveSystem.enemies) {
+      enemy.setManualTargetVisual(marked.has(enemy));
+    }
+  }
+
+  _pickManualTarget(enemy) {
+    const tower = this.towerMenu?.selectedTower;
+    if (!tower || !enemy?.alive || this.screen !== 'battle') return false;
+    if (this.coop && tower.ownerId !== this.coop.meId) {
+      this.hud.showToast('👥 Só o dono define a mira deste personagem.');
+      return true;
+    }
+    this._setManualTarget(tower, enemy);
+    this.hud.showToast(`🎯 ${tower.displayName} focando em ${enemy.name}.`);
+    return true;
+  }
+
+  _setManualTarget(tower, enemy) {
+    tower.setManualTarget(enemy);
+    if (this.coop && tower.coopKey) {
+      if (!enemy?.coopUid && enemy) {
+        this.hud.showToast('🎯 Mira manual coop precisa de inimigo da onda sincronizada.');
+      } else {
+        this._coopAct({
+          type: 'set_target',
+          key: tower.coopKey,
+          manualTargetUid: enemy?.coopUid || null,
+        });
+      }
+    }
+    this._refreshManualMarkers();
+    if (this.towerMenu.selectedTower === tower)
+      this.towerMenu.selectTower(tower, this.rangeMultiplier);
+  }
+
+  _syncTargetMode(tower) {
+    if (this.coop && tower.coopKey && tower.ownerId === this.coop.meId) {
+      this._coopAct({ type: 'set_target', key: tower.coopKey, targetMode: tower.targetMode });
+    }
   }
 
   async _recordCloudMatch(matchData) {
@@ -933,7 +1052,7 @@ class VolanteDoSertaoApp {
     return this._abilityCooldowns.get(this._abilityKey(tower)) || 0;
   }
   useAbility(tower) {
-    const def = ABILITY_DEFS[tower?.typeId];
+    const def = tower?.heroDef?.ability || ABILITY_DEFS[tower?.typeId];
     if (!def || this.screen !== 'battle') return false;
     if (this._abilityCooldownRemaining(tower) > 0) return false;
     if (this.coop) {
@@ -1183,6 +1302,41 @@ class VolanteDoSertaoApp {
     return true;
   }
 
+  placeHero(hero, cell) {
+    if (!hero || !cell || !cell.buildable || cell.tower) return false;
+    if (this._heroState().deployed) {
+      this.hud.showToast(`👑 ${hero.name} já está em campo nesta partida.`);
+      return false;
+    }
+    if (this.coop) {
+      this._coopAct({ type: 'place_hero', heroId: hero.id, row: cell.row, col: cell.col });
+      return true;
+    }
+    const selected = this.saveManager.getSelectedHero();
+    if (selected.id !== hero.id) {
+      this.hud.showToast('👑 Escolha o herói no painel Heróis do acampamento.');
+      return false;
+    }
+    if (!this.economySystem.purchase(hero.deployCost, 'build_hero')) return false;
+    const tower = new Tower({
+      typeId: hero.typeId,
+      cell,
+      cosmetic: this._equippedCosmetic(),
+      heroDef: hero,
+    });
+    cell.tower = tower;
+    this.towers.push(tower);
+    this.sceneManager.scene.add(tower.mesh);
+    this.placementSystem.setTowersList(this.towers);
+    this.vfxSystem.spawnRing(tower.x, tower.z, 1.8, 0xffd54f, 0.55);
+    this.soundManager.playBuild();
+    this._syncSanfoneiroLayer();
+    this.towerMenu.refreshDock();
+    this.hud.showToast(`${hero.icon} ${hero.name} entrou em campo!`);
+    this.tutorial?.notify('tower_placed');
+    return true;
+  }
+
   upgradeTower(tower) {
     if (this.coop)
       return this._coopTowerAction(tower, { type: 'upgrade_tower', key: tower.coopKey });
@@ -1240,6 +1394,10 @@ class VolanteDoSertaoApp {
   }
 
   sellTower(tower) {
+    if (tower.isHero) {
+      this.hud.showToast('👑 Herói não pode ser vendido.');
+      return;
+    }
     if (this.coop) {
       this._coopTowerAction(tower, { type: 'sell_tower', key: tower.coopKey });
       return;
@@ -1273,6 +1431,7 @@ class VolanteDoSertaoApp {
     this.towers = [];
     this.placementSystem.setTowersList(this.towers);
     this._syncSanfoneiroLayer();
+    this.towerMenu?.refreshDock();
   }
 
   _startWave() {
@@ -1281,7 +1440,11 @@ class VolanteDoSertaoApp {
         this.hud.showToast('👥 Só o dono da sala chama a onda. Usa o chat rápido!');
         return false;
       }
-      this._coopAct({ type: 'start_wave' });
+      this._coopAct({
+        type: 'start_wave',
+        activeEnemies: this.waveSystem.enemies.filter((e) => e.alive).length,
+        queuedEnemies: this.waveSystem.spawnQueue.length,
+      });
       return true;
     }
     const started = this.waveSystem.startNextWave(true);
@@ -1555,16 +1718,21 @@ class VolanteDoSertaoApp {
     }
     this._syncCoopState(room);
     this._reconcileCoopTowers(room);
-    // Reconexão no meio da onda: retoma a onda corrente localmente;
+    // Reconexão no meio da onda: retoma as ondas ativas localmente;
     // abates/vazamentos já reportados são deduplicados no servidor.
-    if (
-      room.phase === 'playing' &&
-      room.waveActive &&
-      room.wave > 0 &&
-      this.waveSystem.currentWaveIndex < room.wave - 1
-    ) {
-      this.waveSystem.currentWaveIndex = room.wave - 2;
-      this.waveSystem.startNextWave(false);
+    if (room.phase === 'playing' && room.wave > 0) {
+      const active = room.activeWaves?.length
+        ? room.activeWaves
+        : room.waveActive
+          ? [room.wave]
+          : [];
+      for (const wave of [...active].sort((a, b) => a - b)) {
+        if (this.waveSystem.activeWaves.has(wave)) continue;
+        if (this.waveSystem.currentWaveIndex < wave - 1) {
+          this.waveSystem.currentWaveIndex = wave - 2;
+          this.waveSystem.startNextWave(false);
+        }
+      }
     }
   }
 
@@ -1649,6 +1817,7 @@ class VolanteDoSertaoApp {
           ownerId: data.ownerId,
           coopKey: data.key,
           cosmetic: data.ownerId === this.coop.meId ? this._equippedCosmetic() : null,
+          heroDef: data.heroId ? heroDef(data.heroId) : null,
         });
         cell.tower = tower;
         this.towers.push(tower);
@@ -1660,13 +1829,24 @@ class VolanteDoSertaoApp {
         }
       }
       // Evolução/especialização/sobrecarga vindas do servidor.
-      while (tower.level < Math.min(3, data.level)) tower.upgrade();
-      if (data.specId && !tower.specId) tower.specialize(data.specId);
-      while (tower.overchargeRank < data.overchargeRank) tower.overcharge();
+      if (!tower.isHero) {
+        while (tower.level < Math.min(3, data.level)) tower.upgrade();
+        if (data.specId && !tower.specId) tower.specialize(data.specId);
+        while (tower.overchargeRank < data.overchargeRank) tower.overcharge();
+      }
       tower.totalInvested = data.invested;
+      if (data.targetMode) tower.targetMode = data.targetMode;
+      if (data.manualTargetUid !== undefined) {
+        tower.manualTargetUid = data.manualTargetUid;
+        tower.manualTarget =
+          this.waveSystem.enemies.find((e) => e.alive && e.coopUid === data.manualTargetUid) ||
+          null;
+      }
     }
     this.placementSystem.setTowersList(this.towers);
     this._syncSanfoneiroLayer();
+    this._refreshManualMarkers();
+    this.towerMenu.refreshDock();
     if (this.towerMenu.selectedTower) {
       this.towerMenu.selectTower(this.towerMenu.selectedTower, this.rangeMultiplier);
     }
@@ -1698,7 +1878,7 @@ class VolanteDoSertaoApp {
         break;
       case 'ability_used': {
         const tower = this.towers.find((t) => t.coopKey === event.key);
-        const def = ABILITY_DEFS[event.typeId];
+        const def = tower?.heroDef?.ability || ABILITY_DEFS[event.typeId];
         if (tower && def) {
           const hit = this.combatSystem.applyAbility(
             tower,
@@ -1707,7 +1887,7 @@ class VolanteDoSertaoApp {
             event.playerId
           );
           if (event.playerId === this.coop.meId)
-            this._abilityCooldowns.set(event.key, def.cooldownSec);
+            this._abilityCooldowns.set(event.key, event.cooldownSec || def.cooldownSec);
           this.hud.showToast(
             `${def.icon} ${event.username} usou ${def.name}!${hit ? ` ${hit} atingido(s).` : ''}`
           );
@@ -1744,7 +1924,35 @@ class VolanteDoSertaoApp {
           this.waveSystem.currentWaveIndex = event.wave - 2;
           this.waveSystem.startNextWave(false);
         }
+        if (event.earlyBonus > 0) {
+          this.hud.showToast(
+            `⏩ Onda ${event.wave} antecipada! +${event.earlyBonus} Réis para todo o bando.`
+          );
+        }
         break;
+      case 'hero_placed': {
+        const hero = heroDef(event.tower?.heroId);
+        const owner = this.coop.room?.players.find((pl) => pl.id === event.playerId);
+        this.hud.showToast(
+          `${hero.icon} ${owner?.username || 'Um jogador'} colocou ${hero.name} em campo!`
+        );
+        break;
+      }
+      case 'target_changed': {
+        const tower = this.towers.find((t) => t.coopKey === event.key);
+        if (tower) {
+          tower.targetMode = event.targetMode || tower.targetMode;
+          tower.manualTargetUid = event.manualTargetUid;
+          tower.manualTarget =
+            this.waveSystem.enemies.find((e) => e.alive && e.coopUid === event.manualTargetUid) ||
+            null;
+          this._refreshManualMarkers();
+          if (this.towerMenu.selectedTower === tower) {
+            this.towerMenu.selectTower(tower, this.rangeMultiplier);
+          }
+        }
+        break;
+      }
       case 'power_used': {
         const def = POWER_DEFS[event.powerId];
         if (!def) break;
@@ -1870,9 +2078,14 @@ class VolanteDoSertaoApp {
         this.placementSystem.cancelPlacing();
         this.towerMenu.selectTower(null);
         this.levelModal.close();
+        this.settingsModal.close();
         this.shopModal.close();
         this.achievementsModal.close();
         this.authRankingModal.closeAll();
+      } else if (e.key === 'g' || e.key === 'G') {
+        const { hero, deployed } = this._heroState();
+        if (deployed) this.hud.showToast(`👑 ${hero.name} já está em campo.`);
+        else this.placementSystem.startPlacingHero(hero);
       } else if (e.key === 'h' || e.key === 'H') {
         this.hud.toggleMenus();
       } else if (e.key === 'n' || e.key === 'N') {
