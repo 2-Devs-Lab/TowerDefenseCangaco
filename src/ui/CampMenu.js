@@ -3,8 +3,8 @@ import { POWER_LIST, POWER_STOCK_CAP } from '../core/Powers.js';
 import { generateLevelConfig, generateWavesForLevel } from '../campaign/index.js';
 
 /**
- * Acampamento (menu pré-nível): tela inicial cartunesca do sertão com
- * sol, nuvens, morros, mandacarus e fogueira em CSS leve, título grande,
+ * Acampamento (menu pré-nível): banner em vídeo dos cangaceiros em roda
+ * de fogueira (loop mudo; cena CSS cartunesca é o fallback), título grande,
  * botão verde gigante JOGAR e botões redondos embaixo,
  * escolha de nível com prévia da horda, Armaria/upgrades, compra de
  * poderes com Créditos e o elenco de 10 personagens com liberação visível.
@@ -39,6 +39,8 @@ export class CampMenu {
   }
 
   hide() {
+    // Fora do acampamento o banner não precisa decodificar vídeo.
+    this.el?.querySelector('.camp-banner-video')?.pause();
     this.el?.classList.add('hidden');
   }
 
@@ -67,6 +69,9 @@ export class CampMenu {
     const { cfg, enemies, carts, bosses } = this._hordePreview(level);
     const stars = save.getStars(level);
     const freePlay = save.data.settings.freePlayUnlocked;
+    const reducedMotion =
+      typeof window !== 'undefined' &&
+      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
     const killBalance = save.getKillBalance();
     const heroChips = TOWER_LIST.map((def) => {
@@ -127,6 +132,15 @@ export class CampMenu {
           <span class="camp-crew-member crew-4">🌿</span>
           <span class="camp-crew-member crew-5">🔫</span>
         </div>
+        ${
+          reducedMotion
+            ? ''
+            : `<video class="camp-banner-video" autoplay muted loop playsinline
+          preload="metadata" disablepictureinpicture tabindex="-1"
+          poster="/banner-cangaceiros-fogueira.jpg?v=1">
+          <source src="/banner-cangaceiros-fogueira.mp4?v=1" type="video/mp4" />
+        </video>`
+        }
       </div>
       <div class="camp-content">
         <header class="camp-header">
@@ -181,6 +195,16 @@ export class CampMenu {
         </nav>
       </div>
     `;
+
+    // Se o vídeo falhar, some e a cena CSS por baixo vira o banner.
+    const bannerVideo = this.el.querySelector('.camp-banner-video');
+    if (bannerVideo) {
+      bannerVideo.muted = true;
+      const hideVideo = () => bannerVideo.classList.add('video-failed');
+      bannerVideo.addEventListener('error', hideVideo);
+      bannerVideo.querySelector('source')?.addEventListener('error', hideVideo);
+      bannerVideo.play?.().catch(() => {});
+    }
 
     const on = (selector, fn) => this.el.querySelector(selector)?.addEventListener('click', fn);
     on('[data-camp-prev]', () => {
