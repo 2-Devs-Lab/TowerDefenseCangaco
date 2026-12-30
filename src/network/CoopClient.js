@@ -4,6 +4,8 @@
  * Reconexão: o EventSource reconecta sozinho e o servidor reenvia o
  * snapshot completo ao assinar — recarregar a página volta para a sala.
  */
+import { apiUrl } from '../platform/Platform.js';
+
 export class CoopClient {
   constructor({ onEvent, onSnapshot } = {}) {
     this.onEvent = onEvent;
@@ -14,7 +16,7 @@ export class CoopClient {
 
   async _request(path, options = {}) {
     try {
-      const res = await fetch(path, {
+      const res = await fetch(apiUrl(path), {
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         ...options,
@@ -68,9 +70,12 @@ export class CoopClient {
     this.disconnect();
     if (!code || typeof EventSource === 'undefined') return false;
     this.code = code;
-    this.eventSource = new EventSource(`/api/coop/rooms/${encodeURIComponent(code)}/events`, {
-      withCredentials: true,
-    });
+    this.eventSource = new EventSource(
+      apiUrl(`/api/coop/rooms/${encodeURIComponent(code)}/events`),
+      {
+        withCredentials: true,
+      }
+    );
     this.eventSource.addEventListener('coop', (message) => {
       let event;
       try {
