@@ -83,10 +83,41 @@ const SECURITY_HEADERS = {
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
 };
 
+const DEFAULT_CORS_ORIGINS = new Set([
+  'app://lampiao',
+  'capacitor://localhost',
+  'https://localhost',
+  'http://localhost',
+]);
+function corsHeaders(req) {
+  const origin = String(req?.headers?.origin || '');
+  if (!origin) return {};
+  const configured = new Set(
+    String(process.env.CORS_ALLOWED_ORIGINS || '')
+      .split(',')
+      .map((value) => value.trim())
+      .filter(Boolean)
+  );
+  const localDev = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+  if (!DEFAULT_CORS_ORIGINS.has(origin) && !configured.has(origin) && !localDev) return {};
+  return {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Allow-Credentials': 'true',
+    'Access-Control-Allow-Methods': 'GET, POST, PUT, OPTIONS',
+    'Access-Control-Allow-Headers': 'Content-Type, Authorization',
+    'Access-Control-Max-Age': '86400',
+    Vary: 'Origin',
+  };
+}
+function isCrossSiteClient(req) {
+  return Object.keys(corsHeaders(req)).length > 0;
+}
+
 function sendJson(res, status, data, extraHeaders = {}) {
   const payload = JSON.stringify(data);
   res.writeHead(status, {
     ...SECURITY_HEADERS,
+    ...(res._corsHeaders || {}),
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Length': Buffer.byteLength(payload),
     'Cache-Control': 'no-store',
@@ -186,6 +217,15 @@ function formatProgressRow(row) {
 
 async function handleApi(req, res, pathname) {
   const method = req.method || 'GET';
+  res._corsHeaders = corsHeaders(req);
+  if (method === 'OPTIONS') {
+    res.writeHead(Object.keys(res._corsHeaders).length ? 204 : 403, {
+      ...SECURITY_HEADERS,
+      ...res._corsHeaders,
+      'Content-Length': '0',
+    });
+    return res.end();
+  }
 
   if (pathname === '/api/health' || pathname === '/health') {
     const db = getDbStatus();
@@ -369,7 +409,12 @@ async function handleApi(req, res, pathname) {
           user: { id: user.id, username: user.username, email: user.email },
           progress: formatProgressRow(progRes.rows[0]),
         },
-        { 'Set-Cookie': buildSessionCookie(token, undefined, { secure: isSecureRequest(req) }) }
+        {
+          'Set-Cookie': buildSessionCookie(token, undefined, {
+            secure: isSecureRequest(req),
+            crossSite: isCrossSiteClient(req),
+          }),
+        }
       );
     }
 
@@ -404,7 +449,12 @@ async function handleApi(req, res, pathname) {
           user: { id: user.id, username: user.username, email: user.email },
           progress: formatProgressRow(progRes.rows[0]),
         },
-        { 'Set-Cookie': buildSessionCookie(token, undefined, { secure: isSecureRequest(req) }) }
+        {
+          'Set-Cookie': buildSessionCookie(token, undefined, {
+            secure: isSecureRequest(req),
+            crossSite: isCrossSiteClient(req),
+          }),
+        }
       );
     }
 
@@ -413,7 +463,12 @@ async function handleApi(req, res, pathname) {
         res,
         200,
         { ok: true },
-        { 'Set-Cookie': buildClearSessionCookie({ secure: isSecureRequest(req) }) }
+        {
+          'Set-Cookie': buildClearSessionCookie({
+            secure: isSecureRequest(req),
+            crossSite: isCrossSiteClient(req),
+          }),
+        }
       );
     }
 
@@ -634,6 +689,7 @@ async function handleApi(req, res, pathname) {
           }
           res.writeHead(200, {
             ...SECURITY_HEADERS,
+            ...(res._corsHeaders || {}),
             'Content-Type': 'text/event-stream; charset=utf-8',
             'Cache-Control': 'no-store',
             Connection: 'keep-alive',
@@ -762,10 +818,51 @@ const STATIC_ASSETS = {
       path.join(__dirname, 'public', 'banner-cangaceiros-fogueira.jpg'),
     ],
   },
+  '/manifest.webmanifest': {
+    contentType: 'application/manifest+json; charset=utf-8',
+    cacheControl: 'no-cache',
+    filePaths: [
+      path.join(__dirname, 'dist', 'manifest.webmanifest'),
+      path.join(__dirname, 'public', 'manifest.webmanifest'),
+    ],
+  },
+  '/sw.js': {
+    contentType: 'text/javascript; charset=utf-8',
+    cacheControl: 'no-cache',
+    filePaths: [path.join(__dirname, 'dist', 'sw.js'), path.join(__dirname, 'public', 'sw.js')],
+  },
+  '/icons/icon-192.png': {
+    contentType: 'image/png',
+    filePaths: [
+      path.join(__dirname, 'dist', 'icons', 'icon-192.png'),
+      path.join(__dirname, 'public', 'icons', 'icon-192.png'),
+    ],
+  },
+  '/icons/icon-512.png': {
+    contentType: 'image/png',
+    filePaths: [
+      path.join(__dirname, 'dist', 'icons', 'icon-512.png'),
+      path.join(__dirname, 'public', 'icons', 'icon-512.png'),
+    ],
+  },
+  '/icons/icon-maskable-512.png': {
+    contentType: 'image/png',
+    filePaths: [
+      path.join(__dirname, 'dist', 'icons', 'icon-maskable-512.png'),
+      path.join(__dirname, 'public', 'icons', 'icon-maskable-512.png'),
+    ],
+  },
+  '/icons/apple-touch-icon.png': {
+    contentType: 'image/png',
+    filePaths: [
+      path.join(__dirname, 'dist', 'icons', 'apple-touch-icon.png'),
+      path.join(__dirname, 'public', 'icons', 'apple-touch-icon.png'),
+    ],
+  },
 };
 
 function serveStaticAsset(req, res, pathname) {
-  const { contentType, filePaths } = STATIC_ASSETS[pathname];
+  const { contentType, filePaths, cacheControl } = STATIC_ASSETS[pathname];
   let stat;
   let filePath;
   for (const candidate of filePaths) {
@@ -785,7 +882,7 @@ function serveStaticAsset(req, res, pathname) {
     'Content-Type': contentType,
     'Accept-Ranges': 'bytes',
     // Nome versionado (?v=1 no cliente): pode cachear forte.
-    'Cache-Control': 'public, max-age=31536000, immutable',
+    'Cache-Control': cacheControl || 'public, max-age=31536000, immutable',
   };
   const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
   if (range && (range[1] || range[2])) {
