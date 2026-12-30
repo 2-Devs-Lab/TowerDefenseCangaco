@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Projectile } from '../entities/Projectile.js';
 import { lerpAngle } from '../utils/MathUtils.js';
 import { powerBurnDps, powerDamage } from '../core/Powers.js';
+import { biomeDamageMultiplier, getBiomeGameplay, synergyBonusFor } from '../core/Depth.js';
 
 /**
  * Motor de combate das torres e projéteis:
@@ -19,6 +20,7 @@ export class CombatSystem {
 
     this.projectiles = [];
     this.rangeMultiplier = 1.0;
+    this.biomeId = 'caatinga_seca';
     this.gameState = gameState;
     this._reinforcement = null;
     this._bonfires = [];
@@ -26,6 +28,10 @@ export class CombatSystem {
 
   setRangeMultiplier(mult = 1.0) {
     this.rangeMultiplier = mult;
+  }
+
+  setBiome(biomeId) {
+    this.biomeId = biomeId || 'caatinga_seca';
   }
 
   update(dt, towers, enemies) {
@@ -48,7 +54,9 @@ export class CombatSystem {
     for (const tower of towers) {
       // Curandeira: cura fracionária contínua da vila enquanto em campo.
       if ((tower.stats.healPerSec || 0) > 0 && this.gameState) {
-        const healed = this.gameState.healVillage(tower.stats.healPerSec * dt);
+        const healed = this.gameState.healVillage(
+          tower.stats.healPerSec * synergyBonusFor(tower, towers).healMultiplier * dt
+        );
         if (healed > 0) {
           this.eventBus.emit('coop:heal', { ownerId: tower.ownerId || null, amount: healed });
           this.eventBus.emit('vfx:floatText', {
@@ -82,8 +90,15 @@ export class CombatSystem {
       }
 
       if (target && tower.cooldown <= 0) {
-        this._fireTower(tower, target);
-        tower.cooldown = 1 / Math.max(0.1, tower.stats.fireRate * (1 + buffFor(tower)));
+        this._fireTower(tower, target, towers);
+        tower.cooldown =
+          1 /
+          Math.max(
+            0.1,
+            tower.stats.fireRate *
+              (1 + buffFor(tower)) *
+              synergyBonusFor(tower, towers).fireRateMultiplier
+          );
       }
     }
 
@@ -265,10 +280,16 @@ export class CombatSystem {
     return best;
   }
 
-  _fireTower(tower, target) {
+  _fireTower(tower, target, towers = []) {
     const st = tower.stats;
     const isCrit = st.critChance > 0 && Math.random() < st.critChance;
-    const dmg = Math.round(st.damage * (isCrit ? st.critMult : 1));
+    const synergy = synergyBonusFor(tower, towers);
+    const dmg = Math.round(
+      st.damage *
+        (isCrit ? st.critMult : 1) *
+        synergy.damageMultiplier *
+        biomeDamageMultiplier(this.biomeId, tower.def.damageType)
+    );
 
     const startPos = new THREE.Vector3(tower.x, 1.45, tower.z);
     let mode = 'direct';
@@ -302,10 +323,10 @@ export class CombatSystem {
       armorPierce: st.armorPierce,
       isCrit,
       aoeRadius: st.aoeRadius,
-      slowFactor: st.slowFactor,
+      slowFactor: Math.min(0.85, st.slowFactor * synergy.slowMultiplier),
       slowDuration: st.slowDuration,
       stunDuration: st.stunDuration,
-      burnDps: st.burnDps,
+      burnDps: st.burnDps * (getBiomeGameplay(this.biomeId).burnMultiplier || 1),
       burnDuration: st.burnDuration,
       bleedDps: st.bleedDps,
       bossBonus: st.bossBonus,
