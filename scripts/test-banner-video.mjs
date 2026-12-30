@@ -4,7 +4,7 @@ import { readFileSync, statSync } from 'node:fs';
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const size = (path) => statSync(new URL(`../${path}`, import.meta.url)).size;
 
-// Vídeo otimizado do banner: bem abaixo dos 8,2 MB originais, com poster.
+// Vídeo otimizado do banner: bem abaixo dos 6,6 MB originais (versão cartoon), com poster.
 const videoBytes = size('public/banner-cangaceiros-fogueira.mp4');
 assert.ok(videoBytes > 100_000, 'vídeo do banner existe e tem conteúdo');
 assert.ok(videoBytes < 2_500_000, `vídeo otimizado (${videoBytes} bytes)`);
@@ -13,8 +13,8 @@ assert.ok(size('public/banner-cangaceiros-fogueira.jpg') < 200_000, 'poster leve
 // Banner em loop mudo inline, sem controles, com fallback CSS.
 const camp = read('src/ui/CampMenu.js');
 assert.match(camp, /class="camp-banner-video" autoplay muted loop playsinline/);
-assert.match(camp, /poster="\/banner-cangaceiros-fogueira\.jpg\?v=1"/);
-assert.match(camp, /src="\/banner-cangaceiros-fogueira\.mp4\?v=1" type="video\/mp4"/);
+assert.match(camp, /poster="\/banner-cangaceiros-fogueira\.jpg\?v=2"/);
+assert.match(camp, /src="\/banner-cangaceiros-fogueira\.mp4\?v=2" type="video\/mp4"/);
 assert.ok(!/camp-banner-video[^>]*controls/.test(camp), 'sem controles');
 assert.match(camp, /prefers-reduced-motion: reduce/, 'reduced motion sem vídeo');
 assert.match(camp, /video-failed/, 'erro esconde o vídeo e mostra a cena CSS');
