@@ -11,6 +11,36 @@ import { clamp, damp } from '../utils/MathUtils.js';
 export const LOCKED_AZIMUTH = 0;
 export const LOCKED_ELEVATION = THREE.MathUtils.degToRad(54);
 
+/**
+ * Ampliação segura do mapa no mobile com menus escondidos.
+ * O limite vem da largura jogável (spawn → vila, com raio dos modelos)
+ * em retrato e da altura projetada do tabuleiro em paisagem: amplia um
+ * pouco aproveitando o espaço liberado, sem cortar caminho, vila ou
+ * spawns. Desktop não muda (painel lateral continua ocupando a direita).
+ */
+export function computeMenusHiddenZoom(width, height, mapSize = 22) {
+  const w = Math.max(1, Number(width) || 1);
+  const h = Math.max(1, Number(height) || 1);
+  const aspect = w / h;
+  const isMobile = w <= 900 || (h <= 600 && w <= 960);
+  if (!isMobile) return 1;
+  const size = Math.max(22, Math.min(40, Number(mapSize) || 22));
+  if (aspect < 0.8) {
+    // Retrato: frustum atual já reserva boardWidth; só usa a folga
+    // entre essa reserva e a largura jogável real.
+    const reservedWidth = size * 1.073;
+    const playableWidth = size * 0.94 + 0.6;
+    return clamp(Math.min(1.1, reservedWidth / playableWidth), 1, 1.1);
+  }
+  if (aspect >= 1.2 && h <= 600) {
+    // Paisagem baixa: altura projetada do tabuleiro é o limite.
+    const frustum = 19.5 * (size / 22);
+    const projectedHeight = size * Math.sin(LOCKED_ELEVATION);
+    return clamp(Math.min(1.07, frustum / projectedHeight), 1, 1.07);
+  }
+  return 1.05;
+}
+
 export class IsometricCamera {
   constructor(canvas, options = {}) {
     this.canvas = canvas;
@@ -29,6 +59,13 @@ export class IsometricCamera {
     this.maxZoom = options.maxZoom ?? 2.6;
     this.zoom = this.defaultZoom;
     this.targetZoom = this.defaultZoom;
+    // Multiplicador separado do zoom do jogador (pinça/scroll): esconder
+    // menus no mobile amplia o mapa e mostrar volta ao normal, sem
+    // apagar o zoom que o jogador escolheu.
+    this.menusHidden = false;
+    this.menusHiddenZoom = 1;
+    this.targetMenusHiddenZoom = 1;
+    this._viewport = { width: canvas.clientWidth || 1, height: canvas.clientHeight || 1 };
 
     this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 140);
     this.resize(canvas.clientWidth || window.innerWidth, canvas.clientHeight || window.innerHeight);
@@ -89,15 +126,33 @@ export class IsometricCamera {
   setMapSize(mapSize) {
     this.mapSize = Math.max(22, Math.min(40, Number(mapSize) || 22));
     this.frustumSize = 19.5 * (this.mapSize / 22);
-    this.resize(this.canvas.clientWidth || window.innerWidth, this.canvas.clientHeight || window.innerHeight);
+    this.resize(
+      this.canvas.clientWidth || window.innerWidth,
+      this.canvas.clientHeight || window.innerHeight
+    );
+  }
+
+  /** Modo limpo no mobile: amplia o enquadramento; mostrar restaura. */
+  setMenusHidden(hidden) {
+    this.menusHidden = Boolean(hidden);
+    this.targetMenusHiddenZoom = this.menusHidden
+      ? computeMenusHiddenZoom(this._viewport.width, this._viewport.height, this.mapSize)
+      : 1;
   }
 
   resize(width, height) {
+    this._viewport = { width, height };
+    if (this.menusHidden) {
+      this.targetMenusHiddenZoom = computeMenusHiddenZoom(width, height, this.mapSize);
+    }
     const aspect = width / Math.max(1, height);
     // Mapa inteiro sempre enquadrado: em retrato estreito o frustum cresce
     // para caber a largura do tabuleiro sem cortar as bordas.
     const boardWidth = this.mapSize * 1.073;
-    const effectiveFrustum = Math.min(72, Math.max(this.frustumSize, boardWidth / Math.max(aspect, 0.4)));
+    const effectiveFrustum = Math.min(
+      72,
+      Math.max(this.frustumSize, boardWidth / Math.max(aspect, 0.4))
+    );
     this.camera.left = (-effectiveFrustum * aspect) / 2;
     this.camera.right = (effectiveFrustum * aspect) / 2;
     this.camera.top = effectiveFrustum / 2;
@@ -116,6 +171,7 @@ export class IsometricCamera {
 
   update(rawDt) {
     this.zoom = damp(this.zoom, this.targetZoom, 12, rawDt);
+    this.menusHiddenZoom = damp(this.menusHiddenZoom, this.targetMenusHiddenZoom, 8, rawDt);
     this._applyTransform();
   }
 
@@ -127,8 +183,9 @@ export class IsometricCamera {
     const z = this.target.z + this.distance * cosEl * Math.cos(this.azimuth);
     this.camera.position.set(x, y, z);
     this.camera.lookAt(this.target);
-    if (Math.abs(this.camera.zoom - this.zoom) > 0.0001) {
-      this.camera.zoom = this.zoom;
+    const effectiveZoom = this.zoom * this.menusHiddenZoom;
+    if (Math.abs(this.camera.zoom - effectiveZoom) > 0.0001) {
+      this.camera.zoom = effectiveZoom;
       this.camera.updateProjectionMatrix();
     }
   }
