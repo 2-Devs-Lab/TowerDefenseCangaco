@@ -98,6 +98,27 @@ export class CampMenu {
       </div>`;
     }).join('');
 
+    const dailyReward = save.getDailyRewardStatus();
+    const weeklyMissions = save.getWeeklyMissions();
+    const retentionSection = `<section class="cordel-panel camp-section" aria-label="Recompensa diária e missões semanais">
+          <h2>🎁 Retenção do bando</h2>
+          <div class="camp-power">
+            <div class="camp-power-head"><span aria-hidden="true">📆</span> <b>Recompensa diária</b>
+              <span class="camp-power-stock">🔥 ${dailyReward.streak} dias</span></div>
+            <p>${dailyReward.claimedToday ? `Já resgatada hoje. Amanhã a sequência vai a ${dailyReward.streak + 1} dias.` : `Sequência de ${dailyReward.nextStreak} dia(s): resgate 🎖️ ${dailyReward.reward} créditos.`}</p>
+            <button type="button" class="cordel-btn ${dailyReward.claimedToday ? '' : 'gold'}" data-claim-daily ${dailyReward.claimedToday ? 'disabled' : ''}>${dailyReward.claimedToday ? 'Resgatado hoje' : `Resgatar 🎖️ ${dailyReward.reward}`}</button>
+          </div>
+          <p class="camp-level-meta">🏆 Ranking semanal: ${save.getWeeklyScore().toLocaleString('pt-BR')} pontos nesta semana</p>
+          <div class="camp-powers">${weeklyMissions
+            .map(
+              (m) => `<div class="camp-power">
+            <div class="camp-power-head"><span aria-hidden="true">${m.icon}</span> <b>${m.name}</b><span class="camp-power-stock">${m.progress}/${m.target}</span></div>
+            <button type="button" class="cordel-btn ${m.done && !m.claimed ? 'gold' : ''}" data-claim-mission="${m.id}" ${m.done && !m.claimed ? '' : 'disabled'}>${m.claimed ? 'Resgatada' : m.done ? `Resgatar 🎖️ ${m.reward}` : `Recompensa 🎖️ ${m.reward}`}</button>
+          </div>`
+            )
+            .join('')}</div>
+        </section>`;
+
     const powerCards = POWER_LIST.map((def) => {
       const stock = save.getPowerStock(def.id);
       const full = stock >= POWER_STOCK_CAP;
@@ -161,7 +182,8 @@ export class CampMenu {
             <button type="button" class="cordel-btn" data-camp-prev ${level <= 1 ? 'disabled' : ''} aria-label="Nível anterior">◀</button>
             <div class="camp-level-info">
               <div class="camp-level-name">Nível ${level}/100 · ${cfg.title}</div>
-              <div class="camp-level-meta">${cfg.biome.name}${cfg.modifier ? ` · ${cfg.modifier.icon} ${cfg.modifier.name}` : ''} · ${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>
+              <div class="camp-level-meta">${cfg.biome.name} · ${cfg.biomeGameplay.icon} ${cfg.biomeGameplay.name}${cfg.modifier ? ` · ${cfg.modifier.icon} ${cfg.modifier.name}` : ''} · ${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>
+              <div class="camp-level-meta">${cfg.biomeGameplay.description}</div>
               <div class="camp-level-meta">🌊 10 ondas · 👥 ${enemies} inimigos${carts ? ` · 🐂 ${carts} carros de boi` : ''}${bosses ? ` · 💀 ${bosses} chefes` : ''}</div>
             </div>
             <button type="button" class="cordel-btn" data-camp-next ${level >= unlocked ? 'disabled' : ''} aria-label="Próximo nível liberado">▶</button>
@@ -173,6 +195,8 @@ export class CampMenu {
             <button type="button" class="cordel-btn" data-camp-levels>🗺️ Todos os níveis</button>
           </div>
         </section>
+
+        ${retentionSection}
 
         <section class="cordel-panel camp-section" aria-label="Personagens do bando">
           <h2>🤠 Bando (${TOWER_LIST.filter((d) => save.isTowerUnlocked(d)).length}/${TOWER_LIST.length} liberados)</h2>
@@ -240,6 +264,14 @@ export class CampMenu {
     this.el.querySelectorAll('[data-unlock-kills]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (this.callbacks.onUnlockCharacterWithKills?.(btn.dataset.unlockKills)?.ok) this.render();
+      });
+    });
+    on('[data-claim-daily]', () => {
+      if (this.callbacks.onClaimDailyReward?.()) this.render();
+    });
+    this.el.querySelectorAll('[data-claim-mission]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        if (this.callbacks.onClaimWeeklyMission?.(btn.dataset.claimMission)) this.render();
       });
     });
     this.el.querySelectorAll('[data-buy-power]').forEach((btn) => {
