@@ -138,7 +138,7 @@ export const BIOMES = Object.freeze([
     name: 'Fortaleza do Sertão',
     subtitle: 'Bastião de Pedra no Sol Poente',
     minLevel: 81,
-    maxLevel: 100,
+    maxLevel: 120,
     groundCenter: '#d9b04e',
     groundMid: '#bf9438',
     groundEdge: '#97742a',
@@ -167,7 +167,7 @@ export const BIOMES = Object.freeze([
 ]);
 
 export function getBiomeForLevel(level) {
-  const clamped = Math.max(1, Math.min(100, Math.round(level)));
+  const clamped = Math.max(1, Math.min(120, Math.round(level)));
   const idx = Math.min(BIOMES.length - 1, Math.floor((clamped - 1) / 20));
   return BIOMES[idx];
 }
