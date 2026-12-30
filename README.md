@@ -183,3 +183,22 @@ No **mobile**, esconder os menus amplia um pouco o enquadramento do mapa aprovei
 ## Ordenação por valor e layout responsivo
 
 Todas as listas compráveis ou liberáveis seguem do menor ao maior valor: bando e catálogo coop por Réis, feitiços da Armaria/barra por créditos, heróis por abates e custo em campo, talentos e patentes da Armaria por créditos, missões semanais por recompensa e skins por progressão da conquista dentro de chapéus/gibões. A batalha foi auditada em desktop, celular em retrato e paisagem: cartas têm espaço para nome e preço, e Iniciar Onda, Auto-Call, controles, feitiços e Esconder menus cabem sem cortar nem sair da tela.
+
+## Steam, desktop e PWA
+
+O mesmo jogo roda na web, como PWA instalável no celular e empacotado com
+Electron para Windows, macOS e Linux (base da futura build Steam), com tela
+cheia (F11), suporte a controle, save local e sincronização pela conta/nuvem
+existente. A integração Steam é opcional e só liga com App ID e módulo
+configurados, sem quebrar a web.
+
+```bash
+npm run desktop:dev
+npm run desktop:win
+npm run desktop:mac
+npm run desktop:linux
+```
+
+Passo a passo de Steam Direct, checklist de materiais da loja e o que falta
+do Ramon/2DevsLab estão em
+[`docs/STEAM_E_PLATAFORMAS.md`](docs/STEAM_E_PLATAFORMAS.md).
