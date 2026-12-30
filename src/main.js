@@ -48,6 +48,8 @@ import {
 import { generateEndlessWave } from './core/EndlessMode.js';
 import { buildVictoryShareText } from './core/Polish.js';
 import { ABILITY_DEFS, COSMETICS, heroDef } from './core/Expansion.js';
+import { registerPwa, shareBaseUrl, syncSteamAchievements } from './platform/Platform.js';
+import { installGamepadSupport } from './platform/Gamepad.js';
 
 /**
  * Orquestrador principal do jogo Lampião Defense (120 Níveis × 10 Ondas, Capítulo 2 desenhado à mão).
@@ -1122,8 +1124,8 @@ class VolanteDoSertaoApp {
 
   async shareVictoryResult(payload = {}) {
     const url = payload.daily
-      ? dailyChallengeUrl(window.location.origin, payload.daily.date)
-      : window.location.origin;
+      ? dailyChallengeUrl(shareBaseUrl(), payload.daily.date)
+      : shareBaseUrl();
     const text = buildVictoryShareText({
       ...payload,
       dailyLabel: payload.daily?.label || '',
@@ -1154,7 +1156,7 @@ class VolanteDoSertaoApp {
       this.hud.showToast('📅 Conclua o desafio primeiro para compartilhar o resultado.');
       return;
     }
-    const url = dailyChallengeUrl(window.location.origin, targetDate);
+    const url = dailyChallengeUrl(shareBaseUrl(), targetDate);
     const text = buildDailyShareText({ ...best, url });
     try {
       if (navigator.share) {
@@ -1621,7 +1623,7 @@ class VolanteDoSertaoApp {
 
   async _coopCopyLink() {
     if (!this.coop) return;
-    const url = coopRoomUrl(window.location.origin, this.coop.code);
+    const url = coopRoomUrl(shareBaseUrl(), this.coop.code);
     try {
       await navigator.clipboard.writeText(url);
       this.hud.showToast(`📋 Link da sala copiado: ${url}`);
@@ -2104,4 +2106,8 @@ class VolanteDoSertaoApp {
   }
 }
 
-new VolanteDoSertaoApp();
+registerPwa();
+const app = new VolanteDoSertaoApp();
+installGamepadSupport();
+syncSteamAchievements(Object.keys(app.saveManager.data.achievements.unlocked || {}));
+window.addEventListener('lampiao:pwa-installable', () => app.campMenu?.render());
