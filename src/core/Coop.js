@@ -20,6 +20,14 @@ import { POWER_DEFS } from './Powers.js';
 import { getCharacterUnlockCreditCost, getCharacterUnlockKillCost } from './CharacterUnlocks.js';
 import { generateWavesForLevel } from '../campaign/WaveGenerator.js';
 import { generateEndlessWave } from './EndlessMode.js';
+import {
+  ABILITY_DEFS,
+  COOP_EMOTES,
+  COOP_PING_KINDS,
+  coopWeeklyScore,
+  waveEventFor,
+  waveEventExtraEnemies,
+} from './Expansion.js';
 
 export const COOP_MAX_PLAYERS = 10;
 export const COOP_ROOM_TTL_MS = 2 * 60 * 60 * 1000; // sala expira em 2h
@@ -242,7 +250,7 @@ const COOP_ROUTE_TEMPLATES = [
 export function buildCoopRoutes(level, playerCount) {
   const spec = coopMapSpec(playerCount);
   const half = spec.mapSize / 2;
-  const prng = new PRNG(levelSeed(Math.max(1, Math.min(100, level)), 90) ^ (spec.players * 7919));
+  const prng = new PRNG(levelSeed(Math.max(1, Math.min(120, level)), 90) ^ (spec.players * 7919));
   const flipZ = prng.chance(0.5);
   const routes = COOP_ROUTE_TEMPLATES.slice(0, spec.entrances).map((tpl) =>
     tpl.map(([nx, nz], idx) => {
@@ -367,7 +375,7 @@ export function scaleWavesForCoop(waves, playerCount) {
 
 /** Créditos permanentes por jogador ao vencer no coop (teto anti-farm). */
 export function coopCreditsReward(level, playerCount, stars = 1) {
-  const L = Math.max(1, Math.min(100, Math.round(level) || 1));
+  const L = Math.max(1, Math.min(120, Math.round(level) || 1));
   const players = Math.max(1, Math.min(COOP_MAX_PLAYERS, Math.round(playerCount) || 1));
   const base = 30 + Math.floor(L * 1.2) + Math.max(0, Math.min(3, stars)) * 12;
   const coopBonus = 1 + (players - 1) * 0.08;
@@ -389,6 +397,7 @@ export class CoopRoom {
     code,
     host,
     level = 1,
+    isPublic = true,
     now = Date.now(),
     startingReisForLevel = () => 185,
     waveBonusFor = () => 0,
@@ -396,8 +405,9 @@ export class CoopRoom {
     this.code = code;
     this.createdAt = now;
     this.lastActivityAt = now;
-    this.level = Math.max(1, Math.min(100, Math.round(level) || 1));
+    this.level = Math.max(1, Math.min(120, Math.round(level) || 1));
     this.phase = 'waiting'; // waiting | playing | victory | defeat
+    this.isPublic = isPublic !== false;
     this.hostId = host.id;
     this.players = new Map(); // id -> {id, username, ready, connected, reis, kills}
     this.towers = new Map(); // towerKey -> {key,typeId,row,col,ownerId,level,specId,overchargeRank,invested}
@@ -417,6 +427,8 @@ export class CoopRoom {
     this._reportedLeaks = new Set();
     this._waveEnemyCap = new Map(); // onda -> teto de relatos (anti-cheat)
     this._powerCooldownUntil = new Map();
+    this._abilityCooldownUntil = new Map();
+    this._socialCooldownUntil = new Map();
     this._rewardGranted = false;
     this.startingReisForLevel = startingReisForLevel;
     this.waveBonusFor = waveBonusFor;
@@ -492,7 +504,7 @@ export class CoopRoom {
   setLevel(userId, level, now = Date.now()) {
     if (userId !== this.hostId) return err('Só o dono da sala escolhe o nível.');
     if (this.phase !== 'waiting') return err('A partida já começou.');
-    this.level = Math.max(1, Math.min(100, Math.round(Number(level)) || 1));
+    this.level = Math.max(1, Math.min(120, Math.round(Number(level)) || 1));
     this._touch(now);
     return ok({ type: 'level_changed', level: this.level });
   }
@@ -535,7 +547,8 @@ export class CoopRoom {
       const carts = w.groups
         .filter((g) => g.typeId === 'carro_boi')
         .reduce((acc, g) => acc + g.count, 0);
-      this._waveEnemyCap.set(w.wave, w.totalEnemies + carts * 4 + 4);
+      const ev = waveEventFor({ seed: levelSeed(this.level, 0), level: this.level, wave: w.wave });
+      this._waveEnemyCap.set(w.wave, w.totalEnemies + carts * 4 + 4 + waveEventExtraEnemies(ev));
     }
     this.phase = 'playing';
     this.wave = 0;
@@ -718,6 +731,9 @@ export class CoopRoom {
       wave: this.wave,
       endless: this.endless,
       endlessWave: this.endless ? this.wave - 10 : 0,
+      waveEvent: this.endless
+        ? null
+        : waveEventFor({ seed: levelSeed(this.level, 0), level: this.level, wave: this.wave }),
       startedAt: now,
     });
   }
@@ -866,6 +882,13 @@ export class CoopRoom {
         stars,
         creditsEach: coopCreditsReward(this.level, this.playerCount, stars),
         players: this.playerCount,
+        kills: [...this.players.values()].reduce((a, p) => a + (p.kills || 0), 0),
+        weeklyScore: coopWeeklyScore({
+          level: this.level,
+          stars,
+          players: this.playerCount,
+          kills: [...this.players.values()].reduce((a, p) => a + (p.kills || 0), 0),
+        }),
       });
     }
     return ok({ type: 'wave_completed', wave: this.wave, bonus, lives: this.lives });
@@ -883,6 +906,76 @@ export class CoopRoom {
     this.waveActive = false;
     this._touch(now);
     return ok({ type: 'endless_started', lives: this.lives });
+  }
+
+  setPublic(userId, isPublic, now = Date.now()) {
+    if (userId !== this.hostId) return err('Só o dono da sala muda a visibilidade.');
+    if (this.phase !== 'waiting') return err('A partida já começou.');
+    this.isPublic = Boolean(isPublic);
+    this._touch(now);
+    return ok({ type: 'visibility_changed', isPublic: this.isPublic });
+  }
+  useAbility(userId, { key } = {}, now = Date.now()) {
+    const player = this._player(userId);
+    if (!player || this.phase !== 'playing') return err('A partida não está em andamento.');
+    const { tower, error } = this._ownedTower(userId, key);
+    if (error) return err(error);
+    const def = ABILITY_DEFS[tower.typeId];
+    if (!def) return err('Habilidade inválida.');
+    if ((this._abilityCooldownUntil.get(key) || 0) > now) return err('Habilidade recarregando.');
+    this._abilityCooldownUntil.set(key, now + def.cooldownSec * 1000);
+    this._touch(now);
+    return ok({
+      type: 'ability_used',
+      key,
+      typeId: tower.typeId,
+      playerId: userId,
+      username: player.username,
+      cooldownSec: def.cooldownSec,
+    });
+  }
+  emote(userId, { emoteId } = {}, now = Date.now()) {
+    const player = this._player(userId);
+    if (!player) return err('Jogador não está na sala.');
+    const def = COOP_EMOTES.find((e) => e.id === emoteId);
+    if (!def) return err('Emote inválido.');
+    if ((this._socialCooldownUntil.get(userId) || 0) > now)
+      return err('Aguarde para mandar outro emote.');
+    this._socialCooldownUntil.set(userId, now + 1200);
+    this._touch(now);
+    return ok({
+      type: 'emote',
+      playerId: userId,
+      username: player.username,
+      emoteId: def.id,
+      icon: def.icon,
+      text: def.text,
+      at: now,
+    });
+  }
+  ping(userId, { kind, x, z } = {}, now = Date.now()) {
+    const player = this._player(userId);
+    if (!player || this.phase !== 'playing') return err('A partida não está em andamento.');
+    const def = COOP_PING_KINDS.find((e) => e.id === kind);
+    if (!def) return err('Marcação inválida.');
+    const half = (this.spec?.mapSize || 26) / 2;
+    if (!Number.isFinite(x) || !Number.isFinite(z) || Math.abs(x) > half || Math.abs(z) > half)
+      return err('Marcação fora do mapa.');
+    if ((this._socialCooldownUntil.get(userId) || 0) > now)
+      return err('Aguarde para marcar de novo.');
+    this._socialCooldownUntil.set(userId, now + 1200);
+    this._touch(now);
+    return ok({
+      type: 'map_ping',
+      playerId: userId,
+      username: player.username,
+      kind: def.id,
+      icon: def.icon,
+      text: def.text,
+      x: Number(x.toFixed(2)),
+      z: Number(z.toFixed(2)),
+      at: now,
+    });
   }
 
   chat(userId, { phraseId } = {}, now = Date.now()) {
@@ -932,6 +1025,7 @@ export class CoopRoom {
       hostId: this.hostId,
       isHost: forUserId === this.hostId,
       maxPlayers: COOP_MAX_PLAYERS,
+      isPublic: this.isPublic,
       players: [...this.players.values()].map((p) => ({ ...p })),
       towers: [...this.towers.values()].map((t) => ({ ...t })),
       wave: this.wave,
