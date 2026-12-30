@@ -236,7 +236,7 @@ export class HudController {
     if (this._el.level) {
       this._el.level.textContent = levelConfig.dailyDate
         ? `📅 Desafio ${levelConfig.dailyLabel} · ${levelConfig.title}`
-        : `Nível ${levelConfig.level}/100 · ${levelConfig.title}`;
+        : `Nível ${levelConfig.level}/120 · ${levelConfig.title}`;
     }
     if (this._el.biome) {
       this._el.biome.textContent = levelConfig.biome.name;
@@ -538,10 +538,10 @@ export class HudController {
       return;
     }
     this._el.resultTitle.textContent =
-      level === 100 ? '🏆 Sertão Salvo! (Nível 100)' : `Vitória no Nível ${level}!`;
+      level === 120 ? '🏆 Sertão Salvo! (Nível 100)' : `Vitória no Nível ${level}!`;
     this._el.resultStars.textContent = `${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}`;
     this._el.resultDesc.textContent =
-      level === 100
+      level === 120
         ? `Você defendeu o sertão contra todas as 1.000 ondas! (+🎖️ ${creditsEarned} Créditos)`
         : `A vila e o poço resistiram ao bando! (+🎖️ ${creditsEarned} Créditos para a Armaria)`;
     this._el.resultStats.innerHTML = `
@@ -555,7 +555,7 @@ export class HudController {
       <div>🏆 Pontos da semana: <b>${this.saveManager.getWeeklyScore().toLocaleString('pt-BR')}</b></div>
     `;
 
-    if (level < 100) {
+    if (level < 120) {
       this._el.btnResultPrimary.style.display = 'inline-flex';
       this._el.btnResultPrimary.textContent = `▶ Próximo Nível (${level + 1})`;
       this._el.btnResultPrimary.onclick = () => {
@@ -615,7 +615,7 @@ export class HudController {
       <div>🌊 Onda alcançada: <b>${this.gameState.wave}/10</b></div>
     `
           : `
-      <div>📍 Nível: <b>${this.gameState.level}/100</b></div>
+      <div>📍 Nível: <b>${this.gameState.level}/120</b></div>
       <div>🌊 Onda alcançada: <b>${this.gameState.wave}/10</b></div>
     `;
     if (daily && !coop) {
