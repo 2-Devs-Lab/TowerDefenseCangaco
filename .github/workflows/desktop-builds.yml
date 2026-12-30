@@ -1,0 +1,52 @@
+name: Desktop builds
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-latest
+            script: desktop:win
+            artifact: lampiao-defense-windows
+          - name: macOS x64/arm64
+            os: macos-latest
+            script: desktop:mac
+            artifact: lampiao-defense-macos
+          - name: Linux x64
+            os: ubuntu-latest
+            script: desktop:linux
+            artifact: lampiao-defense-linux
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run test:plataformas
+      - name: Empacotar desktop
+        run: npm run ${{ matrix.script }}
+        env:
+          # Assinatura/notarização entram pelos secrets da conta de
+          # desenvolvedor; sem eles a CI gera build de teste não assinada.
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: release/*
+          if-no-files-found: error
+          retention-days: 30
