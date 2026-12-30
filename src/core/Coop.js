@@ -148,6 +148,13 @@ export const COOP_TOWER_CATALOG = Object.freeze({
   },
 });
 
+/** Catálogo coop exibível/ordenável pelo custo em Réis, igual ao bando. */
+export const COOP_TOWER_LIST = Object.freeze(
+  Object.entries(COOP_TOWER_CATALOG)
+    .map(([id, def]) => ({ id, ...def }))
+    .sort((a, b) => a.cost - b.cost || a.id.localeCompare(b.id, 'pt-BR'))
+);
+
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; // sem I, L, O, 0, 1
 
 /** Gera código curto compartilhável, ex.: SERTAO-7K2P. */
