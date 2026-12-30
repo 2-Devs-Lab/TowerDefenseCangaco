@@ -675,14 +675,21 @@ async function handleApi(req, res, pathname) {
 // dist/ ao lado do HTML único; o servidor entrega só estes arquivos
 // conhecidos (nada de servir o diretório inteiro), com Range para o
 // vídeo tocar em streaming no iPhone/Safari.
+// Mapa fixo rota → caminho absoluto constante: nenhum dado da
+// requisição entra na montagem do caminho (CodeQL path expression).
 const STATIC_ASSETS = {
-  '/banner-cangaceiros-fogueira.mp4': 'video/mp4',
-  '/banner-cangaceiros-fogueira.jpg': 'image/jpeg',
+  '/banner-cangaceiros-fogueira.mp4': {
+    contentType: 'video/mp4',
+    filePath: path.join(__dirname, 'dist', 'banner-cangaceiros-fogueira.mp4'),
+  },
+  '/banner-cangaceiros-fogueira.jpg': {
+    contentType: 'image/jpeg',
+    filePath: path.join(__dirname, 'dist', 'banner-cangaceiros-fogueira.jpg'),
+  },
 };
 
 function serveStaticAsset(req, res, pathname) {
-  const contentType = STATIC_ASSETS[pathname];
-  const filePath = path.join(__dirname, 'dist', pathname.slice(1));
+  const { contentType, filePath } = STATIC_ASSETS[pathname];
   let stat;
   try {
     stat = fs.statSync(filePath);
