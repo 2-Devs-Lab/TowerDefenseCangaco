@@ -18,11 +18,14 @@ import {
  * - Zero arquivos externos: 100% offline e leve no build HTML único.
  */
 export class SoundManager {
-  constructor(initialMuted = false, initialMusicEnabled = true) {
+  constructor(initialMuted = false, initialMusicEnabled = true, volumes = {}) {
     this.muted = Boolean(initialMuted);
     // Música de cangaço (issue #81): baião original sintetizado, com
     // intensidade calma entre ondas e cheia durante a horda.
     this.musicEnabled = initialMusicEnabled !== false;
+    this.musicVolume = Math.max(0, Math.min(1, Number(volumes.musicVolume ?? 0.8)));
+    this.sfxVolume = Math.max(0, Math.min(1, Number(volumes.sfxVolume ?? 0.9)));
+    this._sfxBus = null;
     // Trilha por momento: acampamento calmo, batalha intensa, chefe
     // tenso, vitória/derrota com frase própria. A troca de cena espera
     // o próximo compasso e o andamento desliza — sem corte seco.
@@ -87,9 +90,16 @@ export class SoundManager {
       master.connect(comp);
       this._master = master;
 
+      // Efeitos têm barramento próprio: volume de som separado da música.
+      const sfxBus = ctx.createGain();
+      sfxBus.gain.value = this.sfxVolume;
+      sfxBus.connect(master);
+      this._sfxBus = sfxBus;
+      this._master = sfxBus;
+
       // Barramento da música abaixo dos efeitos: a horda e os tiros mandam.
       const musicBus = ctx.createGain();
-      musicBus.gain.value = 0.34;
+      musicBus.gain.value = 0.34 * this.musicVolume;
       musicBus.connect(master);
       this._musicBus = musicBus;
 
@@ -108,7 +118,7 @@ export class SoundManager {
       echoFilter.connect(feedback);
       feedback.connect(delay);
       echoFilter.connect(wet);
-      wet.connect(master);
+      wet.connect(sfxBus);
       this._echoSend = delay;
 
       this._buildNoiseBuffers(ctx);
@@ -308,6 +318,20 @@ export class SoundManager {
 
   toggleMusic() {
     return this.setMusicEnabled(!this.musicEnabled);
+  }
+
+  /** Volumes separados 0..1: música e efeitos, aplicados ao vivo. */
+  setVolumes({ musicVolume, sfxVolume } = {}) {
+    if (Number.isFinite(Number(musicVolume))) {
+      this.musicVolume = Math.max(0, Math.min(1, Number(musicVolume)));
+    }
+    if (Number.isFinite(Number(sfxVolume))) {
+      this.sfxVolume = Math.max(0, Math.min(1, Number(sfxVolume)));
+    }
+    const t = this._ctx?.currentTime || 0;
+    this._musicBus?.gain.setTargetAtTime(0.34 * this.musicVolume, t, 0.03);
+    this._sfxBus?.gain.setTargetAtTime(this.sfxVolume, t, 0.03);
+    return { musicVolume: this.musicVolume, sfxVolume: this.sfxVolume };
   }
 
   /**
