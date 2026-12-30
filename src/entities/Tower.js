@@ -572,7 +572,13 @@ export const TOWER_LIST = Object.freeze(Object.values(TOWER_DEFS).sort(compareTo
 export const MAX_STANDARD_LEVEL = 3;
 export const MAX_OVERCHARGE_RANK = 5;
 
-export function computeTowerStats(def, level = 1, specId = null, overchargeRank = 0) {
+export function computeTowerStats(
+  def,
+  level = 1,
+  specId = null,
+  overchargeRank = 0,
+  multipliers = null
+) {
   const b = def.baseStats;
   // Escalonamento Nível 1 -> 2 -> 3
   const lvlDmg = level === 1 ? 1.0 : level === 2 ? 1.75 : 2.9;
@@ -634,6 +640,14 @@ export function computeTowerStats(def, level = 1, specId = null, overchargeRank 
     if (bleedDps > 0) bleedDps *= ocDmg;
     if (buffFireRate > 0) buffFireRate += overchargeRank * 0.02;
     if (healPerSec > 0) healPerSec *= 1 + overchargeRank * 0.18;
+  }
+
+  if (multipliers) {
+    damage *= multipliers.damage || 1;
+    range *= multipliers.range || 1;
+    fireRate *= multipliers.fireRate || 1;
+    aoeRadius *= multipliers.aoeRadius || 1;
+    healPerSec *= multipliers.healPerSec || 1;
   }
 
   return {
@@ -772,7 +786,7 @@ export function getCharacterRigSpec(typeId) {
 }
 
 export class Tower {
-  constructor({ typeId, cell, ownerId = null, coopKey = null, cosmetic = null }) {
+  constructor({ typeId, cell, ownerId = null, coopKey = null, cosmetic = null, heroDef = null }) {
     const def = TOWER_DEFS[typeId];
     if (!def) throw new Error(`Tipo de torre inválido: ${typeId}`);
 
@@ -785,11 +799,17 @@ export class Tower {
     this.x = cell.x;
     this.z = cell.z;
 
-    this.level = 1; // 1, 2, 3 (padrão) e 4 (especializada)
+    this.heroDef = heroDef;
+    this.heroId = heroDef?.id || null;
+    this.isHero = Boolean(heroDef);
+    this.displayName = heroDef?.name || def.name;
+    this.level = this.isHero ? 3 : 1; // herói já entra em patamar forte
     this.specId = null;
     this.overchargeRank = 0; // 0..5 patentes extras após especialização
-    this.totalInvested = def.cost;
+    this.totalInvested = heroDef?.deployCost ?? def.cost;
     this.targetMode = 'first'; // 'first' | 'strong' | 'close'
+    this.manualTarget = null;
+    this.manualTargetUid = null;
     this.cosmetic = cosmetic;
 
     this.cooldown = 0;
@@ -800,6 +820,7 @@ export class Tower {
     this._animTime = Math.random() * 6;
 
     this.mesh = new THREE.Group();
+    if (this.isHero) this.mesh.scale.setScalar(1.14);
     this.mesh.position.set(this.x, 0, this.z);
     this.mesh.userData.tower = this;
 
@@ -808,10 +829,23 @@ export class Tower {
   }
 
   _computeStats() {
-    return computeTowerStats(this.def, this.level, this.specId, this.overchargeRank);
+    return computeTowerStats(
+      this.def,
+      this.level,
+      this.specId,
+      this.overchargeRank,
+      this.heroDef?.statMultipliers || null
+    );
+  }
+
+  setManualTarget(enemy) {
+    this.manualTarget = enemy?.alive ? enemy : null;
+    this.manualTargetUid = this.manualTarget?.coopUid || null;
+    return this.manualTarget;
   }
 
   getNextUpgradeCost() {
+    if (this.isHero) return null;
     if (this.level < MAX_STANDARD_LEVEL) {
       return this.def.upgradeCosts[this.level - 1];
     }
@@ -819,7 +853,7 @@ export class Tower {
   }
 
   canSpecialize() {
-    return this.level === MAX_STANDARD_LEVEL && !this.specId;
+    return !this.isHero && this.level === MAX_STANDARD_LEVEL && !this.specId;
   }
 
   getSpecializationCost() {
@@ -827,7 +861,7 @@ export class Tower {
   }
 
   canOvercharge() {
-    return Boolean(this.specId) && this.overchargeRank < MAX_OVERCHARGE_RANK;
+    return !this.isHero && Boolean(this.specId) && this.overchargeRank < MAX_OVERCHARGE_RANK;
   }
 
   getOverchargeCost() {
@@ -836,10 +870,11 @@ export class Tower {
   }
 
   getSellValue() {
-    return Math.round(this.totalInvested * 0.7);
+    return this.isHero ? 0 : Math.round(this.totalInvested * 0.7);
   }
 
   getRankLabel() {
+    if (this.isHero) return 'Herói';
     if (this.specId) {
       const sp = this.def.specs[this.specId];
       const stars = this.overchargeRank > 0 ? ` ${'★'.repeat(this.overchargeRank)}` : '';
@@ -899,7 +934,10 @@ export class Tower {
 
     // Sombra redonda suave + aura + esteira onde o personagem pisa.
     this.mesh.add(createContactShadow(0.68, 0.56, 0.3));
-    const aura = createTowerAura(this.def.auraColor, 1.12 + tier * 0.06);
+    const auraColor = this.heroDef
+      ? Number.parseInt(this.heroDef.cssColor.replace('#', ''), 16)
+      : this.def.auraColor;
+    const aura = createTowerAura(auraColor, this.isHero ? 1.45 : 1.12 + tier * 0.06);
     this.mesh.add(aura);
     this._aura = aura;
     const mat = M('char_mat_v3', new THREE.CylinderGeometry(0.8, 0.87, 0.09, 10), 0xe0aa3e, {
