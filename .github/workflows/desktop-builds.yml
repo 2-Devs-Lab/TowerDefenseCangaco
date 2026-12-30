@@ -21,10 +21,10 @@ jobs:
             os: windows-latest
             script: desktop:win
             artifact: lampiao-defense-windows
-          - name: macOS x64/arm64
+          - name: macOS arm64 (Apple Silicon M1+)
             os: macos-latest
             script: desktop:mac
-            artifact: lampiao-defense-macos
+            artifact: lampiao-defense-macos-arm64
           - name: Linux x64
             os: ubuntu-latest
             script: desktop:linux
@@ -35,9 +35,20 @@ jobs:
         with:
           node-version: 20
           cache: npm
+      - name: Conferir tag x versão do package.json
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
+            echo "Tag ${GITHUB_REF_NAME} não bate com package.json v${version}."
+            echo "Atualize a versão antes de criar a tag; sem isso o auto-update não enxerga versão nova."
+            exit 1
+          fi
       - run: npm ci
       - run: npm run lint
       - run: npm run test:plataformas
+      - run: npm run test:atualizacao
       - name: Empacotar desktop
         run: npm run ${{ matrix.script }}
         env:
@@ -47,6 +58,44 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
-          path: release/*
+          # Só instaladores + metadados do electron-updater
+          # (latest.yml/latest-mac.yml/latest-linux.yml e .blockmap).
+          # As pastas *-unpacked ficam fora para não inchar o artefato.
+          path: |
+            release/*.exe
+            release/*.zip
+            release/*.dmg
+            release/*.AppImage
+            release/*.tar.gz
+            release/*.yml
+            release/*.blockmap
           if-no-files-found: error
           retention-days: 30
+
+  release:
+    name: Publicar GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Conferir metadados de atualização
+        shell: bash
+        run: |
+          ls -la release-assets
+          for meta in latest.yml latest-mac.yml latest-linux.yml; do
+            test -f "release-assets/${meta}" || {
+              echo "Faltando ${meta}: o auto-update daquela plataforma não funcionaria."
+              exit 1
+            }
+          done
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: release-assets/*
+          fail_on_unmatched_files: true
+          generate_release_notes: true
