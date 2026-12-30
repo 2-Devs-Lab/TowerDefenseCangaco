@@ -52,6 +52,11 @@ export class Enemy {
     this.armor = stats.armor || 0;
     this.ballisticResist = stats.ballisticResist || 0;
     this.slowResistance = stats.slowResistance || 0;
+    this.damageResist = stats.damageResist || {};
+    this.damageVuln = stats.damageVuln || {};
+    this.slowVulnerability = stats.slowVulnerability || 1;
+    this.healAura = stats.healAura || null;
+    this._healAuraTimer = 1.2;
     this.reward = stats.reward;
     this.villageDamage = stats.villageDamage || 1;
 
@@ -91,9 +96,11 @@ export class Enemy {
       ? 1.62
       : this.isBoss
         ? 1.42
-        : this.typeId === 'coiteiro'
+        : this.typeId === 'coiteiro' || this.typeId === 'corredor_polvora'
           ? 0.88
-          : 1.0;
+          : this.typeId === 'couraceiro'
+            ? 1.18
+            : 1.0;
 
     // Sombra oval de contato no chão
     root.add(createContactShadow(0.46 * s, 0.38 * s, 0.42));
@@ -109,6 +116,9 @@ export class Enemy {
       cabra: { coat: '#c25e24', pants: 0x7d4e1e, scarf: ENEMY_COLORS.cabra, hat: 0x8a5a1e },
       coiteiro: { coat: '#6fae3f', pants: 0x3d7a2e, scarf: ENEMY_COLORS.coiteiro, hat: 0x7d5c1e },
       rifle: { coat: '#7a4a9e', pants: 0x4e2e70, scarf: ENEMY_COLORS.rifle, hat: 0x54300f },
+      couraceiro: { coat: '#5a6b7a', pants: 0x33404c, scarf: 0xd9e6f2, hat: 0x2e3a44 },
+      corredor_polvora: { coat: '#e8b400', pants: 0x8a5a00, scarf: 0xff6229, hat: 0x6b4a00 },
+      meizinheiro: { coat: '#2e9e6b', pants: 0x1e5c3e, scarf: 0xb8ffd9, hat: 0x14532d },
       chefe_bando: {
         coat: '#b02a1e',
         pants: 0x5e1a12,
@@ -910,6 +920,8 @@ export class Enemy {
     if (damageType === 'ballistic' && this.ballisticResist > 0) {
       amount *= 1 - this.ballisticResist;
     }
+    if (this.damageResist[damageType]) amount *= 1 - this.damageResist[damageType];
+    if (this.damageVuln[damageType]) amount *= this.damageVuln[damageType];
     amount = Math.max(1, amount);
 
     let absorbedByShield = false;
@@ -938,7 +950,7 @@ export class Enemy {
   }
 
   applySlow(factor, duration) {
-    const effective = Math.min(0.75, factor * (1 - this.slowResistance));
+    const effective = Math.min(0.8, factor * (1 - this.slowResistance) * this.slowVulnerability);
     if (effective >= this.slowFactor) {
       this.slowFactor = effective;
       this.slowTimer = Math.max(this.slowTimer, duration);
@@ -1003,6 +1015,24 @@ export class Enemy {
       if (this.shieldTimer === 0) {
         this.shieldHp = 0;
         if (this._shieldBubble) this._shieldBubble.visible = false;
+      }
+    }
+
+    if (this.healAura && allEnemies) {
+      this._healAuraTimer -= dt;
+      if (this._healAuraTimer <= 0) {
+        this._healAuraTimer = this.healAura.cooldown;
+        for (const ally of allEnemies) {
+          if (!ally.alive || ally === this || ally.hp >= ally.maxHp) continue;
+          const d = Math.hypot(
+            ally.mesh.position.x - this.mesh.position.x,
+            ally.mesh.position.z - this.mesh.position.z
+          );
+          if (d <= this.healAura.radius) {
+            ally.heal(ally.maxHp * this.healAura.fractionPerSec * this.healAura.cooldown);
+          }
+        }
+        vfxSystem?.spawnRing?.(this.mesh.position.x, this.mesh.position.z, 1.2, 0x4cd964, 0.4);
       }
     }
 
