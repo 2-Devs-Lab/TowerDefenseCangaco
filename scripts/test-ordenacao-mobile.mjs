@@ -123,42 +123,46 @@ assert.match(
   'atalho não rouba espaço no retrato'
 );
 
-// Bug da faixa clara ao puxar o boneco: o clone do arraste vai para o body
-// e herdava `.tower-card { width: 100% }` das regras finais (desktop e
-// paisagem), esticando pela tela. Fantasma precisa de seletor mais forte,
-// largura de carta limitada e medidas travadas inline a partir da origem.
-const dragCss = css.slice(css.indexOf('.tower-card.drag-ghost {'));
+// Ao puxar, arrasta o bonequinho, não a carta: miniatura própria no body,
+// sem clone do dock, com nome/preço discretos e anel de alcance sobre o mapa.
+const dragCss = css.slice(css.indexOf('.character-drag-ghost {'));
 assert.ok(
-  css.indexOf('.tower-card.drag-ghost {') > css.indexOf('Auditoria geral desktop/mobile'),
-  'regra do fantasma depois da auditoria que põe width:100% nas cartas'
+  css.indexOf('.character-drag-ghost {') > css.indexOf('Auditoria geral desktop/mobile'),
+  'regra do bonequinho depois da auditoria que põe width:100% nas cartas'
 );
+assert.match(dragCss, /\.character-drag-ghost \{[\s\S]*?width: 96px;/, 'miniatura contida');
+assert.match(dragCss, /max-width: calc\(100vw - 24px\);/, 'bonequinho contido na tela');
+assert.match(dragCss, /pointer-events: none;/, 'bonequinho não intercepta o toque');
+assert.doesNotMatch(dragCss, /width: 100%;/, 'bonequinho sem largura total');
+assert.match(dragCss, /\.character-drag-range \{/, 'anel de alcance do arraste');
 assert.match(
   dragCss,
-  /\.tower-card\.drag-ghost \{[\s\S]*?width: min\(184px, calc\(100vw - 24px\)\);/,
-  'fantasma com largura de carta, nunca 100% da tela'
+  /\.character-drag-ghost\.over-map \.character-drag-range \{[\s\S]*?opacity: 1;/,
+  'alcance só aparece sobre o mapa'
 );
-assert.match(dragCss, /max-width: calc\(100vw - 24px\);/, 'fantasma contido na tela');
-assert.match(dragCss, /flex: none;/, 'fantasma fora do flex do dock');
-assert.match(dragCss, /pointer-events: none;/, 'fantasma não intercepta o toque');
-assert.doesNotMatch(dragCss, /width: 100%;/, 'fantasma sem largura total');
+assert.match(dragCss, /\.character-drag-ghost\.invalid \.character-drag-range/, 'alcance inválido');
+assert.match(dragCss, /\.character-drag-label \{/, 'etiqueta nome/preço');
+assert.match(dragCss, /\.character-drag-head \{/, 'cabeça/retrato do bonequinho');
+assert.match(dragCss, /\.character-drag-torso \{/, 'corpo do bonequinho');
 const towerMenu = read('src/ui/TowerMenu.js');
-assert.match(
-  towerMenu,
-  /drag\.ghost\.style\.width = `\$\{Math\.min\(Math\.max\(rect\.width, 118\), 184\)\}px`;/,
-  'largura do fantasma travada inline'
-);
-assert.match(
-  towerMenu,
-  /drag\.ghost\.style\.height = `\$\{Math\.max\(rect\.height, 52\)\}px`;/,
-  'altura do fantasma travada inline'
-);
+assert.doesNotMatch(towerMenu, /cloneNode/, 'arraste não clona a carta');
+assert.match(towerMenu, /character-drag-ghost drag-ghost/, 'fantasma é o bonequinho');
+assert.match(towerMenu, /meta\.name/, 'nome discreto no arraste');
+assert.match(towerMenu, /meta\.cost/, 'preço discreto no arraste');
+assert.match(towerMenu, /name: hero\.shortName/, 'herói arrasta como bonequinho');
+assert.match(towerMenu, /name: def\.shortName/, 'personagem arrasta como bonequinho');
+assert.match(towerMenu, /dragPreviewAtClient/, 'prévia com alcance durante o arraste');
+assert.match(towerMenu, /classList\.toggle\('over-map'/, 'anel ligado sobre o mapa');
 assert.match(towerMenu, /window\.addEventListener\('pointermove', move/, 'arraste na janela');
 assert.match(
   towerMenu,
   /window\.addEventListener\('pointercancel', cancel\)/,
   'cancelamento limpa'
 );
-assert.match(towerMenu, /current\.ghost\?\.remove\(\)/, 'fantasma removido ao soltar/cancelar');
+assert.match(towerMenu, /current\.ghost\?\.remove\(\)/, 'bonequinho removido ao soltar/cancelar');
 assert.match(towerMenu, /dragstart/, 'sem imagem nativa de arraste');
+const placement = read('src/systems/GridPlacementSystem.js');
+assert.match(placement, /dragPreviewAtClient\(clientX, clientY\)/, 'alcance em pixels');
+assert.match(placement, /rangeDiameter/, 'diâmetro do alcance calculado');
 
 console.log('✓ Ordenação por valor e layout desktop/mobile OK');
