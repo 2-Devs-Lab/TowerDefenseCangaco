@@ -3,7 +3,7 @@ import globals from 'globals';
 
 export default [
   {
-    ignores: ['dist/**', 'node_modules/**'],
+    ignores: ['dist/**', 'node_modules/**', 'release/**', 'public/sw.js'],
   },
   js.configs.recommended,
   {
@@ -25,6 +25,14 @@ export default [
     languageOptions: {
       ecmaVersion: 2022,
       sourceType: 'module',
+      globals: { ...globals.node },
+    },
+  },
+  {
+    files: ['desktop/**/*.cjs'],
+    languageOptions: {
+      ecmaVersion: 2022,
+      sourceType: 'commonjs',
       globals: { ...globals.node },
     },
   },
