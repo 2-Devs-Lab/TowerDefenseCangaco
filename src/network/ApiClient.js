@@ -3,10 +3,12 @@
  * Quando o jogo é aberto offline (file://) ou sem PostgreSQL configurado,
  * degrada suavemente para modo visitante (localStorage).
  */
+import { apiUrl, platformConfig } from '../platform/Platform.js';
+
 export class ApiClient {
   constructor() {
     this.user = null;
-    this.online = window.location?.protocol?.startsWith('http');
+    this.online = Boolean(platformConfig.apiBase) || window.location?.protocol?.startsWith('http');
   }
 
   async _request(path, options = {}) {
@@ -19,7 +21,7 @@ export class ApiClient {
       };
     }
     try {
-      const res = await fetch(path, {
+      const res = await fetch(apiUrl(path), {
         credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
