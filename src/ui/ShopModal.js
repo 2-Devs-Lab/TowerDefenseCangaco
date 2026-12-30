@@ -111,7 +111,12 @@ export class ShopModal {
     }
 
     if (this.activeTab === 'village') {
-      for (const item of VILLAGE_SHOP_ITEMS) {
+      const villageItems = [...VILLAGE_SHOP_ITEMS].sort((a, b) => {
+        const nextCost = (item) =>
+          item.ranks[this.saveManager.getVillageUpgradeRank(item.id)]?.cost ?? Infinity;
+        return nextCost(a) - nextCost(b) || a.name.localeCompare(b.name, 'pt-BR');
+      });
+      for (const item of villageItems) {
         const rank = this.saveManager.getVillageUpgradeRank(item.id);
         const next = item.ranks[rank];
         const maxed = !next;
@@ -158,7 +163,7 @@ export class ShopModal {
     intro.innerHTML = `<span class="tower-dot" style="background:${towerTab.cssColor}"></span> <b>${towerTab.fullName}</b> — Níveis 1 e 2 já vêm liberados; desbloqueie patentes superiores permanentemente:`;
     this.bodyEl.appendChild(intro);
 
-    for (const tier of towerTab.tiers) {
+    for (const tier of [...towerTab.tiers].sort((a, b) => a.cost - b.cost)) {
       const unlocked = this.saveManager.isTowerTierUnlocked(towerTab.id, tier.key);
       const reqMet =
         !tier.requires || this.saveManager.isTowerTierUnlocked(towerTab.id, tier.requires);
