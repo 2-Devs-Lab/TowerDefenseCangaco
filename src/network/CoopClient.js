@@ -26,13 +26,20 @@ export class CoopClient {
     }
   }
 
-  async createRoom(level) {
+  async createRoom(level, isPublic = true) {
     const r = await this._request('/api/coop/rooms', {
       method: 'POST',
-      body: JSON.stringify({ level }),
+      body: JSON.stringify({ level, isPublic }),
     });
     if (r.ok) this.code = r.data.room.code;
     return r;
+  }
+
+  async listPublicRooms() {
+    return this._request('/api/coop/rooms');
+  }
+  async weeklyRanking() {
+    return this._request('/api/coop/ranking/weekly');
   }
 
   async joinRoom(code) {
