@@ -3,19 +3,25 @@
  * Envia só evento + nível + duração; nenhum identificador do jogador.
  * Falha silenciosa: offline ou servidor fora nunca atrapalha o jogo.
  */
+import { apiUrl, platformConfig } from '../platform/Platform.js';
+
 export function sendTelemetry(event, level, durationSec = 0) {
   try {
-    if (typeof window === 'undefined' || !window.location?.protocol?.startsWith('http')) return;
+    if (
+      typeof window === 'undefined' ||
+      (!platformConfig.apiBase && !window.location?.protocol?.startsWith('http'))
+    )
+      return;
     const payload = JSON.stringify({
       event,
       level,
       durationSec: Math.max(0, Math.round(durationSec)),
     });
-    if (navigator.sendBeacon) {
+    if (!platformConfig.apiBase && navigator.sendBeacon) {
       const blob = new Blob([payload], { type: 'application/json' });
-      if (navigator.sendBeacon('/api/telemetry', blob)) return;
+      if (navigator.sendBeacon(apiUrl('/api/telemetry'), blob)) return;
     }
-    fetch('/api/telemetry', {
+    fetch(apiUrl('/api/telemetry'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: payload,
@@ -32,7 +38,11 @@ export function sendTelemetry(event, level, durationSec = 0) {
  */
 export function sendDailyResult({ date, result, wavesCleared, stars = 0, durationSec = 0 }) {
   try {
-    if (typeof window === 'undefined' || !window.location?.protocol?.startsWith('http')) return;
+    if (
+      typeof window === 'undefined' ||
+      (!platformConfig.apiBase && !window.location?.protocol?.startsWith('http'))
+    )
+      return;
     const payload = JSON.stringify({
       date,
       result,
@@ -40,11 +50,11 @@ export function sendDailyResult({ date, result, wavesCleared, stars = 0, duratio
       stars,
       durationSec: Math.max(0, Math.round(durationSec)),
     });
-    if (navigator.sendBeacon) {
+    if (!platformConfig.apiBase && navigator.sendBeacon) {
       const blob = new Blob([payload], { type: 'application/json' });
-      if (navigator.sendBeacon('/api/daily-challenge/result', blob)) return;
+      if (navigator.sendBeacon(apiUrl('/api/daily-challenge/result'), blob)) return;
     }
-    fetch('/api/daily-challenge/result', {
+    fetch(apiUrl('/api/daily-challenge/result'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: payload,
@@ -58,10 +68,13 @@ export function sendDailyResult({ date, result, wavesCleared, stars = 0, duratio
 /** Resumo público dos contadores do desafio; null quando indisponível. */
 export async function fetchDailySummary() {
   try {
-    if (typeof window === 'undefined' || !window.location?.protocol?.startsWith('http')) {
+    if (
+      typeof window === 'undefined' ||
+      (!platformConfig.apiBase && !window.location?.protocol?.startsWith('http'))
+    ) {
       return null;
     }
-    const res = await fetch('/api/daily-challenge/summary');
+    const res = await fetch(apiUrl('/api/daily-challenge/summary'), { credentials: 'include' });
     if (!res.ok) return null;
     const data = await res.json();
     return Array.isArray(data.days) ? data.days : null;
