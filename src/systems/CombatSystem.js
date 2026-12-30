@@ -23,6 +23,13 @@ export class CombatSystem {
     this.biomeId = 'caatinga_seca';
     this.gameState = gameState;
     this._reinforcement = null;
+    this.talentBonuses = {
+      damageMultiplier: 1,
+      fireRateMultiplier: 1,
+      rangeMultiplier: 1,
+      abilityDamageMultiplier: 1,
+    };
+    this._abilityBuffs = [];
     this._bonfires = [];
   }
 
@@ -30,6 +37,9 @@ export class CombatSystem {
     this.rangeMultiplier = mult;
   }
 
+  setTalentBonuses(bonuses) {
+    this.talentBonuses = { ...this.talentBonuses, ...(bonuses || {}) };
+  }
   setBiome(biomeId) {
     this.biomeId = biomeId || 'caatinga_seca';
   }
@@ -73,7 +83,8 @@ export class CombatSystem {
         tower.cooldown = Math.max(0, tower.cooldown - dt);
       }
 
-      const effectiveRange = tower.stats.range * this.rangeMultiplier;
+      const effectiveRange =
+        tower.stats.range * this.rangeMultiplier * (this.talentBonuses.rangeMultiplier || 1);
       const target = this._acquireTarget(tower, enemies, effectiveRange);
 
       if (target && tower._turret) {
@@ -96,6 +107,8 @@ export class CombatSystem {
           Math.max(
             0.1,
             tower.stats.fireRate *
+              (this.talentBonuses.fireRateMultiplier || 1) *
+              this._abilityFireRateMultiplier(tower) *
               (1 + buffFor(tower)) *
               synergyBonusFor(tower, towers).fireRateMultiplier
           );
@@ -123,6 +136,8 @@ export class CombatSystem {
       }
     }
 
+    for (const buff of this._abilityBuffs) buff.timer -= dt;
+    this._abilityBuffs = this._abilityBuffs.filter((b) => b.timer > 0);
     this._updatePowers(dt, enemies);
   }
 
@@ -253,6 +268,99 @@ export class CombatSystem {
     return 0;
   }
 
+  _abilityFireRateMultiplier(tower) {
+    let mult = 1;
+    for (const buff of this._abilityBuffs) {
+      if (buff.timer <= 0) continue;
+      if (buff.tower === tower || buff.all) mult *= buff.fireRateMultiplier;
+    }
+    return mult;
+  }
+  applyAbility(tower, enemies, level = 1, ownerId = null) {
+    if (!tower) return 0;
+    const alive = enemies.filter((e) => e.alive);
+    const inRange = alive.filter(
+      (e) =>
+        Math.hypot(e.mesh.position.x - tower.x, e.mesh.position.z - tower.z) <=
+        tower.stats.range * this.rangeMultiplier * 1.15
+    );
+    const scale =
+      (1 + Math.max(0, level - 1) * 0.055) * (this.talentBonuses.abilityDamageMultiplier || 1);
+    const dmg = (base) =>
+      base * scale * (1 + (tower.level - 1) * 0.35 + tower.overchargeRank * 0.12);
+    const hit = (list, base, pierce = 0.35, bossMult = 0.6) => {
+      let n = 0;
+      for (const e of list) {
+        if (!e.alive) continue;
+        n++;
+        this.vfxSystem.spawnHitSpark(
+          e.mesh.position.x,
+          1.1,
+          e.mesh.position.z,
+          tower.def.auraColor,
+          true
+        );
+        this._powerDamage(e, dmg(base) * (e.isBoss ? bossMult : 1), {
+          armorPierce: pierce,
+          ownerId: ownerId || tower.ownerId,
+        });
+      }
+      return n;
+    };
+    this.vfxSystem.spawnRing(tower.x, tower.z, 2.2, tower.def.auraColor, 0.7);
+    this.soundManager?.playPower?.('chuva_de_balas');
+    switch (tower.typeId) {
+      case 'volante':
+        return hit(inRange, 55);
+      case 'bacamarte': {
+        const t = [...alive].sort((a, b) => b.progress - a.progress)[0];
+        if (!t) return 0;
+        const list = alive.filter(
+          (e) =>
+            Math.hypot(
+              e.mesh.position.x - t.mesh.position.x,
+              e.mesh.position.z - t.mesh.position.z
+            ) <= 3
+        );
+        this.vfxSystem.spawnExplosion(t.mesh.position.x, t.mesh.position.z, 3, 0xff6229);
+        return hit(list, 130, 0.5, 0.7);
+      }
+      case 'lacador':
+        for (const e of inRange) {
+          e.applyStun(e.isBoss ? 0.7 : 2.2);
+          e.applySlow(0.55, 4);
+        }
+        return hit(inRange, 25, 0.3, 0.5);
+      case 'canhao':
+        return hit([...alive].sort((a, b) => b.progress - a.progress).slice(0, 6), 150, 0.85, 0.85);
+      case 'luneta': {
+        const t = [...alive].sort(
+          (a, b) => b.hp + (b.isBoss ? 1e9 : 0) - (a.hp + (a.isBoss ? 1e9 : 0))
+        )[0];
+        return t ? hit([t], Math.min(900, 220 + t.maxHp * 0.12), 0.95, 0.75) : 0;
+      }
+      case 'cisterna':
+        for (const e of inRange) e.applySlow(0.5, 5);
+        return hit(inRange, 70, 0.45, 0.6);
+      case 'arrependido':
+        this._abilityBuffs.push({ tower, timer: 8, fireRateMultiplier: 2 });
+        return 1;
+      case 'sanfoneiro':
+        this._abilityBuffs.push({ all: true, timer: 8, fireRateMultiplier: 1.45 });
+        return 1;
+      case 'curandeira': {
+        const healed = this.gameState?.healVillage(2) || 0;
+        for (const e of alive) e.applySlow(0.35, 4);
+        this.eventBus.emit('coop:heal', { ownerId: ownerId || tower.ownerId, amount: healed });
+        return Math.max(1, alive.length);
+      }
+      case 'lampiao':
+        return hit(alive, 95, 0.55, 0.65);
+      default:
+        return 0;
+    }
+  }
+
   _acquireTarget(tower, enemies, range) {
     let best = null;
     let bestScore = -Infinity;
@@ -286,6 +394,7 @@ export class CombatSystem {
     const synergy = synergyBonusFor(tower, towers);
     const dmg = Math.round(
       st.damage *
+        (this.talentBonuses.damageMultiplier || 1) *
         (isCrit ? st.critMult : 1) *
         synergy.damageMultiplier *
         biomeDamageMultiplier(this.biomeId, tower.def.damageType)
@@ -449,6 +558,13 @@ export class CombatSystem {
 
   clear() {
     this._reinforcement = null;
+    this.talentBonuses = {
+      damageMultiplier: 1,
+      fireRateMultiplier: 1,
+      rangeMultiplier: 1,
+      abilityDamageMultiplier: 1,
+    };
+    this._abilityBuffs = [];
     this._bonfires = [];
     for (const p of this.projectiles) {
       this.scene.remove(p.mesh);
