@@ -51,24 +51,55 @@ export class AuthRankingModal {
     ]);
     if (!this.rankingBody) return;
 
+    const medals = ['🥇', '🥈', '🥉'];
+    const weeklyList = weeklyRes.ok ? weeklyRes.data.ranking || [] : [];
+    const weeklyMe = weeklyRes.ok ? weeklyRes.data.me : null;
+    const localWeeklyScore = this.saveManager.getWeeklyScore?.() || 0;
+    const weekLabel =
+      weeklyRes.ok && weeklyRes.data.weekKey
+        ? `Semana de ${weeklyRes.data.weekKey.split('-').reverse().join('/')}`
+        : 'Semana atual';
+    const weeklyRows = weeklyList
+      .map((row) => {
+        const rankNum = Number(row.rank);
+        const isMe = this.apiClient.user && Number(row.user_id) === Number(this.apiClient.user.id);
+        const badge = rankNum <= 3 ? medals[rankNum - 1] : `#${rankNum}`;
+        return `<tr class="${isMe ? 'me-row' : ''}"><td><b>${badge}</b></td><td><b>${this._escape(row.username)}</b>${isMe ? ' (Você)' : ''}</td><td><b>${Number(row.weekly_score ?? 0).toLocaleString('pt-BR')}</b></td></tr>`;
+      })
+      .join('');
+    const weeklySummary = weeklyMe
+      ? `<div class="my-rank-banner">Sua semana: <b>#${weeklyMe.rank}</b> · <b>${Number(weeklyMe.weekly_score ?? 0).toLocaleString('pt-BR')}</b> pontos</div>`
+      : this.apiClient.user
+        ? `<div class="my-rank-banner">Você ainda não pontuou nesta semana${localWeeklyScore ? ` no servidor (neste aparelho: <b>${localWeeklyScore.toLocaleString('pt-BR')}</b> pontos; sincronize jogando logado)` : ''}. Vença um nível para entrar!</div>`
+        : `<div class="my-rank-banner">Entre ou crie uma conta para aparecer no ranking semanal${localWeeklyScore ? ` (neste aparelho: <b>${localWeeklyScore.toLocaleString('pt-BR')}</b> pontos)` : ''}!</div>`;
+    const weeklyHtml = `<h3>🏆 Ranking semanal</h3>
+      <div class="muted-note">${weekLabel} · zera toda segunda-feira. Pontos por vitórias, abates, chefes, poderes e desafio do dia.</div>
+      ${weeklySummary}
+      ${
+        !weeklyRes.ok
+          ? `<div class="alert-box"><b>Ranking semanal indisponível no momento</b><br>${this._escape(weeklyRes.data?.error || 'Não foi possível carregar os pontos da semana. Tente de novo em instantes.')}</div>`
+          : weeklyRows
+            ? `<div class="table-scroll"><table class="cordel-table"><thead><tr><th>Pos.</th><th>Comandante</th><th>Pontos da semana</th></tr></thead><tbody>${weeklyRows}</tbody></table></div>`
+            : '<div class="muted-note">Ninguém pontuou nesta semana ainda. Vença um nível e inaugure o ranking semanal!</div>'
+      }
+      <h3>🌎 Ranking global</h3>`;
+
     if (!res.ok) {
-      this.rankingBody.innerHTML = `
+      this.rankingBody.innerHTML = `${weeklyHtml}
         <div class="alert-box">
           <b>Ranking Global indisponível no momento</b><br>
-          ${res.data?.error || 'Conecte o servidor ao banco PostgreSQL (DATABASE_URL) para ativar o ranking online.'}
-        </div>
-      `;
+          ${this._escape(res.data?.error || 'Conecte o servidor ao banco PostgreSQL (DATABASE_URL) para ativar o ranking online.')}
+        </div>`;
       return;
     }
 
     const list = res.data.ranking || [];
     const me = res.data.me;
     if (list.length === 0) {
-      this.rankingBody.innerHTML = `<div class="muted-note">Nenhum comandante registrado ainda. Crie sua conta e inaugure o ranking!</div>`;
+      this.rankingBody.innerHTML = `${weeklyHtml}<div class="muted-note">Nenhum comandante registrado ainda no ranking global. Crie sua conta e inaugure!</div>`;
       return;
     }
 
-    const medals = ['🥇', '🥈', '🥉'];
     const rowsHtml = list
       .map((row) => {
         const rankNum = Number(row.rank);
@@ -92,16 +123,6 @@ export class AuthRankingModal {
       : !this.apiClient.user
         ? `<div class="my-rank-banner">Entre ou crie uma conta para aparecer no Ranking Global!</div>`
         : '';
-
-    const weeklyRows = (weeklyRes.ok ? weeklyRes.data.ranking || [] : [])
-      .map(
-        (row) =>
-          `<tr><td><b>#${row.rank}</b></td><td><b>${this._escape(row.username)}</b></td><td><b>${Number(row.weekly_score ?? 0).toLocaleString('pt-BR')}</b></td></tr>`
-      )
-      .join('');
-    const weeklyHtml = `<h3>🏆 Ranking semanal</h3>
-      ${weeklyRows ? `<div class="table-scroll"><table class="cordel-table"><thead><tr><th>Pos.</th><th>Comandante</th><th>Pontos da semana</th></tr></thead><tbody>${weeklyRows}</tbody></table></div>` : '<div class="muted-note">Ninguém pontuou nesta semana ainda. Vença um nível e inaugure!</div>'}
-      <h3>🌎 Ranking global</h3>`;
 
     this.rankingBody.innerHTML = `
       ${weeklyHtml}

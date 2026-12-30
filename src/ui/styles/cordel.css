@@ -2864,3 +2864,54 @@ body {
     display: none;
   }
 }
+
+/* Valores do bando: fundo sempre acompanha o texto inteiro, sem cortar
+   número grande nem quebrar o chip em duas linhas. */
+.hud-stats {
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.hud-stats > .stat-chip,
+.camp-wallet > .stat-chip {
+  flex: 0 0 auto;
+  min-width: max-content;
+  width: max-content;
+  max-width: none;
+  white-space: nowrap;
+  line-height: 1.25;
+  box-sizing: border-box;
+}
+.camp-wallet {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
+@media (max-width: 720px) {
+  .hud-stats {
+    justify-content: flex-start;
+    overflow: visible;
+  }
+}
+
+/* Modo foto do acampamento: cena e carteira em destaque, resto some. */
+.camp-menu.camp-photo-mode .camp-scene {
+  height: min(58dvh, 560px);
+}
+.camp-menu.camp-photo-mode .camp-level,
+.camp-menu.camp-photo-mode .camp-section,
+.camp-menu.camp-photo-mode .camp-nav {
+  display: none;
+}
+.camp-photo-controls {
+  display: flex;
+  gap: 10px;
+  justify-content: center;
+  flex-wrap: wrap;
+  margin: 14px auto 4px;
+}
+.camp-photo-controls .cordel-btn {
+  min-height: 52px;
+  font-size: 16px;
+}

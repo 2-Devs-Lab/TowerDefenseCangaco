@@ -45,6 +45,7 @@ import {
   coopCreditsReward,
 } from './core/Coop.js';
 import { generateEndlessWave } from './core/EndlessMode.js';
+import { buildVictoryShareText } from './core/Polish.js';
 
 /**
  * Orquestrador principal do jogo Lampião Defense (100 Níveis × 10 Ondas).
@@ -216,13 +217,15 @@ class VolanteDoSertaoApp {
         getEndlessSummary: () => this._endlessSummary(),
         onOpenLevels: () => this.levelModal.open(),
         onOpenShop: (tab) => this.shopModal.open(tab),
-        onOpenRanking: () => this.authRankingModal.openRanking(),
+        onOpenRanking: () => this._openRanking(),
         onOpenAchievements: () => this.achievementsModal.open(),
         onOpenAccount: () => this.authRankingModal.openAccount(),
         onResetCamera: () => this.isoCamera.resetView(),
         onOpenHelp: () => this._openTutorial(),
         onExitDaily: () => this.showCamp(),
         onShareDaily: (date) => this.shareDailyResult(date),
+        onShareVictory: (payload) => this.shareVictoryResult(payload),
+        onMenusHiddenChanged: (hidden) => this.isoCamera.setMenusHidden(hidden),
       },
     });
 
@@ -244,9 +247,10 @@ class VolanteDoSertaoApp {
         onOpenLevels: () => this.levelModal.open(),
         onOpenShop: () => this.shopModal.open(),
         onOpenAchievements: () => this.achievementsModal.open(),
-        onOpenRanking: () => this.authRankingModal.openRanking(),
+        onOpenRanking: () => this._openRanking(),
         onOpenAccount: () => this.authRankingModal.openAccount(),
         onOpenHelp: () => this._openTutorial(),
+        onShowToast: (message) => this.hud.showToast(message),
         onToggleMusic: () => {
           const music = this.soundManager.toggleMusic();
           this.saveManager.updateSettings({ music });
@@ -407,6 +411,7 @@ class VolanteDoSertaoApp {
         this.eventBus.emit('level:victoryProcessed', {
           ...payload,
           creditsEarned: 0,
+          durationSec,
           daily: {
             date: this.dailyMode.date,
             label: formatDailyDateLabel(this.dailyMode.date),
@@ -417,7 +422,11 @@ class VolanteDoSertaoApp {
       this._telemetryFinish('level_complete');
       if (this.saveManager.data.settings.freePlayUnlocked) {
         // Modo Livre é só teste: não grava progresso, créditos nem nuvem.
-        this.eventBus.emit('level:victoryProcessed', { ...payload, creditsEarned: 0 });
+        this.eventBus.emit('level:victoryProcessed', {
+          ...payload,
+          creditsEarned: 0,
+          durationSec: Math.max(1, Math.round((Date.now() - this._levelStartWallTime) / 1000)),
+        });
         return;
       }
       const durationSec = Math.max(1, Math.round((Date.now() - this._levelStartWallTime) / 1000));
@@ -430,6 +439,7 @@ class VolanteDoSertaoApp {
       this.eventBus.emit('level:victoryProcessed', {
         ...payload,
         creditsEarned: rewardInfo.creditsEarned,
+        durationSec,
       });
       this._recordCloudMatch({
         level: payload.level,
@@ -864,6 +874,39 @@ class VolanteDoSertaoApp {
     this.hud.syncAll();
     this._syncCloudProgress();
     return true;
+  }
+
+  async _openRanking() {
+    // Sincroniza antes de ler: pontos da semana recém-ganhos aparecem.
+    await this._syncCloudProgress();
+    await this.authRankingModal.openRanking();
+  }
+
+  async shareVictoryResult(payload = {}) {
+    const url = payload.daily
+      ? dailyChallengeUrl(window.location.origin, payload.daily.date)
+      : window.location.origin;
+    const text = buildVictoryShareText({
+      ...payload,
+      dailyLabel: payload.daily?.label || '',
+      coopPlayers: payload.coop?.players || 0,
+      url,
+    });
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: 'Lampião Defense', text, url });
+        return;
+      }
+      throw new Error('Web Share indisponível');
+    } catch (err) {
+      if (err?.name === 'AbortError') return;
+      try {
+        await navigator.clipboard.writeText(text);
+        this.hud.showToast('📣 Vitória em cordel copiada! Cola onde quiser compartilhar.');
+      } catch {
+        this.hud.showToast(`📣 Compartilha aí: ${url}`);
+      }
+    }
   }
 
   async shareDailyResult(date) {
@@ -1592,6 +1635,8 @@ class VolanteDoSertaoApp {
       stars: event.stars,
       creditsEarned: event.creditsEach,
       kills: this.waveSystem.levelKills,
+      bossKills: this.waveSystem.levelBossKills,
+      durationSec: Math.max(1, Math.round((Date.now() - this._levelStartWallTime) / 1000)),
       livesRemaining: event.lives,
       maxLives: event.maxLives,
       coop: { code: this.coop.code, players: event.players },

@@ -1,6 +1,7 @@
 import { GAME_PHASE } from '../core/GameState.js';
 import { TOWER_LIST } from '../entities/Tower.js';
 import { POWER_LIST } from '../core/Powers.js';
+import { VIBRATION_PATTERNS, formatDuration, vibrate } from '../core/Polish.js';
 
 /**
  * Controla a HUD superior, barra destacada de Chefe, controles de onda/velocidade,
@@ -130,7 +131,10 @@ export class HudController {
     });
 
     this._el.btnResultShare?.addEventListener('click', () => {
-      this.callbacks.onShareDaily?.(this.dailyContext?.date);
+      // Vitória de qualquer modo compartilha em cordel; derrota do
+      // desafio mantém o texto próprio do Desafio do Dia.
+      if (this._lastVictory) this.callbacks.onShareVictory?.(this._lastVictory);
+      else this.callbacks.onShareDaily?.(this.dailyContext?.date);
     });
 
     this._el.btnResultShop?.addEventListener('click', () => {
@@ -279,6 +283,8 @@ export class HudController {
 
   _applyMenusHidden(hidden) {
     this._el.gameRoot?.classList.toggle('menus-hidden', hidden);
+    // Mobile: mapa amplia um pouco no modo limpo e volta ao mostrar.
+    this.callbacks.onMenusHiddenChanged?.(hidden);
     if (!this._el.btnToggleMenus) return;
     this._el.btnToggleMenus.textContent = hidden ? '👁 Mostrar menus' : '🙈 Esconder menus';
     this._el.btnToggleMenus.setAttribute('aria-pressed', String(hidden));
@@ -308,6 +314,7 @@ export class HudController {
     if (this._lastLives !== undefined && this.gameState.lives < this._lastLives) {
       this._pulse(this._el.lives, 'pop-hurt');
       this._pulse(this._el.damageFlash, 'on');
+      vibrate(VIBRATION_PATTERNS.lifeLost);
     }
     this._lastReis = this.gameState.reis;
     this._lastLives = this.gameState.lives;
@@ -315,10 +322,10 @@ export class HudController {
       this._el.lives.textContent = `❤️ ${this.gameState.lives}/${this.gameState.maxLives}`;
     }
     if (this._el.reis) {
-      this._el.reis.textContent = `🪙 ${this.gameState.reis} Réis`;
+      this._el.reis.textContent = `🪙 ${Number(this.gameState.reis).toLocaleString('pt-BR')} Réis`;
     }
     if (this._el.credits) {
-      this._el.credits.textContent = `🎖️ ${this.saveManager.getCredits()} Cr.`;
+      this._el.credits.textContent = `🎖️ ${this.saveManager.getCredits().toLocaleString('pt-BR')} Cr.`;
     }
     if (this._el.wave) {
       this._el.wave.textContent =
@@ -467,19 +474,25 @@ export class HudController {
     setTimeout(() => div.remove(), 3100);
   }
 
-  _showVictoryModal({
-    level,
-    stars,
-    creditsEarned = 0,
-    kills,
-    livesRemaining,
-    maxLives,
-    daily,
-    coop,
-  }) {
+  _showVictoryModal(payload) {
+    const {
+      level,
+      stars,
+      creditsEarned = 0,
+      kills = 0,
+      bossKills = 0,
+      durationSec = 0,
+      livesRemaining,
+      maxLives,
+      daily,
+      coop,
+    } = payload;
     if (!this._el.resultModal) return;
+    this._lastVictory = { ...payload, bossKills, durationSec };
+    vibrate(VIBRATION_PATTERNS.victory);
     if (this._el.btnResultShare) {
-      this._el.btnResultShare.style.display = daily ? 'inline-flex' : 'none';
+      this._el.btnResultShare.style.display = 'inline-flex';
+      this._el.btnResultShare.textContent = '📣 Compartilhar em cordel';
     }
     if (this._el.btnResultEndless) {
       this._el.btnResultEndless.style.display = daily ? 'none' : 'inline-flex';
@@ -491,8 +504,12 @@ export class HudController {
       this._el.resultDesc.textContent = `O bando de ${coop.players} defendeu a vila com metade das vidas! (+🎖️ ${creditsEarned} Créditos para cada um)`;
       this._el.resultStats.innerHTML = `
         <div>❤️ Vida restante: <b>${livesRemaining}/${maxLives}</b></div>
+        <div>💀 Inimigos abatidos: <b>${kills}</b></div>
+        <div>👑 Chefes derrubados: <b>${bossKills}</b></div>
+        <div>⏱️ Tempo de peleja: <b>${formatDuration(durationSec)}</b></div>
         <div>👥 Sala: <b>${coop.code}</b> · ${coop.players} jogadores</div>
         <div>🎖️ Créditos ganhos: <b>+${creditsEarned}</b> (Total: ${this.saveManager.getCredits()})</div>
+        <div>🏆 Pontos da semana: <b>${this.saveManager.getWeeklyScore().toLocaleString('pt-BR')}</b></div>
       `;
       this._el.btnResultPrimary.style.display = 'none';
       this._el.resultModal.classList.remove('hidden');
@@ -506,7 +523,10 @@ export class HudController {
       this._el.resultStats.innerHTML = `
         <div>❤️ Vida restante: <b>${livesRemaining}/${maxLives}</b></div>
         <div>💀 Inimigos abatidos: <b>${kills}</b></div>
+        <div>👑 Chefes derrubados: <b>${bossKills}</b></div>
+        <div>⏱️ Tempo de peleja: <b>${formatDuration(durationSec)}</b></div>
         <div>📅 Desafio: <b>${daily.label}</b> · nível equivalente ${level}</div>
+        <div>🏆 Pontos da semana: <b>${this.saveManager.getWeeklyScore().toLocaleString('pt-BR')}</b></div>
       `;
       this._el.btnResultPrimary.style.display = 'inline-flex';
       this._el.btnResultPrimary.textContent = '↩ Voltar à campanha';
@@ -525,10 +545,14 @@ export class HudController {
         ? `Você defendeu o sertão contra todas as 1.000 ondas! (+🎖️ ${creditsEarned} Créditos)`
         : `A vila e o poço resistiram ao bando! (+🎖️ ${creditsEarned} Créditos para a Armaria)`;
     this._el.resultStats.innerHTML = `
+      <div>🌊 Ondas vencidas: <b>10/10</b></div>
       <div>❤️ Vida restante: <b>${livesRemaining}/${maxLives}</b></div>
-      <div>🎖️ Créditos ganhos: <b>+${creditsEarned}</b> (Total: ${this.saveManager.getCredits()})</div>
       <div>💀 Inimigos abatidos: <b>${kills}</b></div>
+      <div>👑 Chefes derrubados: <b>${bossKills}</b></div>
+      <div>⏱️ Tempo de peleja: <b>${formatDuration(durationSec)}</b></div>
+      <div>🎖️ Créditos ganhos: <b>+${creditsEarned}</b> (Total: ${this.saveManager.getCredits()})</div>
       <div>⭐ Estrelas totais: <b>${this.saveManager.getTotalStars()}/300</b></div>
+      <div>🏆 Pontos da semana: <b>${this.saveManager.getWeeklyScore().toLocaleString('pt-BR')}</b></div>
     `;
 
     if (level < 100) {
@@ -547,6 +571,7 @@ export class HudController {
 
   _showDefeatModal() {
     if (!this._el.resultModal) return;
+    this._lastVictory = null;
     if (this._el.btnResultEndless) this._el.btnResultEndless.style.display = 'none';
     const daily = this.dailyContext;
     const coop = this.coopContext;
