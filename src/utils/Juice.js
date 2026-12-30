@@ -32,6 +32,7 @@ export function popScale(age, duration = 0.32, strength = 0.18) {
 export function prefersReducedMotion() {
   return (
     typeof window !== 'undefined' &&
-    Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+    (document.documentElement?.classList?.contains('reduce-motion') ||
+      Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches))
   );
 }
