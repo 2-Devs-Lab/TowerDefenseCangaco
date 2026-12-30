@@ -189,7 +189,7 @@ export function bossPhaseForHp(profile, hp, maxHp) {
  * patamar de nível 3, sem evolução/venda e com habilidade própria.
  * `typeId` reaproveita modelo/arma do personagem correspondente.
  */
-export const HERO_DEFS = Object.freeze([
+const HERO_DEFS_BY_VALUE = [
   {
     id: 'ze_do_rifle',
     name: 'Zé do Rifle',
@@ -304,7 +304,16 @@ export const HERO_DEFS = Object.freeze([
       description: 'Chuva de balas em todos os inimigos.',
     },
   },
-]);
+];
+export function compareHeroesByValue(a, b) {
+  return (
+    a.unlockKills - b.unlockKills ||
+    a.deployCost - b.deployCost ||
+    a.name.localeCompare(b.name, 'pt-BR')
+  );
+}
+/** Heróis do menor requisito/custo ao maior; o padrão continua primeiro. */
+export const HERO_DEFS = Object.freeze([...HERO_DEFS_BY_VALUE].sort(compareHeroesByValue));
 export const HERO_IDS = Object.freeze(HERO_DEFS.map((h) => h.id));
 export const DEFAULT_HERO_ID = HERO_DEFS[0].id;
 export function heroDef(heroId) {
@@ -447,6 +456,11 @@ export const TALENTS = Object.freeze([
   },
 ]);
 export const TALENT_IDS = Object.freeze(TALENTS.map((t) => t.id));
+export function compareTalentsByCost(a, b) {
+  return a.cost - b.cost || a.tier - b.tier || a.name.localeCompare(b.name, 'pt-BR');
+}
+/** Exibição dos talentos por valor, sem alterar pré-requisitos dos ramos. */
+export const TALENTS_BY_COST = Object.freeze([...TALENTS].sort(compareTalentsByCost));
 
 export const COSMETICS = Object.freeze([
   {
@@ -455,6 +469,7 @@ export const COSMETICS = Object.freeze([
     name: 'Chapéu de Couro',
     icon: '🤠',
     achievementId: 'primeira-vitoria',
+    progressionValue: 1,
     color: 0x8a4e18,
   },
   {
@@ -463,6 +478,7 @@ export const COSMETICS = Object.freeze([
     name: 'Chapéu Dourado',
     icon: '👑',
     achievementId: 'nivel-50',
+    progressionValue: 3,
     color: 0xd49b1a,
   },
   {
@@ -471,6 +487,7 @@ export const COSMETICS = Object.freeze([
     name: 'Chapéu da Noite',
     icon: '🌙',
     achievementId: 'desafio-vitoria',
+    progressionValue: 2,
     color: 0x2b2d5c,
   },
   {
@@ -479,6 +496,7 @@ export const COSMETICS = Object.freeze([
     name: 'Chapéu do Rei',
     icon: '⭐',
     achievementId: 'nivel-100',
+    progressionValue: 4,
     color: 0x7a1f1f,
   },
   {
@@ -487,6 +505,7 @@ export const COSMETICS = Object.freeze([
     name: 'Gibão da Caatinga',
     icon: '🌵',
     achievementId: 'abates-1000',
+    progressionValue: 1,
     color: 0x4e7a2e,
   },
   {
@@ -495,6 +514,7 @@ export const COSMETICS = Object.freeze([
     name: 'Gibão de Festa',
     icon: '🎉',
     achievementId: 'bando-dez',
+    progressionValue: 2,
     color: 0xc23a6b,
   },
   {
@@ -503,6 +523,7 @@ export const COSMETICS = Object.freeze([
     name: 'Gibão do Bando Coop',
     icon: '👥',
     achievementId: 'coop-vitoria',
+    progressionValue: 3,
     color: 0x2e6ea8,
   },
   {
@@ -511,10 +532,21 @@ export const COSMETICS = Object.freeze([
     name: 'Gibão Lendário',
     icon: '🏆',
     achievementId: 'estrelas-300',
+    progressionValue: 4,
     color: 0x5e2440,
   },
 ]);
 export const COSMETIC_IDS = Object.freeze(COSMETICS.map((c) => c.id));
+const COSMETIC_KIND_ORDER = { hat: 0, skin: 1 };
+export function compareCosmeticsByValue(a, b) {
+  return (
+    COSMETIC_KIND_ORDER[a.kind] - COSMETIC_KIND_ORDER[b.kind] ||
+    a.progressionValue - b.progressionValue ||
+    a.name.localeCompare(b.name, 'pt-BR')
+  );
+}
+/** Chapéus e skins agrupados, cada grupo do desbloqueio mais cedo ao mais raro. */
+export const COSMETICS_BY_VALUE = Object.freeze([...COSMETICS].sort(compareCosmeticsByValue));
 
 export function emptyProgressionState() {
   return {
