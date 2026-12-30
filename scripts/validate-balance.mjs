@@ -8,7 +8,7 @@ import {
 import { TOWER_DEFS } from '../src/entities/Tower.js';
 
 /**
- * Validador automatizado dos 100 níveis × 10 ondas (1.000 ondas) — TASK-06.3.
+ * Validador automatizado dos 120 níveis × 10 ondas (1.200 ondas) — TASK-06.3.
  * Garante ausência de NaN, rotas íntegras, chefes/modificadores nos marcos exatos
  * e relação saudável entre HP total da onda e orçamento/DPS esperado do nível 1 ao 100.
  */
@@ -19,7 +19,7 @@ let prevHpMult = 0;
 
 const summaryRows = [];
 
-for (let level = 1; level <= 100; level++) {
+for (let level = 1; level <= 120; level++) {
   const cfg = generateLevelConfig(level);
   const waves = generateWavesForLevel(level, cfg.routes.length);
 
@@ -94,10 +94,10 @@ assert.equal(computeStars(12, 20), 2);
 assert.equal(computeStars(4, 20), 1);
 assert.equal(computeStars(0, 20), 0);
 
-assert.equal(totalWavesChecked, 1000);
-assert.equal(regionalBossesCount, 10);
+assert.equal(totalWavesChecked, 1200);
+assert.equal(regionalBossesCount, 12);
 
 console.log(
-  `✓ Campanha validada com sucesso: 100 níveis × 10 ondas = ${totalWavesChecked} ondas (${totalEnemiesAcrossCampaign.toLocaleString('pt-BR')} inimigos no total, ${regionalBossesCount} Chefes de Região).`
+  `✓ Campanha validada com sucesso: 120 níveis × 10 ondas = ${totalWavesChecked} ondas (${totalEnemiesAcrossCampaign.toLocaleString('pt-BR')} inimigos no total, ${regionalBossesCount} Chefes de Região).`
 );
 console.table(summaryRows);
