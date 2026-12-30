@@ -41,33 +41,48 @@ export class TowerMenu {
 
   _attachDrag(btn, startPlacing, canDrag = () => true) {
     let drag = null;
-    btn.addEventListener('pointerdown', (e) => {
-      if (e.button !== undefined && e.button !== 0) return;
-      if (!canDrag()) return;
-      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, active: false, ghost: null };
-    });
-    btn.addEventListener('pointermove', (e) => {
+
+    const move = (e) => {
       if (!drag || e.pointerId !== drag.id) return;
       if (!drag.active && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 12) return;
       if (!drag.active) {
         drag.active = true;
-        btn.setPointerCapture?.(e.pointerId);
+        try {
+          btn.setPointerCapture?.(e.pointerId);
+        } catch {
+          // Captura é só reforço: os listeners na janela concluem o arraste.
+        }
         startPlacing();
+        const rect = btn.getBoundingClientRect();
         drag.ghost = btn.cloneNode(true);
         drag.ghost.className = 'tower-card drag-ghost';
+        drag.ghost.setAttribute('aria-hidden', 'true');
+        drag.ghost.tabIndex = -1;
+        // O clone sai do dock e vai para o body. Sem travar as medidas aqui,
+        // regras responsivas como `.tower-card { width: 100% }` fazem a carta
+        // ocupar a largura inteira da tela (faixa clara do bug reportado).
+        drag.ghost.style.width = `${Math.min(Math.max(rect.width, 118), 184)}px`;
+        drag.ghost.style.height = `${Math.max(rect.height, 52)}px`;
+        drag.ghost.style.left = `${e.clientX}px`;
+        drag.ghost.style.top = `${e.clientY}px`;
         document.body.appendChild(drag.ghost);
       }
       e.preventDefault();
       drag.ghost.style.left = `${e.clientX}px`;
       drag.ghost.style.top = `${e.clientY}px`;
       this.placementSystem.previewAtClient(e.clientX, e.clientY);
-    });
+    };
+
     const finish = (e, cancelled = false) => {
-      if (!drag || e.pointerId !== drag.id) return;
-      const wasActive = drag.active;
-      drag.ghost?.remove();
+      if (!drag || (e.pointerId !== undefined && e.pointerId !== drag.id)) return;
+      const current = drag;
       drag = null;
-      if (!wasActive) return;
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', finish);
+      window.removeEventListener('pointercancel', cancel);
+      window.removeEventListener('blur', cancel);
+      current.ghost?.remove();
+      if (!current.active) return;
       btn.dataset.draggedAt = String(Date.now());
       const rect = this.canvas.getBoundingClientRect();
       const overCanvas =
@@ -79,8 +94,23 @@ export class TowerMenu {
       else this.placementSystem.cancelPlacing();
       this.refreshDock();
     };
-    btn.addEventListener('pointerup', (e) => finish(e));
-    btn.addEventListener('pointercancel', (e) => finish(e, true));
+    const cancel = (e) => finish(e, true);
+
+    btn.addEventListener('pointerdown', (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      if (!canDrag()) return;
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, active: false, ghost: null };
+      // Na janela, não só no botão: se o dock re-renderizar no meio do
+      // arraste (ex.: Réis mudando), o fantasma ainda é removido ao soltar.
+      window.addEventListener('pointermove', move, { passive: false });
+      window.addEventListener('pointerup', finish);
+      window.addEventListener('pointercancel', cancel);
+      window.addEventListener('blur', cancel);
+    });
+    btn.addEventListener('dragstart', (e) => e.preventDefault());
+    btn.addEventListener('contextmenu', (e) => {
+      if (drag?.active) e.preventDefault();
+    });
   }
 
   _wasDragged(btn) {
