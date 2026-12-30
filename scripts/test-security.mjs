@@ -109,9 +109,19 @@ assert.deepEqual(cheat.settings, {
   defaultSpeed: 1,
   muted: false,
   music: true,
+  musicVolume: 0.8,
+  sfxVolume: 0.9,
+  freePlayUnlocked: false,
+  tutorialDone: false,
   menusHidden: false,
   dailyCardMinimized: false,
-  freePlayUnlocked: false,
+  textScale: 'normal',
+  highContrast: false,
+  colorblind: false,
+  reduceMotion: false,
+  vibration: true,
+  qualityMode: 'auto',
+  settingsUpdatedAt: 0,
 });
 assert.ok(cheat.totalKills <= 5_000_000);
 
