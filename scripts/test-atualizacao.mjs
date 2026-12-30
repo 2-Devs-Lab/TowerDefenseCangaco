@@ -151,15 +151,25 @@ for (const script of ['desktop:mac', 'desktop:steam:mac', 'desktop:publish:mac']
   assert.match(pkg.scripts[script], /--mac --arm64/);
   assert.doesNotMatch(pkg.scripts[script], /--x64/);
 }
-const workflow = read('.github/workflows/desktop-builds.yml');
-assert.match(workflow, /contents: write/);
-assert.match(workflow, /latest-mac\.yml/);
-assert.match(workflow, /action-gh-release/);
-assert.match(workflow, /macOS arm64 \(Apple Silicon M1\+\)/);
-assert.match(workflow, /package\.json/);
+const desktopWorkflow = read('.github/workflows/desktop-builds.yml');
+assert.match(desktopWorkflow, /contents: write/);
+assert.match(desktopWorkflow, /latest-mac\.yml/);
+assert.match(desktopWorkflow, /action-gh-release/);
+assert.match(desktopWorkflow, /macOS arm64 \(Apple Silicon M1\+\)/);
+assert.match(desktopWorkflow, /package\.json/);
 assert.match(read('desktop/main.cjs'), /updater\.scheduleCheck\(\)/);
 assert.match(read('desktop/preload.cjs'), /onUpdateStatus/);
 assert.match(read('src/main.js'), /installDesktopUpdateNotifications/);
 assert.match(read('docs/STEAM_E_PLATAFORMAS.md'), /notarização/);
 
 console.log('✅ Atualização automática: GitHub Releases, aviso, reinício e workflow OK');
+
+// Empacotamento manual/CI nunca publica (sem GH_TOKEN); publicação só na
+// release por tag, pelo job release do workflow.
+for (const [name, cmd] of Object.entries(pkg.scripts)) {
+  if (name.startsWith('desktop:') && !name.startsWith('desktop:publish:') && name !== 'desktop:dev') {
+    assert.match(cmd, /--publish never/, `${name} precisa de --publish never`);
+  }
+}
+assert.match(desktopWorkflow, /release:[\s\S]*if: startsWith\(github\.ref, 'refs\/tags\/v'\)/);
+assert.doesNotMatch(desktopWorkflow, /GH_TOKEN/);
