@@ -1,4 +1,5 @@
 import { COOP_MAX_PLAYERS, COOP_QUICK_CHAT, coopMapSpec } from '../core/Coop.js';
+import { COOP_EMOTES, COOP_PING_KINDS } from '../core/Expansion.js';
 
 /**
  * Painel coop (issue #90): criar/entrar em sala por código, sala de
@@ -13,16 +14,23 @@ export class CoopPanel {
     this.meId = null;
     this.chatLog = [];
     this.visible = false;
+    this.publicRooms = [];
+    this.weeklyRanking = [];
+    this.pingKind = 'defender';
   }
 
   show() {
     this.visible = true;
+    this.callbacks.onRefreshLobby?.();
     this.el?.classList.remove('hidden');
     this.render();
   }
 
   hide() {
     this.visible = false;
+    this.publicRooms = [];
+    this.weeklyRanking = [];
+    this.pingKind = 'defender';
     this.el?.classList.add('hidden');
   }
 
@@ -37,6 +45,11 @@ export class CoopPanel {
     this._renderBattleBar();
   }
 
+  setLobbyData({ rooms = [], ranking = [] } = {}) {
+    this.publicRooms = rooms;
+    this.weeklyRanking = ranking;
+    if (this.visible && !this.room) this.render();
+  }
   pushChat(event) {
     this.chatLog.push(event);
     this.chatLog = this.chatLog.slice(-30);
@@ -60,7 +73,27 @@ export class CoopPanel {
           </div>
           <p class="coop-note">Jogue com até ${COOP_MAX_PLAYERS} pessoas no mesmo mapa maior, com metade das vidas e horda mais forte. Só quem está logado cria ou entra na sala.</p>
           <div class="coop-actions">
-            <button type="button" class="cordel-btn primary" data-coop-create>➕ Criar sala</button>
+            <button type="button" class="cordel-btn primary" data-coop-create>➕ Criar sala pública</button>
+            <button type="button" class="cordel-btn" data-coop-create-private>🔒 Criar privada</button>
+            <button type="button" class="cordel-btn" data-coop-refresh>↻ Salas abertas</button>
+          </div>
+          <div class="coop-public" aria-label="Salas públicas abertas">
+            <h3>🌐 Salas abertas</h3>
+            ${this.publicRooms.length ? this.publicRooms.map((r) => `<div class="coop-public-row"><span><b>${escapeHtml(r.code)}</b> · nível ${r.level} · ${escapeHtml(r.host)} · ${r.players}/${r.maxPlayers}</span><button type="button" class="cordel-btn gold" data-coop-join-public="${escapeHtml(r.code)}">Entrar</button></div>`).join('') : '<p class="coop-note">Nenhuma sala pública aguardando agora. Crie a primeira!</p>'}
+          </div>
+          <div class="coop-public" aria-label="Ranking semanal coop">
+            <h3>🏆 Ranking coop da semana</h3>
+            ${
+              this.weeklyRanking.length
+                ? this.weeklyRanking
+                    .slice(0, 5)
+                    .map(
+                      (r) =>
+                        `<div class="coop-public-row"><span>${r.rank}º ${escapeHtml(r.host_username)} · nível ${r.level} · ${r.player_count} jogadores</span><b>${r.score} pts</b></div>`
+                    )
+                    .join('')
+                : '<p class="coop-note">Vençam uma sala coop para entrar no ranking da semana.</p>'
+            }
           </div>
           <form class="coop-join" data-coop-join-form>
             <label for="coop-code-input">Código da sala</label>
@@ -118,6 +151,7 @@ export class CoopPanel {
               : `<b>${room.level}</b>`
           }
         </div>
+        <p class="coop-note">${room.isPublic === false ? '🔒 Sala privada (só por código/link)' : '🌐 Sala pública (aparece no lobby)'} ${isHost && room.phase === 'waiting' ? `<button type="button" class="cordel-btn" data-coop-visibility>${room.isPublic === false ? 'Tornar pública' : 'Tornar privada'}</button>` : ''}</p>
         <ul class="coop-players">${players}</ul>
         <div class="coop-actions">
           ${
@@ -139,7 +173,18 @@ export class CoopPanel {
     this.el.querySelector('[data-coop-close]')?.addEventListener('click', () => this.hide());
     this.el
       .querySelector('[data-coop-create]')
-      ?.addEventListener('click', () => this.callbacks.onCreate?.());
+      ?.addEventListener('click', () => this.callbacks.onCreate?.(true));
+    this.el
+      .querySelector('[data-coop-create-private]')
+      ?.addEventListener('click', () => this.callbacks.onCreate?.(false));
+    this.el
+      .querySelector('[data-coop-refresh]')
+      ?.addEventListener('click', () => this.callbacks.onRefreshLobby?.());
+    this.el
+      .querySelectorAll('[data-coop-join-public]')
+      .forEach((b) =>
+        b.addEventListener('click', () => this.callbacks.onJoin?.(b.dataset.coopJoinPublic))
+      );
     this.el.querySelector('[data-coop-join-form]')?.addEventListener('submit', (e) => {
       e.preventDefault();
       const code = new FormData(e.target).get('code');
@@ -154,11 +199,12 @@ export class CoopPanel {
     on('[data-coop-ready]', () => this.callbacks.onReady?.());
     on('[data-coop-start]', () => this.callbacks.onStart?.());
     on('[data-coop-leave]', () => this.callbacks.onLeave?.());
+    on('[data-coop-visibility]', () => this.callbacks.onSetPublic?.(this.room.isPublic === false));
     on('[data-coop-level-down]', () =>
       this.callbacks.onSetLevel?.(Math.max(1, this.room.level - 1))
     );
     on('[data-coop-level-up]', () =>
-      this.callbacks.onSetLevel?.(Math.min(100, this.room.level + 1))
+      this.callbacks.onSetLevel?.(Math.min(120, this.room.level + 1))
     );
     this.el
       .querySelectorAll('[data-coop-phrase]')
@@ -187,12 +233,26 @@ export class CoopPanel {
     bar.innerHTML = `
       <span class="coop-battle-info">👥 ${room.code} · ${room.players.length} no bando · ❤️ ${room.lives}/${room.maxLives}</span>
       ${last ? `<span class="coop-battle-chat"><b>${escapeHtml(last.username)}:</b> ${escapeHtml(last.text)}</span>` : ''}
+      <span class="coop-battle-phrases">${COOP_EMOTES.map((e) => `<button type="button" class="cordel-btn coop-phrase" data-coop-emote="${e.id}" title="${e.text}">${e.icon}</button>`).join('')}
+      ${COOP_PING_KINDS.map((e) => `<button type="button" class="cordel-btn coop-phrase ${this.pingKind === e.id ? 'primary' : ''}" data-coop-ping-kind="${e.id}" title="Marcar no mapa: ${e.text} (clique no mapa)">${e.icon}</button>`).join('')}</span>
       <span class="coop-battle-phrases">${COOP_QUICK_CHAT.slice(0, 5)
         .map(
           (p) =>
             `<button type="button" class="cordel-btn coop-phrase" data-coop-phrase="${p.id}" title="${p.text}">${p.text.split(' ')[0]}</button>`
         )
         .join('')}</span>`;
+    bar
+      .querySelectorAll('[data-coop-emote]')
+      .forEach((b) =>
+        b.addEventListener('click', () => this.callbacks.onEmote?.(b.dataset.coopEmote))
+      );
+    bar.querySelectorAll('[data-coop-ping-kind]').forEach((b) =>
+      b.addEventListener('click', () => {
+        this.pingKind = b.dataset.coopPingKind;
+        this.callbacks.onPingKind?.(this.pingKind);
+        this._renderBattleBar();
+      })
+    );
     bar
       .querySelectorAll('[data-coop-phrase]')
       .forEach((btn) =>
