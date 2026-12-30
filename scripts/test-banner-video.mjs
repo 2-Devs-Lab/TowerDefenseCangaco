@@ -27,8 +27,24 @@ assert.match(css, /@media \(prefers-reduced-motion: reduce\) \{\s*\.camp-banner-
 
 // Servidor entrega o asset do dist com Range e CSP liberando mídia própria.
 const server = read('server.mjs');
-assert.match(server, /'\/banner-cangaceiros-fogueira\.mp4': 'video\/mp4'/);
-assert.match(server, /'\/banner-cangaceiros-fogueira\.jpg': 'image\/jpeg'/);
+assert.match(server, /'\/banner-cangaceiros-fogueira\.mp4': \{/);
+assert.match(server, /contentType: 'video\/mp4'/);
+assert.match(
+  server,
+  /filePath: path\.join\(__dirname, 'dist', 'banner-cangaceiros-fogueira\.mp4'\)/,
+);
+assert.match(server, /'\/banner-cangaceiros-fogueira\.jpg': \{/);
+assert.match(server, /contentType: 'image\/jpeg'/);
+assert.match(
+  server,
+  /filePath: path\.join\(__dirname, 'dist', 'banner-cangaceiros-fogueira\.jpg'\)/,
+);
+// CodeQL (path expression): nenhum dado da requisição monta caminho.
+assert.ok(
+  !/path\.join\([^)]*pathname/.test(server),
+  'caminho do asset não usa pathname da requisição',
+);
+assert.match(server, /const \{ contentType, filePath \} = STATIC_ASSETS\[pathname\];/);
 assert.match(server, /Accept-Ranges': 'bytes'/, 'streaming com Range');
 assert.match(server, /writeHead\(206/, 'resposta parcial 206');
 assert.match(server, /media-src 'self'/, 'CSP libera o vídeo da própria origem');
