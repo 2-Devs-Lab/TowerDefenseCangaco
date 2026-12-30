@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { TOWER_LIST } from '../entities/Tower.js';
 import { projectWorldToScreen, clamp } from '../utils/MathUtils.js';
+import { ABILITY_DEFS } from '../core/Expansion.js';
 
 const TARGET_LABELS = {
   first: 'Alvo: Primeiro',
@@ -216,6 +217,13 @@ export class TowerMenu {
         ${t.def.maxPerMatch ? `<div>👑 Herói<br><b>único na partida</b></div>` : ''}
       </div>
       <div class="inspector-actions">
+        ${(() => {
+          const a = ABILITY_DEFS[t.typeId];
+          const cd = this.callbacks.getAbilityCooldown?.(t) || 0;
+          return a
+            ? `<button class="cordel-btn gold" id="ins-ability" ${cd > 0 ? 'disabled' : ''} title="${a.description}">${a.icon} ${a.name}${cd > 0 ? ` (${Math.ceil(cd)}s)` : ' — usar!'}</button><small>${a.description}</small>`
+            : '';
+        })()}
         ${actionHtml}
         <div class="inspector-footer">
           <button class="cordel-btn" id="ins-target">${TARGET_LABELS[t.targetMode]}</button>
@@ -242,6 +250,10 @@ export class TowerMenu {
     });
     this.inspectorEl.querySelector('#ins-overcharge')?.addEventListener('click', () => {
       this.callbacks.onOverchargeTower?.(t);
+      this._renderInspector();
+    });
+    this.inspectorEl.querySelector('#ins-ability')?.addEventListener('click', () => {
+      this.callbacks.onUseAbility?.(t);
       this._renderInspector();
     });
     this.inspectorEl.querySelector('#ins-target')?.addEventListener('click', () => {

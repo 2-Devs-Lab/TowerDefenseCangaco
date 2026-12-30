@@ -3,6 +3,7 @@ import { computeEnemyStats, getWaveCompletionBonus } from './BalanceCurves.js';
 import { getModifierForLevel, getRegionalBossConfig } from './Modifiers.js';
 import { getBiomeForLevel } from '../scene/BiomeConfig.js';
 import { getBiomeGameplay } from '../core/Depth.js';
+import { bossProfile } from '../core/Expansion.js';
 
 /**
  * Gera deterministicamente todas as 10 ondas de um nível (1..100),
@@ -24,7 +25,7 @@ export function generateWavesForLevel(level, routeCount = 1, options = {}) {
   const intervalMultiplier = Number.isFinite(options.intervalMultiplier)
     ? options.intervalMultiplier
     : 1;
-  const L = Math.max(1, Math.min(100, Math.round(level)));
+  const L = Math.max(1, Math.min(120, Math.round(level)));
   const modifier = getModifierForLevel(L);
   const regionalBoss = getRegionalBossConfig(L);
   const biomeGameplay = getBiomeGameplay(getBiomeForLevel(L).id);
@@ -126,7 +127,7 @@ export function generateWavesForLevel(level, routeCount = 1, options = {}) {
       // Mini-chefe: Chefe de Bando + escolta
       pushGroup('cabra', Math.round(baseCount * 0.45), baseInterval * 0.85, 0);
       pushGroup('chefe_bando', 1, 1.0, 1.0, {
-        bossTitle: `Chefe de Bando · Nível ${L}`,
+        bossTitle: bossProfile({ level: L, wave: 5 }).name,
       });
       pushGroup('rifle', Math.max(4, Math.round(baseCount * 0.38)), baseInterval * 1.05, 0.8);
       pushCarts(1.4);
@@ -147,7 +148,9 @@ export function generateWavesForLevel(level, routeCount = 1, options = {}) {
       pushGroup('coiteiro', Math.round(baseCount * 0.55), baseInterval * 0.58, 0);
       pushGroup('rifle', Math.round(baseCount * 0.48), baseInterval * 0.92, 0.6);
       if (L >= 15 && prng.chance(0.85)) {
-        pushGroup('chefe_bando', 1, 1.0, 1.0, { bossTitle: 'Subchefe de Bando' });
+        pushGroup('chefe_bando', 1, 1.0, 1.0, {
+          bossTitle: bossProfile({ level: L, wave: 8 }).name,
+        });
       }
       pushCarts(1.0);
     } else if (wave === 9) {
@@ -176,17 +179,19 @@ export function generateWavesForLevel(level, routeCount = 1, options = {}) {
       pushGroup('coiteiro', Math.max(4, Math.round(baseCount * 0.34)), baseInterval * 0.65, 0.5);
       if (regionalBoss) {
         pushGroup('chefe_regiao', 1, 1.2, 1.2, {
-          bossTitle: regionalBoss.title,
+          bossTitle: `${bossProfile({ level: L, wave: 10, typeId: 'chefe_regiao' }).name}, ${regionalBoss.title}`,
           ability: regionalBoss.ability,
         });
         // A partir do nível 50, Chefe de Região vem com 1 Chefe de Bando de guarda-costas
         if (L >= 40) {
-          pushGroup('chefe_bando', 1, 1.5, 1.8, { bossTitle: 'Guarda-Costas do Bando' });
+          pushGroup('chefe_bando', 1, 1.5, 1.8, {
+            bossTitle: bossProfile({ level: L, wave: 9 }).name,
+          });
         }
       } else {
         const bossCount = L >= 45 ? 2 : 1;
         pushGroup('chefe_bando', bossCount, 2.2, 1.1, {
-          bossTitle: `Grande Chefe do Nível ${L}`,
+          bossTitle: bossProfile({ level: L, wave: 10 }).name,
         });
       }
       pushGroup('cabra', Math.round(baseCount * 0.5), baseInterval * 0.72, 1.0);

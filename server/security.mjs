@@ -18,6 +18,7 @@ import {
   normalizeKillsSpent,
   normalizePurchasedCharacters,
 } from '../src/core/CharacterUnlocks.js';
+import { normalizeProgressionState } from '../src/core/Expansion.js';
 
 export const LIMITS = Object.freeze({
   credits: 50_000,
@@ -60,7 +61,8 @@ export function sanitizeStarsByLevel(input) {
   const out = {};
   if (!isPlainObject(input)) return out;
   for (const [key, value] of Object.entries(input)) {
-    if (!/^(100|[1-9][0-9]?)$/.test(key)) continue;
+    const lvl = Number(key);
+    if (!Number.isInteger(lvl) || lvl < 1 || lvl > 120) continue;
     const stars = clampInt(value, 0, 3, 0);
     if (stars > 0) out[key] = stars;
   }
@@ -136,6 +138,9 @@ export function sanitizeSettings(input) {
  * Valores absurdos são cortados, nunca confiados como estão.
  */
 /** Retenção: datas sem futuro, semana atual, tetos de score/métricas. */
+export function sanitizeProgression(input, achievements) {
+  return normalizeProgressionState(input, achievements?.unlocked || null);
+}
 export function sanitizeRetention(input) {
   return normalizeRetentionState(input);
 }
@@ -153,15 +158,16 @@ export function sanitizeProgressInput(body = {}) {
 
   // Consistência mínima: só dá para ter desbloqueado até um nível além do
   // maior nível com estrela (ou o nível 1, no começo do jogo).
-  const maxUnlocked = Math.min(100, maxStarredLevel + 1);
-  const unlockedLevel = Math.min(clampInt(raw.unlockedLevel, 1, 100, 1), maxUnlocked);
-  const currentLevel = Math.min(clampInt(raw.currentLevel, 1, 100, 1), unlockedLevel);
+  const maxUnlocked = Math.min(120, maxStarredLevel + 1);
+  const unlockedLevel = Math.min(clampInt(raw.unlockedLevel, 1, 120, 1), maxUnlocked);
+  const currentLevel = Math.min(clampInt(raw.currentLevel, 1, 120, 1), unlockedLevel);
 
+  const achievements = sanitizeAchievements(raw.achievements);
   return {
     unlockedLevel,
     currentLevel,
     credits: clampInt(raw.credits, 0, LIMITS.credits, 0),
-    totalStars: Math.min(300, totalStars),
+    totalStars: Math.min(360, totalStars),
     totalKills: clampInt(raw.stats?.totalKills, 0, LIMITS.totalKills, 0),
     // Abates gastos liberando personagens: nunca acima do total histórico,
     // senão o saldo gastável ficaria negativo/inventado.
@@ -174,7 +180,8 @@ export function sanitizeProgressInput(body = {}) {
     starsByLevel,
     shopUnlocks: sanitizeShopUnlocks(raw.shopUnlocks),
     settings: sanitizeSettings(raw.settings),
-    achievements: sanitizeAchievements(raw.achievements),
+    achievements,
+    progression: normalizeProgressionState(raw.progression, achievements.unlocked),
     powerStock: sanitizePowerStock(raw.powerStock),
     endlessRecord: sanitizeEndlessRecord(raw.endlessRecord),
     retention: sanitizeRetention(raw.retention),
@@ -186,7 +193,7 @@ export function sanitizeMatchInput(body = {}) {
   const result = raw.result === 'victory' ? 'victory' : 'defeat';
   const wavesCleared = result === 'victory' ? 10 : clampInt(raw.wavesCleared, 0, 9, 0);
   return {
-    level: clampInt(raw.level, 1, 100, 1),
+    level: clampInt(raw.level, 1, 120, 1),
     result,
     wavesCleared,
     stars: result === 'victory' ? clampInt(raw.stars, 1, 3, 1) : 0,
@@ -265,7 +272,7 @@ export function sanitizeTelemetryInput(body = {}) {
   const raw = isPlainObject(body) ? body : {};
   if (!TELEMETRY_EVENTS.includes(raw.event)) return null;
   const level = Number(raw.level);
-  if (!Number.isInteger(level) || level < 1 || level > 100) return null;
+  if (!Number.isInteger(level) || level < 1 || level > 120) return null;
   return {
     event: raw.event,
     level,

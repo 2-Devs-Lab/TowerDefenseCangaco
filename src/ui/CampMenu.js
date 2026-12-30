@@ -1,6 +1,7 @@
 import { TOWER_LIST } from '../entities/Tower.js';
 import { POWER_LIST, POWER_STOCK_CAP } from '../core/Powers.js';
 import { generateLevelConfig, generateWavesForLevel } from '../campaign/index.js';
+import { COSMETICS, TALENTS, cosmeticUnlocked } from '../core/Expansion.js';
 
 /**
  * Acampamento (menu pré-nível): banner em vídeo dos cangaceiros em roda
@@ -138,6 +139,21 @@ export class CampMenu {
       </div>`;
     }).join('');
 
+    const progression = save.getProgression();
+    const talentCards = TALENTS.map((t) => {
+      const owned = progression.talents.includes(t.id);
+      const lockedByReq = t.requires && !progression.talents.includes(t.requires);
+      const canBuy = !owned && !lockedByReq && save.getCredits() >= t.cost;
+      return `<div class="camp-power"><div class="camp-power-head"><span>${t.icon}</span> <b>${t.name}</b><span class="camp-power-stock">${t.branch} ${t.tier}</span></div><p>${t.description}</p><button type="button" class="cordel-btn ${canBuy ? 'gold' : ''}" data-buy-talent="${t.id}" ${canBuy ? '' : 'disabled'}>${owned ? '✅ Aprendido' : lockedByReq ? '🔒 Requer anterior' : `Aprender · 🎖️ ${t.cost}`}</button></div>`;
+    }).join('');
+    const cosmeticCards = COSMETICS.map((c) => {
+      const unlockedCosmetic = cosmeticUnlocked(c, save.data.achievements.unlocked);
+      const equipped =
+        progression.cosmetics.equippedHat === c.id || progression.cosmetics.equippedSkin === c.id;
+      return `<div class="camp-power"><div class="camp-power-head"><span>${c.icon}</span> <b>${c.name}</b><span class="camp-power-stock">${c.kind === 'hat' ? 'Chapéu' : 'Skin'}</span></div><p>${unlockedCosmetic ? 'Liberado por conquista.' : '🔒 Vença a conquista correspondente para liberar.'}</p><button type="button" class="cordel-btn ${equipped ? 'primary' : unlockedCosmetic ? 'gold' : ''}" data-equip-cosmetic="${c.id}" ${unlockedCosmetic ? '' : 'disabled'}>${equipped ? '✅ Equipado' : 'Equipar no bando'}</button></div>`;
+    }).join('');
+    const progressionSection = `<section class="cordel-panel camp-section" aria-label="Talentos e coleção"><h2>🌳 Árvore de Talentos</h2><p class="camp-level-meta">Bônus permanentes comprados com Créditos. Cada ramo exige o talento anterior.</p><div class="camp-powers">${talentCards}</div><h2>🎩 Coleção de Chapéus e Skins</h2><p class="camp-level-meta">Liberados por conquistas e equipados em todo o bando.</p><div class="camp-powers">${cosmeticCards}</div></section>`;
+
     this.el.innerHTML = `
       <div class="camp-scene" aria-hidden="true">
         <div class="camp-sun"></div>
@@ -174,7 +190,7 @@ export class CampMenu {
           <div class="camp-wallet">
             <span class="stat-chip credits">🎖️ ${save.getCredits()} Créditos</span>
             <span class="stat-chip">💀 ${save.getKillBalance().toLocaleString('pt-BR')} abates p/ liberar</span>
-            <span class="stat-chip">⭐ ${save.getTotalStars()}/300</span>
+            <span class="stat-chip">⭐ ${save.getTotalStars()}/360</span>
             <span class="stat-chip">🏅 ${save.getAchievements().unlockedCount} conquistas</span>
             ${save.getEndlessRecord().bestWaves ? `<span class="stat-chip">♾️ Recorde sem limites: ${save.getEndlessRecord().bestWaves} ondas</span>` : ''}
             ${freePlay ? '<span class="stat-chip">🆓 Modo Livre</span>' : ''}
@@ -193,7 +209,7 @@ export class CampMenu {
           <div class="camp-level-nav">
             <button type="button" class="cordel-btn" data-camp-prev ${level <= 1 ? 'disabled' : ''} aria-label="Nível anterior">◀</button>
             <div class="camp-level-info">
-              <div class="camp-level-name">Nível ${level}/100 · ${cfg.title}</div>
+              <div class="camp-level-name">Nível ${level}/120${level > 100 ? ' · Capítulo 2' : ''} · ${cfg.title}</div>
               <div class="camp-level-meta">${cfg.biome.name} · ${cfg.biomeGameplay.icon} ${cfg.biomeGameplay.name}${cfg.modifier ? ` · ${cfg.modifier.icon} ${cfg.modifier.name}` : ''} · ${'★'.repeat(stars)}${'☆'.repeat(3 - stars)}</div>
               <div class="camp-level-meta">${cfg.biomeGameplay.description}</div>
               <div class="camp-level-meta">🌊 10 ondas · 👥 ${enemies} inimigos${carts ? ` · 🐂 ${carts} carros de boi` : ''}${bosses ? ` · 💀 ${bosses} chefes` : ''}</div>
@@ -209,6 +225,7 @@ export class CampMenu {
         </section>
 
         ${retentionSection}
+        ${progressionSection}
 
         <section class="cordel-panel camp-section" aria-label="Personagens do bando">
           <h2>🤠 Bando (${TOWER_LIST.filter((d) => save.isTowerUnlocked(d)).length}/${TOWER_LIST.length} liberados)</h2>
@@ -297,6 +314,16 @@ export class CampMenu {
         if (this.callbacks.onClaimWeeklyMission?.(btn.dataset.claimMission)) this.render();
       });
     });
+    this.el.querySelectorAll('[data-buy-talent]').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        if (this.callbacks.onBuyTalent?.(btn.dataset.buyTalent)?.ok) this.render();
+      })
+    );
+    this.el.querySelectorAll('[data-equip-cosmetic]').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        if (this.callbacks.onEquipCosmetic?.(btn.dataset.equipCosmetic)?.ok) this.render();
+      })
+    );
     this.el.querySelectorAll('[data-buy-power]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (this.callbacks.onBuyPower?.(btn.dataset.buyPower)) this.render();
@@ -343,9 +370,9 @@ export class CampMenu {
     ctx.fillText('Lampião Defense', 540, 770);
     ctx.font = '800 42px system-ui, sans-serif';
     const lines = [
-      `⭐ ${save.getTotalStars()}/300 estrelas · 🏅 ${save.getAchievements().unlockedCount} conquistas`,
+      `⭐ ${save.getTotalStars()}/360 estrelas · 🏅 ${save.getAchievements().unlockedCount} conquistas`,
       `🎖️ ${save.getCredits().toLocaleString('pt-BR')} créditos · 🏆 ${save.getWeeklyScore().toLocaleString('pt-BR')} pts na semana`,
-      `🗺️ Nível liberado: ${save.getUnlockedLevel()}/100`,
+      `🗺️ Nível liberado: ${save.getUnlockedLevel()}/120`,
       '🌵 Acampamento do bando',
       window.location.origin,
     ];

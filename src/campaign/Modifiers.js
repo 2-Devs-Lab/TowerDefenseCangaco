@@ -114,7 +114,7 @@ const REGIONAL_BOSS_TITLES = [
 
 export function getRegionalBossConfig(level) {
   if (level % 10 !== 0) return null;
-  const idx = Math.max(0, Math.min(9, level / 10 - 1));
+  const idx = Math.max(0, level / 10 - 1) % REGIONAL_BOSS_TITLES.length;
   const ability = REGIONAL_BOSS_ABILITIES[idx % REGIONAL_BOSS_ABILITIES.length];
   return {
     title: REGIONAL_BOSS_TITLES[idx],

@@ -49,6 +49,15 @@ import {
   recordRetentionEvent,
   weeklyMissionStatus,
 } from '../core/Retention.js';
+import {
+  COSMETICS,
+  TALENTS,
+  cosmeticUnlocked,
+  emptyProgressionState,
+  mergeProgressionStates,
+  normalizeProgressionState,
+  talentBonuses,
+} from '../core/Expansion.js';
 
 const STORAGE_KEY = 'volante_sertao_save_v1';
 
@@ -90,6 +99,7 @@ const DEFAULT_SAVE = {
   powerStock: emptyPowerStock(),
   endlessRecord: normalizeEndlessRecord(null),
   retention: emptyRetentionState(),
+  progression: emptyProgressionState(),
 };
 
 /**
@@ -170,8 +180,18 @@ export class SaveManager {
       powerStock: normalizePowerStock(parsed?.powerStock),
       endlessRecord: normalizeEndlessRecord(parsed?.endlessRecord),
       retention: normalizeRetentionState(parsed?.retention),
+      progression: normalizeProgressionState(parsed?.progression),
     };
     merged.achievements = seedAchievementStatsFromSave(merged);
+    merged.progression = normalizeProgressionState(
+      merged.progression,
+      merged.achievements.unlocked
+    );
+    merged.unlockedLevel = Math.max(
+      1,
+      Math.min(120, Math.round(Number(merged.unlockedLevel) || 1))
+    );
+    merged.currentLevel = Math.max(1, Math.min(120, Math.round(Number(merged.currentLevel) || 1)));
     return merged;
   }
 
@@ -216,6 +236,7 @@ export class SaveManager {
       powerStock: mergePowerStocks(prev.powerStock, cloud.powerStock),
       endlessRecord: mergeEndlessRecords(prev.endlessRecord, cloud.endlessRecord),
       retention: mergeRetentionStates(prev.retention, cloud.retention),
+      progression: mergeProgressionStates(prev.progression, cloud.progression),
       stats: {
         totalKills: Math.max(prev.stats.totalKills, Number(cloud.stats?.totalKills) || 0),
         killsSpent: Math.max(prev.stats.killsSpent || 0, Number(cloud.stats?.killsSpent) || 0),
@@ -250,11 +271,15 @@ export class SaveManager {
       powerStock: normalizePowerStock(this.data.powerStock),
       endlessRecord: normalizeEndlessRecord(this.data.endlessRecord),
       retention: normalizeRetentionState(this.data.retention),
+      progression: normalizeProgressionState(
+        this.data.progression,
+        this.data.achievements.unlocked
+      ),
     };
   }
 
   getUnlockedLevel() {
-    return this.data.settings.freePlayUnlocked ? 100 : this.data.unlockedLevel;
+    return this.data.settings.freePlayUnlocked ? 120 : this.data.unlockedLevel;
   }
 
   getCredits() {
@@ -398,23 +423,25 @@ export class SaveManager {
 
   getShopBonusLives() {
     const rank = this.getVillageUpgradeRank('village_hp');
-    if (rank <= 0) return 0;
+    if (rank <= 0) return this.getTalentBonuses().bonusLives;
     const def = VILLAGE_SHOP_ITEMS.find((i) => i.id === 'village_hp');
-    return def?.ranks[rank - 1]?.value || 0;
+    return (def?.ranks[rank - 1]?.value || 0) + this.getTalentBonuses().bonusLives;
   }
 
   getShopBonusStartingReis() {
     const rank = this.getVillageUpgradeRank('starting_reis');
-    if (rank <= 0) return 0;
+    if (rank <= 0) return this.getTalentBonuses().startingReis;
     const def = VILLAGE_SHOP_ITEMS.find((i) => i.id === 'starting_reis');
-    return def?.ranks[rank - 1]?.value || 0;
+    return (def?.ranks[rank - 1]?.value || 0) + this.getTalentBonuses().startingReis;
   }
 
   getShopSellRefundRate() {
     const rank = this.getVillageUpgradeRank('sell_refund');
-    if (rank <= 0) return 0.7;
-    const def = VILLAGE_SHOP_ITEMS.find((i) => i.id === 'sell_refund');
-    return def?.ranks[rank - 1]?.value || 0.7;
+    const base =
+      rank <= 0
+        ? 0.7
+        : VILLAGE_SHOP_ITEMS.find((i) => i.id === 'sell_refund')?.ranks[rank - 1]?.value || 0.7;
+    return Math.min(0.95, base + this.getTalentBonuses().sellRefundBonus);
   }
 
   // --- Poderes consumíveis (issue #86) ---
@@ -558,6 +585,51 @@ export class SaveManager {
     this.data.retention = recordRetentionEvent(this.data.retention, event).state;
   }
 
+  getProgression() {
+    return normalizeProgressionState(this.data.progression, this.data.achievements.unlocked);
+  }
+  getTalentBonuses() {
+    return talentBonuses(this.getProgression());
+  }
+  buyTalent(talentId) {
+    const def = TALENTS.find((t) => t.id === talentId);
+    if (!def) return { ok: false, reason: 'unknown' };
+    const state = this.getProgression();
+    if (state.talents.includes(talentId)) return { ok: false, reason: 'owned' };
+    if (def.requires && !state.talents.includes(def.requires))
+      return { ok: false, reason: 'requires', requires: def.requires };
+    if (this.data.settings.freePlayUnlocked) return { ok: false, reason: 'free-play' };
+    if (this.data.credits < def.cost)
+      return { ok: false, reason: 'insufficient-credits', missing: def.cost - this.data.credits };
+    this.data.credits -= def.cost;
+    this.data.progression = normalizeProgressionState(
+      { ...state, talents: [...state.talents, talentId] },
+      this.data.achievements.unlocked
+    );
+    this.data.achievements.stats.shopPurchases += 1;
+    this._pendingAchievementToasts.push(...this.refreshAchievements());
+    this.save();
+    return { ok: true, talent: def, credits: this.data.credits };
+  }
+  equipCosmetic(cosmeticId) {
+    const state = this.getProgression();
+    if (!cosmeticId) {
+      this.data.progression = { ...state, cosmetics: { equippedHat: null, equippedSkin: null } };
+      this.save();
+      return { ok: true };
+    }
+    const def = COSMETICS.find((c) => c.id === cosmeticId);
+    if (!def || !cosmeticUnlocked(def, this.data.achievements.unlocked))
+      return { ok: false, reason: 'locked' };
+    const key = def.kind === 'hat' ? 'equippedHat' : 'equippedSkin';
+    this.data.progression = normalizeProgressionState(
+      { ...state, cosmetics: { ...state.cosmetics, [key]: cosmeticId } },
+      this.data.achievements.unlocked
+    );
+    this.save();
+    return { ok: true, cosmetic: def };
+  }
+
   recordVictory({
     level,
     stars,
@@ -576,10 +648,10 @@ export class SaveManager {
     if (stars > prevStars) {
       this.data.starsByLevel[key] = stars;
     }
-    if (level >= this.data.unlockedLevel && level < 100) {
+    if (level >= this.data.unlockedLevel && level < 120) {
       this.data.unlockedLevel = level + 1;
     }
-    this.data.currentLevel = Math.min(100, level + 1);
+    this.data.currentLevel = Math.min(120, level + 1);
     this.data.credits += creditsEarned;
     this.data.stats.totalKills += kills;
     this.data.stats.totalBossesDefeated += bossKills;
@@ -785,7 +857,7 @@ export class SaveManager {
   }
 
   setCurrentLevel(level) {
-    this.data.currentLevel = Math.max(1, Math.min(100, level));
+    this.data.currentLevel = Math.max(1, Math.min(120, level));
     this.save();
   }
 

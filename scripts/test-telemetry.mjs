@@ -15,7 +15,7 @@ assert.deepEqual(
 // Inválidos são rejeitados (sem vazar campo identificador).
 assert.equal(sanitizeTelemetryInput({ event: 'level_cheat', level: 1 }), null);
 assert.equal(sanitizeTelemetryInput({ event: 'level_start', level: 0 }), null);
-assert.equal(sanitizeTelemetryInput({ event: 'level_start', level: 101 }), null);
+assert.equal(sanitizeTelemetryInput({ event: 'level_start', level: 121 }), null);
 assert.equal(sanitizeTelemetryInput({ event: 'level_start', level: 1.5 }), null);
 assert.equal(sanitizeTelemetryInput(null), null);
 assert.equal(sanitizeTelemetryInput('level_start'), null);

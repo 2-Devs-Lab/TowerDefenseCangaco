@@ -2,6 +2,7 @@ import { Enemy } from '../entities/Enemy.js';
 import { GAME_PHASE } from '../core/GameState.js';
 import { computeStars } from '../campaign/BalanceCurves.js';
 import { generateEndlessWave } from '../core/EndlessMode.js';
+import { waveEventFor, waveEventExtraEnemies } from '../core/Expansion.js';
 
 /**
  * Gerenciador das 10 ondas de um nível:
@@ -126,6 +127,29 @@ export class WaveSystem {
         });
       }
     }
+    const waveEvent = this.endless
+      ? null
+      : waveEventFor({
+          seed: this.levelConfig?.seed || this.levelConfig?.level || 1,
+          level: this.levelConfig?.level || 1,
+          wave: waveDef.wave,
+        });
+    if (waveEvent?.id === 'emboscada') {
+      const base = waveDef.groups.find((g) => g.typeId === 'cabra') || waveDef.groups[0];
+      for (let i = 0; i < waveEventExtraEnemies(waveEvent); i++) {
+        queue.push({
+          coopUid: `w${waveDef.wave}s${this._spawnSeq++}`,
+          delay: 0.45,
+          typeId: 'cabra',
+          stats: base.stats,
+          routeMode: 'alternate',
+          bossTitle: null,
+          ability: null,
+          riderStats: null,
+        });
+      }
+    }
+    this.currentWaveEvent = waveEvent;
     this.spawnQueue.push(...queue);
     this.spawnTimer = 0.05;
 
@@ -135,7 +159,9 @@ export class WaveSystem {
       totalWaves: this.waves.length,
       hasBoss: waveDef.hasBoss,
       hasRegionalBoss: waveDef.hasRegionalBoss,
+      waveEvent,
     });
+    if (waveEvent) this.eventBus.emit('wave:event', { wave: waveDef.wave, event: waveEvent });
 
     if (waveDef.hasRegionalBoss) {
       this.eventBus.emit('ui:toast', {

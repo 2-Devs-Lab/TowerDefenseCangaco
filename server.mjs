@@ -22,6 +22,7 @@ import {
   sanitizePowerStock,
   sanitizeEndlessRecord,
   sanitizeRetention,
+  sanitizeProgression,
   sanitizeAchievements,
   sanitizeShopUnlocks,
   mergeShopUnlocks,
@@ -36,6 +37,7 @@ import { CoopService } from './server/coop.mjs';
 import { mergeAchievementStates } from './src/core/Achievements.js';
 import { mergeEndlessRecords } from './src/core/EndlessMode.js';
 import { currentWeekKey, mergeRetentionStates } from './src/core/Retention.js';
+import { mergeProgressionStates } from './src/core/Expansion.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8080);
@@ -168,6 +170,10 @@ function formatProgressRow(row) {
     powerStock: sanitizePowerStock(row.power_stock_json || {}),
     endlessRecord: sanitizeEndlessRecord(row.endless_record_json || {}),
     retention: sanitizeRetention(row.retention_json || {}),
+    progression: sanitizeProgression(
+      row.progression_json || {},
+      sanitizeAchievements(row.achievements_json || {})
+    ),
     stats: {
       totalKills: row.total_kills,
       killsSpent: row.kills_spent || 0,
@@ -330,8 +336,8 @@ async function handleApi(req, res, pathname) {
       const progRes = await query(
         `INSERT INTO user_progress (
           user_id, unlocked_level, current_level, credits, total_stars,
-          total_kills, kills_spent, total_bosses, levels_completed, stars_json, shop_unlocks_json, settings_json, achievements_json, achievements_count, power_stock_json, endless_record_json, retention_json
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12::jsonb,$13::jsonb,$14,$15::jsonb,$16::jsonb,$17::jsonb)
+          total_kills, kills_spent, total_bosses, levels_completed, stars_json, shop_unlocks_json, settings_json, achievements_json, achievements_count, power_stock_json, endless_record_json, retention_json, progression_json
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12::jsonb,$13::jsonb,$14,$15::jsonb,$16::jsonb,$17::jsonb,$18::jsonb)
         RETURNING *`,
         [
           user.id,
@@ -351,6 +357,7 @@ async function handleApi(req, res, pathname) {
           JSON.stringify(initial.powerStock),
           JSON.stringify(initial.endlessRecord),
           JSON.stringify(initial.retention),
+          JSON.stringify(initial.progression),
         ]
       );
 
@@ -439,7 +446,7 @@ async function handleApi(req, res, pathname) {
       const p = sanitizeProgressInput(await readBodyJson(req));
       // Conquistas nunca regridem: mescla com o que já está salvo.
       const existingProg = await query(
-        'SELECT achievements_json, shop_unlocks_json, endless_record_json, retention_json FROM user_progress WHERE user_id = $1',
+        'SELECT achievements_json, shop_unlocks_json, endless_record_json, retention_json, progression_json FROM user_progress WHERE user_id = $1',
         [claims.sub]
       );
       p.achievements = mergeAchievementStates(
@@ -451,6 +458,11 @@ async function handleApi(req, res, pathname) {
         p.endlessRecord
       );
       p.retention = mergeRetentionStates(existingProg.rows[0]?.retention_json || {}, p.retention);
+      p.progression = mergeProgressionStates(
+        existingProg.rows[0]?.progression_json || {},
+        p.progression,
+        p.achievements.unlocked
+      );
       // Personagens comprados e tiers da Armaria nunca somem por save velho.
       p.shopUnlocks = mergeShopUnlocks(
         existingProg.rows[0]?.shop_unlocks_json || {},
@@ -460,8 +472,8 @@ async function handleApi(req, res, pathname) {
       const updated = await query(
         `INSERT INTO user_progress (
           user_id, unlocked_level, current_level, credits, total_stars,
-          total_kills, kills_spent, total_bosses, levels_completed, stars_json, shop_unlocks_json, settings_json, achievements_json, achievements_count, power_stock_json, endless_record_json, retention_json, updated_at
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12::jsonb,$13::jsonb,$14,$15::jsonb,$16::jsonb,$17::jsonb, NOW())
+          total_kills, kills_spent, total_bosses, levels_completed, stars_json, shop_unlocks_json, settings_json, achievements_json, achievements_count, power_stock_json, endless_record_json, retention_json, progression_json, updated_at
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12::jsonb,$13::jsonb,$14,$15::jsonb,$16::jsonb,$17::jsonb,$18::jsonb, NOW())
         ON CONFLICT (user_id) DO UPDATE SET
           unlocked_level = GREATEST(user_progress.unlocked_level, EXCLUDED.unlocked_level),
           current_level = EXCLUDED.current_level,
@@ -479,6 +491,7 @@ async function handleApi(req, res, pathname) {
           power_stock_json = EXCLUDED.power_stock_json,
           endless_record_json = EXCLUDED.endless_record_json,
           retention_json = EXCLUDED.retention_json,
+          progression_json = EXCLUDED.progression_json,
           updated_at = NOW()
         RETURNING *`,
         [
@@ -499,6 +512,7 @@ async function handleApi(req, res, pathname) {
           JSON.stringify(p.powerStock),
           JSON.stringify(p.endlessRecord),
           JSON.stringify(p.retention),
+          JSON.stringify(p.progression),
         ]
       );
       return sendJson(res, 200, { progress: formatProgressRow(updated.rows[0]) });
@@ -566,12 +580,32 @@ async function handleApi(req, res, pathname) {
 
       if (pathname === '/api/coop/rooms' && method === 'POST') {
         const body = await readBodyJson(req, 4 * 1024);
-        const result = coopService.createRoom(user, { level: body.level }, ipKey);
+        const result = coopService.createRoom(
+          user,
+          { level: body.level, isPublic: body.isPublic !== false },
+          ipKey
+        );
         return sendJson(
           res,
           result.status,
           result.error ? { error: result.error } : { room: result.room }
         );
+      }
+
+      if (pathname === '/api/coop/rooms' && method === 'GET') {
+        return sendJson(res, 200, { rooms: coopService.listPublicRooms() });
+      }
+      if (pathname === '/api/coop/ranking/weekly' && method === 'GET') {
+        const weekKey = currentWeekKey();
+        if (!isDbReady()) return sendJson(res, 200, { weekKey, ranking: [] });
+        const rows = await query(
+          `SELECT ROW_NUMBER() OVER (ORDER BY score DESC, created_at ASC) AS rank,
+             room_code, host_username, players, player_count, level, stars, kills, score, created_at
+           FROM coop_weekly_results WHERE week_key = $1
+           ORDER BY score DESC, created_at ASC LIMIT 50`,
+          [weekKey]
+        );
+        return sendJson(res, 200, { weekKey, ranking: rows.rows });
       }
 
       const roomMatch = pathname.match(/^\/api\/coop\/rooms\/([^/]+)(\/(join|events|actions))?$/);

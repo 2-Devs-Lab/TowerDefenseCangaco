@@ -109,11 +109,11 @@ export function mergePowerStocks(a, b) {
 
 /** Dano de um poder no nível dado (escala suave com a campanha). */
 export function powerDamage(def, level = 1) {
-  const lvl = Math.max(1, Math.min(100, Math.round(Number(level) || 1)));
+  const lvl = Math.max(1, Math.min(120, Math.round(Number(level) || 1)));
   return Math.round((def.damageBase || 0) + (def.damagePerLevel || 0) * (lvl - 1));
 }
 
 export function powerBurnDps(def, level = 1) {
-  const lvl = Math.max(1, Math.min(100, Math.round(Number(level) || 1)));
+  const lvl = Math.max(1, Math.min(120, Math.round(Number(level) || 1)));
   return Math.round((def.burnDpsBase || 0) + (def.burnDpsPerLevel || 0) * (lvl - 1));
 }

@@ -120,10 +120,11 @@ export const ACHIEVEMENTS = Object.freeze([
     category: 'campanha',
     icon: '🏆',
     title: 'Sertão Salvo',
-    description: 'Conclua o nível 100 e encerre a campanha.',
+    description: 'Conclua o nível 100 e abra o Capítulo 2.',
     metric: 'highestLevelCleared',
     target: 100,
   },
+  { id:'nivel-120', category:'campanha', icon:'👑', title:'Última Fortaleza', description:'Conclua o nível 120 e feche o Capítulo 2.', metric:'highestLevelCleared', target:120 },
   {
     id: 'estrelas-30',
     category: 'campanha',
@@ -147,7 +148,7 @@ export const ACHIEVEMENTS = Object.freeze([
     category: 'campanha',
     icon: '✨',
     title: 'Lenda das Três Estrelas',
-    description: 'Conquiste as 300 estrelas da campanha.',
+    description: 'Acumule 300 estrelas na campanha.',
     metric: 'totalStars',
     target: 300,
   },
@@ -535,7 +536,7 @@ export function computeAchievementMetrics(save) {
   const clearedLevels = Object.entries(starsByLevel)
     .filter(([, stars]) => Number(stars) > 0)
     .map(([level]) => Number(level))
-    .filter((level) => Number.isInteger(level) && level >= 1 && level <= 100);
+    .filter((level) => Number.isInteger(level) && level >= 1 && level <= 120);
   const totalStars = Object.values(starsByLevel).reduce(
     (acc, stars) => acc + clampInt(stars, 0, 3),
     0

@@ -6,6 +6,7 @@ import {
 } from '../scene/ToonMaterials.js';
 import { getFaceTexture, getLeatherTexture } from '../scene/ProceduralTextures.js';
 import { ENEMY_COLORS, PALETTE, STATE_COLORS } from '../scene/Palette.js';
+import { bossPhaseForHp, bossProfile } from '../core/Expansion.js';
 
 let _nextEnemyId = 1;
 const _geomCache = new Map();
@@ -79,6 +80,9 @@ export class Enemy {
     this.maxShieldHp = 0;
     this.shieldTimer = 0;
     this.abilityCooldown = ability ? Math.max(3.5, ability.cooldown * 0.45) : 0;
+    this.bossProfile = this.isBoss ? bossProfile({ typeId }) : null;
+    this.bossPhase = null;
+    this._baseArmor = this.armor;
 
     this._hitFlashTimer = 0;
     this._walkPhase = Math.random() * Math.PI * 2;
@@ -986,6 +990,25 @@ export class Enemy {
 
   update(dt, pathSystem, allEnemies, vfxSystem, eventBus) {
     if (!this.alive) return;
+    if (this.isBoss && this.bossProfile) {
+      const phase = bossPhaseForHp(this.bossProfile, this.hp, this.maxHp);
+      if (phase && phase.id !== this.bossPhase?.id) {
+        this.bossPhase = phase;
+        this.armor = Math.min(0.68, this._baseArmor + phase.armorBonus);
+        this.applyHaste(phase.speedBonus, 9999);
+        if (phase.shieldFraction) {
+          this.shieldHp = Math.max(this.shieldHp, Math.round(this.maxHp * phase.shieldFraction));
+          this.maxShieldHp = Math.max(this.maxShieldHp, this.shieldHp);
+          this.shieldTimer = 9999;
+          if (this._shieldBubble) this._shieldBubble.visible = true;
+        }
+        eventBus?.emit('boss:phase', { enemy: this, phase, bossName: this.name });
+        eventBus?.emit('ui:toast', {
+          message: `💀 ${this.name} entrou em ${phase.name}!`,
+          type: 'boss',
+        });
+      }
+    }
     this._animTime += dt;
 
     if (this.burnTimer > 0) {

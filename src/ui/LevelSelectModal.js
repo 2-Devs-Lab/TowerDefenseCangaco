@@ -58,7 +58,7 @@ export class LevelSelectModal {
 
   render() {
     if (this.starsTotalEl) {
-      this.starsTotalEl.textContent = `⭐ ${this.saveManager.getTotalStars()} / 300 Estrelas`;
+      this.starsTotalEl.textContent = `⭐ ${this.saveManager.getTotalStars()} / 360 Estrelas`;
     }
     if (this.chkFreePlay) {
       this.chkFreePlay.checked = Boolean(this.saveManager.data.settings.freePlayUnlocked);
