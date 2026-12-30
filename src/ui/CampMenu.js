@@ -1,6 +1,11 @@
 import { TOWER_LIST } from '../entities/Tower.js';
 import { generateLevelConfig, generateWavesForLevel } from '../campaign/index.js';
-import { COSMETICS, TALENTS, cosmeticUnlocked } from '../core/Expansion.js';
+import {
+  COSMETICS_BY_VALUE,
+  TALENTS,
+  TALENTS_BY_COST,
+  cosmeticUnlocked,
+} from '../core/Expansion.js';
 import { mapPreviewHtml } from './MapPreview.js';
 
 /**
@@ -133,13 +138,13 @@ export class CampMenu {
             .join('')}</div>`;
 
     const progression = save.getProgression();
-    const talentCards = TALENTS.map((t) => {
+    const talentCards = TALENTS_BY_COST.map((t) => {
       const owned = progression.talents.includes(t.id);
       const lockedByReq = t.requires && !progression.talents.includes(t.requires);
       const canBuy = !owned && !lockedByReq && save.getCredits() >= t.cost;
       return `<div class="camp-power"><div class="camp-power-head"><span>${t.icon}</span> <b>${t.name}</b><span class="camp-power-stock">${t.branch} ${t.tier}</span></div><p>${t.description}</p><button type="button" class="cordel-btn ${canBuy ? 'gold' : ''}" data-buy-talent="${t.id}" ${canBuy ? '' : 'disabled'}>${owned ? '✅ Aprendido' : lockedByReq ? '🔒 Requer anterior' : `Aprender · 🎖️ ${t.cost}`}</button></div>`;
     }).join('');
-    const cosmeticCards = COSMETICS.map((c) => {
+    const cosmeticCards = COSMETICS_BY_VALUE.map((c) => {
       const unlockedCosmetic = cosmeticUnlocked(c, save.data.achievements.unlocked);
       const equipped =
         progression.cosmetics.equippedHat === c.id || progression.cosmetics.equippedSkin === c.id;

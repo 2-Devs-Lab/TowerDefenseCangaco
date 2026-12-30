@@ -3310,3 +3310,377 @@ html.reduce-motion *::after {
   transition-duration: 0.001s !important;
   scroll-behavior: auto !important;
 }
+
+/* === Auditoria geral desktop/mobile: nada sai da tela ===
+   Última camada de layout da batalha e dos painéis. Cartas têm largura
+   suficiente para retrato + nome + preço; controles quebram dentro do
+   próprio botão em vez de vazar; listas rolam dentro do painel. */
+#game-root,
+.hud-top,
+.hud-bottom,
+.wave-cta-panel,
+.tower-dock,
+.modal-box,
+.camp-panel-box,
+.coop-panel,
+.coop-battle-bar {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.hud-bottom,
+.wave-cta-panel,
+.battle-side-controls,
+.power-bar,
+.coop-battle-bar {
+  max-width: calc(100vw - 12px);
+}
+.wave-cta-panel .cordel-btn,
+.battle-side-controls .cordel-btn,
+.power-btn,
+#btn-toggle-menus,
+#btn-next-wave {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: center;
+  line-height: 1.15;
+}
+.tower-card {
+  box-sizing: border-box;
+  min-width: 0;
+  overflow: hidden;
+}
+.hero-card-body {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.tower-name,
+.tower-cost {
+  max-width: 100%;
+}
+.tower-cost {
+  align-self: flex-start;
+}
+.hud-stats,
+.level-badge,
+.stat-chip {
+  min-width: 0;
+  max-width: 100%;
+}
+.level-badge,
+.stat-chip {
+  overflow-wrap: anywhere;
+}
+.modal-box,
+.camp-panel-box {
+  width: min(920px, 100%);
+  max-width: 100%;
+}
+.biome-tabs,
+#shop-tabs,
+#achievements-tabs {
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.biome-tabs::-webkit-scrollbar,
+#shop-tabs::-webkit-scrollbar,
+#achievements-tabs::-webkit-scrollbar {
+  display: none;
+}
+.shop-card,
+.camp-power,
+.camp-hero,
+.achievement-card {
+  min-width: 0;
+  box-sizing: border-box;
+}
+.shop-card-title,
+.shop-card-desc,
+.camp-power-head,
+.camp-hero-name,
+.camp-hero-sub {
+  overflow-wrap: anywhere;
+}
+.camp-power-head {
+  flex-wrap: wrap;
+}
+.camp-fn-btn,
+.camp-hero-buy,
+.shop-card .cordel-btn {
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+/* Desktop: roster e onda com a mesma largura, preço inteiro visível. */
+@media (min-width: 901px) {
+  .hud-bottom {
+    width: 212px;
+  }
+  .tower-dock,
+  .wave-cta-panel {
+    width: 100%;
+    box-sizing: border-box;
+  }
+  .tower-card {
+    width: 100%;
+    min-height: 64px;
+    padding: 7px 8px;
+    gap: 7px;
+  }
+  .hero-portrait {
+    width: 44px;
+    height: 44px;
+    font-size: 24px;
+  }
+  .tower-name {
+    font-size: 13px;
+  }
+  .tower-cost {
+    font-size: 11.5px;
+    padding: 2px 7px;
+  }
+  .power-bar {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .power-btn {
+    padding: 5px 2px;
+  }
+}
+
+/* Mobile retrato: cartas roláveis de 132px e painel da onda em grade.
+   Antes todos os controles disputavam uma linha e cortavam os textos. */
+@media (max-width: 720px) and (orientation: portrait) {
+  .hud-bottom {
+    left: calc(6px + env(safe-area-inset-left));
+    right: calc(6px + env(safe-area-inset-right));
+    width: auto;
+    max-width: none;
+  }
+  .tower-dock {
+    width: 100%;
+    box-sizing: border-box;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scroll-snap-type: x proximity;
+  }
+  .tower-card {
+    flex: 0 0 132px;
+    width: 132px;
+    min-width: 132px;
+    min-height: 62px;
+    padding: 6px;
+    gap: 6px;
+    scroll-snap-align: start;
+  }
+  .hero-portrait {
+    width: 36px;
+    height: 36px;
+    font-size: 19px;
+    border-width: 3px;
+  }
+  .tower-name,
+  html.text-large .tower-name,
+  html.text-xlarge .tower-name {
+    font-size: 12px;
+    white-space: nowrap;
+  }
+  .tower-cost,
+  html.text-large .tower-cost,
+  html.text-xlarge .tower-cost {
+    font-size: 11px;
+    padding: 2px 6px;
+    white-space: nowrap;
+  }
+  .tower-shortcut {
+    display: none;
+  }
+  .wave-cta-panel {
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    gap: 6px;
+    padding: 6px;
+  }
+  .wave-cta-panel #btn-next-wave {
+    grid-column: 1;
+    width: 100%;
+    min-height: 50px;
+    padding: 7px 8px;
+    font-size: 15px;
+  }
+  .autocall-row {
+    grid-column: 2;
+    min-width: 0;
+    min-height: 50px;
+    justify-content: center;
+    gap: 6px;
+    padding: 4px;
+    font-size: 12px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .battle-side-controls {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .power-bar {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 6px;
+  }
+  .power-btn {
+    min-height: 48px;
+    padding: 4px 2px;
+  }
+  #btn-toggle-menus {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-height: 46px;
+    padding: 7px 10px;
+  }
+  #game-root.menus-hidden .wave-cta-panel {
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  }
+  #game-root.menus-hidden #btn-toggle-menus {
+    grid-column: 2;
+  }
+  .hud-top {
+    max-width: calc(100vw - 12px);
+  }
+  .hud-stats {
+    flex-wrap: wrap;
+  }
+  .boss-bar-wrap,
+  .toast-container,
+  .coop-battle-bar {
+    width: calc(100vw - 16px);
+    max-width: calc(100vw - 16px);
+    box-sizing: border-box;
+  }
+  .coop-battle-bar {
+    flex-wrap: wrap;
+    overflow-x: auto;
+  }
+  .camp-heroes {
+    grid-template-columns: repeat(auto-fill, minmax(min(132px, 100%), 1fr));
+  }
+  .camp-powers {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .shop-card {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .shop-card-cta,
+  .shop-card .cordel-btn {
+    width: 100%;
+  }
+}
+
+/* Mobile paisagem: coluna lateral limitada, HUD superior sem sobrepor. */
+@media (max-height: 500px) and (max-width: 960px) and (orientation: landscape) {
+  .hud-bottom {
+    width: min(292px, 42vw);
+    max-height: calc(100dvh - 12px);
+  }
+  .hud-top {
+    right: auto;
+    width: calc(100vw - min(292px, 42vw) - 24px);
+    max-width: calc(100vw - min(292px, 42vw) - 24px);
+  }
+  .tower-dock,
+  .wave-cta-panel {
+    width: 100%;
+    box-sizing: border-box;
+  }
+  .tower-card {
+    flex: 0 0 auto;
+    width: 100%;
+    min-width: 0;
+    min-height: 52px;
+    padding: 5px 7px;
+    gap: 6px;
+  }
+  .hero-portrait {
+    width: 34px;
+    height: 34px;
+    font-size: 18px;
+  }
+  .tower-name,
+  html.text-large .tower-name,
+  html.text-xlarge .tower-name {
+    font-size: 12px;
+  }
+  .tower-cost,
+  html.text-large .tower-cost,
+  html.text-xlarge .tower-cost {
+    font-size: 11px;
+    padding: 2px 6px;
+  }
+  .wave-cta-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+    gap: 5px;
+    padding: 6px;
+  }
+  .wave-cta-panel #btn-next-wave {
+    grid-column: 1;
+    min-height: 46px;
+    font-size: 14px;
+    padding: 6px;
+  }
+  .autocall-row {
+    grid-column: 2;
+    min-width: 0;
+    min-height: 46px;
+    justify-content: center;
+    font-size: 11px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .battle-side-controls {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .power-bar {
+    grid-column: 1 / -1;
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 5px;
+  }
+  .power-btn {
+    min-height: 44px;
+    padding: 3px 1px;
+  }
+  #btn-toggle-menus {
+    grid-column: 1 / -1;
+    width: 100%;
+    min-height: 44px;
+  }
+  #game-root.menus-hidden #btn-toggle-menus {
+    grid-column: 2;
+  }
+  .tower-inspector {
+    width: min(340px, calc(100vw - min(292px, 42vw) - 24px));
+    max-width: calc(100vw - 12px);
+    box-sizing: border-box;
+  }
+}
+
+@media (max-width: 380px) and (orientation: portrait) {
+  .camp-powers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .camp-functions {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

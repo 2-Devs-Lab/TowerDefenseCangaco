@@ -207,15 +207,19 @@ export function recordRetentionEvent(state, event, now = new Date()) {
 
 export function weeklyMissionStatus(state, now = new Date()) {
   const week = normalizeRetentionState(state, now).week;
-  return WEEKLY_MISSIONS.map((mission) => {
-    const progress = Math.min(mission.target, week.metrics[mission.metric] || 0);
-    return {
-      ...mission,
-      progress,
-      done: progress >= mission.target,
-      claimed: week.claimedMissions.includes(mission.id),
-    };
-  });
+  return [...WEEKLY_MISSIONS]
+    .sort(
+      (a, b) => a.reward - b.reward || a.target - b.target || a.name.localeCompare(b.name, 'pt-BR')
+    )
+    .map((mission) => {
+      const progress = Math.min(mission.target, week.metrics[mission.metric] || 0);
+      return {
+        ...mission,
+        progress,
+        done: progress >= mission.target,
+        claimed: week.claimedMissions.includes(mission.id),
+      };
+    });
 }
 
 /** Reivindica missão semanal concluída. Null se incompleta/já reivindicada. */

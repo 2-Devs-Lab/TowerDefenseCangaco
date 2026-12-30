@@ -75,7 +75,12 @@ export const POWER_DEFS = Object.freeze({
   },
 });
 
-export const POWER_LIST = Object.freeze(Object.values(POWER_DEFS));
+export function comparePowersByCost(a, b) {
+  return a.creditCost - b.creditCost || a.name.localeCompare(b.name, 'pt-BR');
+}
+
+/** Feitiços sempre do mais barato ao mais caro (Armaria e barra de batalha). */
+export const POWER_LIST = Object.freeze(Object.values(POWER_DEFS).sort(comparePowersByCost));
 export const POWER_IDS = Object.freeze(POWER_LIST.map((p) => p.id));
 
 function clampInt(value, min, max) {
