@@ -2,8 +2,9 @@
 
 const fs = require('node:fs');
 const path = require('node:path');
-const { app, BrowserWindow, ipcMain, Menu, protocol, session, shell } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain, Menu, protocol, session, shell } = require('electron');
 const { initSteam } = require('./steam.cjs');
+const { initAutoUpdate } = require('./updater.cjs');
 
 const APP_SCHEME = 'app';
 const APP_HOST = 'lampiao';
@@ -11,6 +12,17 @@ const CANONICAL_ORIGIN = 'https://lampiaodefense.2devslab.com.br';
 const apiBase = normalizeApiBase(process.env.LAMPIAO_API_BASE) || CANONICAL_ORIGIN;
 const steam = initSteam();
 let mainWindow = null;
+const updater = initAutoUpdate({
+  app,
+  dialog,
+  getWindow: () => mainWindow,
+  steamEnabled: steam.enabled,
+  notify: (status) => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('lampiao:update-status', status);
+    }
+  },
+});
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -136,6 +148,7 @@ ipcMain.on('lampiao:platform-config', (event) => {
     apiBase,
     canonicalOrigin: CANONICAL_ORIGIN,
     steamEnabled: steam.enabled,
+    autoUpdateEnabled: updater.enabled,
   };
 });
 ipcMain.on('lampiao:steam-achievements', (_event, ids) => {
@@ -161,6 +174,7 @@ if (!gotLock) {
     );
     registerAppProtocol();
     createWindow();
+    updater.scheduleCheck();
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
     });
