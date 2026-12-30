@@ -611,23 +611,35 @@ export class SaveManager {
     this.save();
     return { ok: true, talent: def, credits: this.data.credits };
   }
+  /** Equipa; tocar de novo no item equipado desequipa (volta ao padrão). */
   equipCosmetic(cosmeticId) {
     const state = this.getProgression();
     if (!cosmeticId) {
-      this.data.progression = { ...state, cosmetics: { equippedHat: null, equippedSkin: null } };
+      this.data.progression = {
+        ...state,
+        cosmetics: { equippedHat: null, equippedSkin: null, updatedAt: Date.now() },
+      };
       this.save();
-      return { ok: true };
+      return { ok: true, equipped: false };
     }
     const def = COSMETICS.find((c) => c.id === cosmeticId);
     if (!def || !cosmeticUnlocked(def, this.data.achievements.unlocked))
       return { ok: false, reason: 'locked' };
     const key = def.kind === 'hat' ? 'equippedHat' : 'equippedSkin';
+    const equipped = state.cosmetics[key] !== cosmeticId;
     this.data.progression = normalizeProgressionState(
-      { ...state, cosmetics: { ...state.cosmetics, [key]: cosmeticId } },
+      {
+        ...state,
+        cosmetics: {
+          ...state.cosmetics,
+          [key]: equipped ? cosmeticId : null,
+          updatedAt: Date.now(),
+        },
+      },
       this.data.achievements.unlocked
     );
     this.save();
-    return { ok: true, cosmetic: def };
+    return { ok: true, cosmetic: def, equipped };
   }
 
   recordVictory({

@@ -1,9 +1,11 @@
 import { VILLAGE_SHOP_ITEMS, getAllTowerShopTabs } from '../campaign/ShopConfig.js';
+import { POWER_LIST, POWER_STOCK_CAP } from '../core/Powers.js';
 
 /**
  * Modal "Armaria / Loja do Sertão" (TASK-10.3).
  * Permite gastar Créditos permanentes para desbloquear Nível 3, Especializações,
- * Patentes de Sobrecarga (★1–★5) e melhorias permanentes da Vila.
+ * Patentes de Sobrecarga (★1–★5), melhorias permanentes da Vila e
+ * feitiços/poderes de batalha (aba própria, estoque com teto).
  */
 export class ShopModal {
   constructor({ saveManager, soundManager, onShopChanged }) {
@@ -48,6 +50,7 @@ export class ShopModal {
     this.tabsEl.innerHTML = '';
 
     const tabs = [
+      { id: 'powers', label: '🧨 Feitiços' },
       ...getAllTowerShopTabs().map((t) => ({ id: t.id, label: `${t.icon} ${t.name}` })),
       { id: 'village', label: '🏰 Vila & Campanha' },
     ];
@@ -69,6 +72,43 @@ export class ShopModal {
     if (!this.bodyEl) return;
     this.bodyEl.innerHTML = '';
     const credits = this.saveManager.getCredits();
+
+    if (this.activeTab === 'powers') {
+      const intro = document.createElement('div');
+      intro.className = 'shop-intro';
+      intro.textContent = `🧨 Feitiços de batalha: compre com Créditos e use na lateral durante a onda. Estoque máximo ${POWER_STOCK_CAP} de cada.`;
+      this.bodyEl.appendChild(intro);
+      for (const def of POWER_LIST) {
+        const stock = this.saveManager.getPowerStock(def.id);
+        const full = stock >= POWER_STOCK_CAP;
+        const canBuy = !full && credits >= def.creditCost;
+        const card = document.createElement('div');
+        card.className = `shop-card ${full ? 'unlocked' : ''}`;
+        card.innerHTML = `
+          <div class="shop-card-info">
+            <div class="shop-card-title">${def.icon} ${def.name} <span class="shop-rank-tag">Estoque ×${stock}/${POWER_STOCK_CAP}</span></div>
+            <div class="shop-card-desc">${def.description}</div>
+          </div>
+          <div class="shop-card-cta">
+            ${
+              full
+                ? `<span class="shop-done">✓ Estoque cheio</span>`
+                : `<button class="cordel-btn ${canBuy ? 'gold' : ''}" ${canBuy ? '' : 'disabled'} aria-label="Comprar ${def.name} por ${def.creditCost} créditos">Comprar · 🎖️ ${def.creditCost}</button>`
+            }
+          </div>`;
+        if (!full) {
+          card.querySelector('button')?.addEventListener('click', () => {
+            if (this.saveManager.buyPower(def.id)) {
+              this.soundManager?.playShopBuy();
+              this.render();
+              this.onShopChanged?.();
+            }
+          });
+        }
+        this.bodyEl.appendChild(card);
+      }
+      return;
+    }
 
     if (this.activeTab === 'village') {
       for (const item of VILLAGE_SHOP_ITEMS) {

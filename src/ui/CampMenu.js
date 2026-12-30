@@ -1,5 +1,4 @@
 import { TOWER_LIST } from '../entities/Tower.js';
-import { POWER_LIST, POWER_STOCK_CAP } from '../core/Powers.js';
 import { generateLevelConfig, generateWavesForLevel } from '../campaign/index.js';
 import { COSMETICS, TALENTS, cosmeticUnlocked } from '../core/Expansion.js';
 
@@ -7,16 +6,24 @@ import { COSMETICS, TALENTS, cosmeticUnlocked } from '../core/Expansion.js';
  * Acampamento (menu pré-nível): banner em vídeo dos cangaceiros em roda
  * de fogueira (loop mudo; cena CSS cartunesca é o fallback), título grande,
  * botão verde gigante JOGAR e botões redondos embaixo,
- * escolha de nível com prévia da horda, Armaria/upgrades, compra de
- * poderes com Créditos e o elenco de 10 personagens com liberação visível.
- * A batalha fica limpa: daqui sai só o botão de iniciar.
+ * escolha de nível com prévia da horda e botões de função que abrem
+ * painéis (bando, desafios semanais, talentos, skins); feitiços/poderes
+ * compram na Armaria. Tela principal limpa, sem seções empilhadas.
  */
 export class CampMenu {
   constructor({ saveManager, callbacks }) {
     this.saveManager = saveManager;
     this.callbacks = callbacks;
     this.photoMode = false;
+    this.openPanel = null;
+    this._panelJustOpened = false;
     this.el = document.getElementById('camp-menu');
+    this.el?.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && this.openPanel) {
+        this.openPanel = null;
+        this.render();
+      }
+    });
     this.selectedLevel = Math.min(
       saveManager.getUnlockedLevel(),
       saveManager.data.currentLevel || 1
@@ -42,6 +49,7 @@ export class CampMenu {
 
   hide() {
     this.photoMode = false;
+    this.openPanel = null;
     this.el?.classList.remove('camp-photo-mode');
     // Fora do acampamento o banner não precisa decodificar vídeo.
     this.el?.querySelector('.camp-banner-video')?.pause();
@@ -105,8 +113,7 @@ export class CampMenu {
 
     const dailyReward = save.getDailyRewardStatus();
     const weeklyMissions = save.getWeeklyMissions();
-    const retentionSection = `<section class="cordel-panel camp-section" aria-label="Recompensa diária e missões semanais">
-          <h2>🎁 Retenção do bando</h2>
+    const retentionSection = `<p class="camp-level-meta">Recompensa diária, missões da semana e sua pontuação.</p>
           <div class="camp-power">
             <div class="camp-power-head"><span aria-hidden="true">📆</span> <b>Recompensa diária</b>
               <span class="camp-power-stock">🔥 ${dailyReward.streak} dias</span></div>
@@ -121,23 +128,7 @@ export class CampMenu {
             <button type="button" class="cordel-btn ${m.done && !m.claimed ? 'gold' : ''}" data-claim-mission="${m.id}" ${m.done && !m.claimed ? '' : 'disabled'}>${m.claimed ? 'Resgatada' : m.done ? `Resgatar 🎖️ ${m.reward}` : `Recompensa 🎖️ ${m.reward}`}</button>
           </div>`
             )
-            .join('')}</div>
-        </section>`;
-
-    const powerCards = POWER_LIST.map((def) => {
-      const stock = save.getPowerStock(def.id);
-      const full = stock >= POWER_STOCK_CAP;
-      const canBuy = !full && save.getCredits() >= def.creditCost;
-      return `<div class="camp-power">
-        <div class="camp-power-head"><span aria-hidden="true">${def.icon}</span> <b>${def.name}</b>
-          <span class="camp-power-stock" aria-label="Estoque ${stock} de ${POWER_STOCK_CAP}">×${stock}</span></div>
-        <p>${def.description}</p>
-        <button type="button" class="cordel-btn ${canBuy ? 'gold' : ''}" data-buy-power="${def.id}"
-          ${canBuy ? '' : 'disabled'} aria-label="Comprar ${def.name} por ${def.creditCost} créditos">
-          ${full ? 'Estoque cheio' : `Comprar · 🎖️ ${def.creditCost}`}
-        </button>
-      </div>`;
-    }).join('');
+            .join('')}</div>`;
 
     const progression = save.getProgression();
     const talentCards = TALENTS.map((t) => {
@@ -150,9 +141,44 @@ export class CampMenu {
       const unlockedCosmetic = cosmeticUnlocked(c, save.data.achievements.unlocked);
       const equipped =
         progression.cosmetics.equippedHat === c.id || progression.cosmetics.equippedSkin === c.id;
-      return `<div class="camp-power"><div class="camp-power-head"><span>${c.icon}</span> <b>${c.name}</b><span class="camp-power-stock">${c.kind === 'hat' ? 'Chapéu' : 'Skin'}</span></div><p>${unlockedCosmetic ? 'Liberado por conquista.' : '🔒 Vença a conquista correspondente para liberar.'}</p><button type="button" class="cordel-btn ${equipped ? 'primary' : unlockedCosmetic ? 'gold' : ''}" data-equip-cosmetic="${c.id}" ${unlockedCosmetic ? '' : 'disabled'}>${equipped ? '✅ Equipado' : 'Equipar no bando'}</button></div>`;
+      return `<div class="camp-power"><div class="camp-power-head"><span>${c.icon}</span> <b>${c.name}</b><span class="camp-power-stock">${c.kind === 'hat' ? 'Chapéu' : 'Skin'}</span></div><p>${unlockedCosmetic ? (equipped ? 'Equipado em todo o bando.' : 'Liberado por conquista.') : '🔒 Vença a conquista correspondente para liberar.'}</p><button type="button" class="cordel-btn ${equipped ? 'primary' : unlockedCosmetic ? 'gold' : ''}" data-equip-cosmetic="${c.id}" ${unlockedCosmetic ? '' : 'disabled'} aria-pressed="${equipped}">${equipped ? '✅ Equipado · Desequipar' : 'Equipar no bando'}</button></div>`;
     }).join('');
-    const progressionSection = `<section class="cordel-panel camp-section" aria-label="Talentos e coleção"><h2>🌳 Árvore de Talentos</h2><p class="camp-level-meta">Bônus permanentes comprados com Créditos. Cada ramo exige o talento anterior.</p><div class="camp-powers">${talentCards}</div><h2>🎩 Coleção de Chapéus e Skins</h2><p class="camp-level-meta">Liberados por conquistas e equipados em todo o bando.</p><div class="camp-powers">${cosmeticCards}</div></section>`;
+    const talentsSection = `<p class="camp-level-meta">Bônus permanentes comprados com Créditos. Cada ramo exige o talento anterior.</p><div class="camp-powers">${talentCards}</div>`;
+    const skinsSection = `<p class="camp-level-meta">Liberados por conquistas. Equipar veste todo o bando; tocar de novo desequipa.</p><div class="camp-powers">${cosmeticCards}</div>`;
+    const bandoSection = `<p class="camp-level-meta">${TOWER_LIST.filter((d) => save.isTowerUnlocked(d)).length}/${TOWER_LIST.length} liberados. Libere com abates ou créditos, ou grátis pela conquista.</p><div class="camp-heroes">${heroChips}</div>`;
+
+    const claimable =
+      (dailyReward.claimedToday ? 0 : 1) +
+      weeklyMissions.filter((m) => m.done && !m.claimed).length;
+    const lockedHeroes = TOWER_LIST.filter((d) => !save.isTowerUnlocked(d)).length;
+    const equippedCount =
+      (progression.cosmetics.equippedHat ? 1 : 0) + (progression.cosmetics.equippedSkin ? 1 : 0);
+    const fnBtn = (panel, icon, label, badge) =>
+      `<button type="button" class="cordel-btn camp-fn-btn" data-camp-panel="${panel}" aria-haspopup="dialog" aria-expanded="${this.openPanel === panel}"><span class="camp-fn-icon" aria-hidden="true">${icon}</span><span>${label}</span>${badge ? `<span class="camp-fn-badge">${badge}</span>` : ''}</button>`;
+    const functionsNav = `<nav class="camp-functions" aria-label="Funções do acampamento">
+          ${fnBtn('bando', '🤠', 'Bando', lockedHeroes ? `${lockedHeroes} 🔒` : '')}
+          ${fnBtn('desafios', '📋', 'Desafios semanais', claimable ? `${claimable} 🎁` : '')}
+          ${fnBtn('talentos', '🌳', 'Talentos', `${progression.talents.length}/${TALENTS.length}`)}
+          ${fnBtn('skins', '🎩', 'Skins', equippedCount ? `${equippedCount} ✅` : '')}
+          <button type="button" class="cordel-btn gold camp-fn-btn" data-camp-shop aria-haspopup="dialog"><span class="camp-fn-icon" aria-hidden="true">🏪</span><span>Armaria</span><span class="camp-fn-badge">🧨 feitiços</span></button>
+        </nav>`;
+
+    const PANELS = {
+      bando: { title: '🤠 Bando — liberar personagens', body: bandoSection },
+      desafios: { title: '📋 Desafios semanais', body: retentionSection },
+      talentos: { title: '🌳 Árvore de Talentos', body: talentsSection },
+      skins: { title: '🎩 Coleção de Chapéus e Skins', body: skinsSection },
+    };
+    const panel = PANELS[this.openPanel];
+    const panelOverlay = panel
+      ? `<div class="camp-panel-overlay" data-camp-panel-overlay>
+          <div class="camp-panel-box cordel-panel" role="dialog" aria-modal="true" aria-label="${panel.title}">
+            <div class="camp-panel-head"><h2>${panel.title}</h2>
+              <button type="button" class="cordel-btn camp-panel-close" data-camp-panel-close aria-label="Fechar painel">✕</button></div>
+            <div class="camp-panel-body">${panel.body}</div>
+          </div>
+        </div>`
+      : '';
 
     this.el.innerHTML = `
       <div class="camp-scene" aria-hidden="true">
@@ -224,21 +250,9 @@ export class CampMenu {
           </div>
         </section>
 
-        ${retentionSection}
-        ${progressionSection}
-
-        <section class="cordel-panel camp-section" aria-label="Personagens do bando">
-          <h2>🤠 Bando (${TOWER_LIST.filter((d) => save.isTowerUnlocked(d)).length}/${TOWER_LIST.length} liberados)</h2>
-          <div class="camp-heroes">${heroChips}</div>
-        </section>
-
-        <section class="cordel-panel camp-section" aria-label="Poderes">
-          <h2>🧨 Poderes (comprados com Créditos, usados na batalha)</h2>
-          <div class="camp-powers">${powerCards}</div>
-        </section>
+        ${functionsNav}
 
         <nav class="camp-nav" aria-label="Acampamento">
-          <button type="button" class="cordel-btn gold camp-round-btn" data-camp-shop><span class="camp-round-icon" aria-hidden="true">🏪</span><span>Armaria</span></button>
           <button type="button" class="cordel-btn camp-round-btn" data-camp-achievements><span class="camp-round-icon" aria-hidden="true">🏅</span><span>Conquistas</span></button>
           <button type="button" class="cordel-btn camp-round-btn" data-camp-ranking><span class="camp-round-icon" aria-hidden="true">🏆</span><span>Ranking</span></button>
           <button type="button" class="cordel-btn camp-round-btn" data-camp-account><span class="camp-round-icon" aria-hidden="true">👤</span><span>Conta</span></button>
@@ -248,6 +262,7 @@ export class CampMenu {
           <button type="button" class="cordel-btn camp-round-btn" data-camp-mute aria-pressed="${save.data.settings.muted === true}"><span class="camp-round-icon" aria-hidden="true">${save.data.settings.muted ? '🔇' : '🔊'}</span><span>Som</span></button>
         </nav>
       </div>
+      ${panelOverlay}
     `;
 
     // Se o vídeo falhar, some e a cena CSS por baixo vira o banner.
@@ -324,11 +339,28 @@ export class CampMenu {
         if (this.callbacks.onEquipCosmetic?.(btn.dataset.equipCosmetic)?.ok) this.render();
       })
     );
-    this.el.querySelectorAll('[data-buy-power]').forEach((btn) => {
+    this.el.querySelectorAll('[data-camp-panel]').forEach((btn) =>
       btn.addEventListener('click', () => {
-        if (this.callbacks.onBuyPower?.(btn.dataset.buyPower)) this.render();
-      });
+        this.openPanel = btn.dataset.campPanel;
+        this._panelJustOpened = true;
+        this.render();
+      })
+    );
+    on('[data-camp-panel-close]', () => {
+      this.openPanel = null;
+      this.render();
     });
+    const overlay = this.el.querySelector('[data-camp-panel-overlay]');
+    overlay?.addEventListener('click', (e) => {
+      if (e.target === overlay) {
+        this.openPanel = null;
+        this.render();
+      }
+    });
+    if (this._panelJustOpened && this.openPanel) {
+      this._panelJustOpened = false;
+      this.el.querySelector('[data-camp-panel-close]')?.focus();
+    }
   }
 
   /** Modo foto: gera imagem do acampamento com estatísticas e compartilha. */

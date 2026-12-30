@@ -200,7 +200,7 @@ assert.match(css, /#game-root\.in-camp/, 'acampamento esconde HUD da batalha');
 assert.match(main, /showCamp\(initialLevel\)/, 'abrir o jogo cai no acampamento');
 assert.match(main, /startBattleLevel/, 'iniciar nível sai do menu');
 assert.match(main, /maxPerMatch/, 'limite do Lampião imposto');
-assert.match(camp, /data-buy-power/, 'comprar poderes no menu');
+assert.match(camp, /data-camp-shop/, 'feitiços compram na Armaria, botão no acampamento');
 assert.match(camp, /prévia|inimigos/, 'prévia da horda no menu');
 
 console.log('✓ Testes do acampamento, 10 personagens e poderes passaram com sucesso!');

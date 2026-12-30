@@ -347,21 +347,13 @@ class VolanteDoSertaoApp {
           const result = this.saveManager.equipCosmetic(cosmeticId);
           if (result.ok) {
             this.hud.showToast(
-              `${result.cosmetic.icon} ${result.cosmetic.name} equipado em todo o bando!`
+              result.equipped
+                ? `${result.cosmetic.icon} ${result.cosmetic.name} equipado em todo o bando!`
+                : `${result.cosmetic.icon} ${result.cosmetic.name} desequipado. Bando no visual padrão.`
             );
             this._syncCloudProgress();
           }
           return result;
-        },
-        onBuyPower: (powerId) => {
-          const bought = this.saveManager.buyPower(powerId);
-          if (bought) {
-            this.soundManager.playShopBuy?.();
-            this.hud.showAchievementToasts(this.saveManager.takePendingAchievementToasts());
-            this.hud.syncAll();
-            this._syncCloudProgress();
-          }
-          return bought;
         },
       },
     });
