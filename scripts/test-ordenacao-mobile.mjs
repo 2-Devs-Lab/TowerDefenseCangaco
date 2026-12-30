@@ -123,14 +123,15 @@ assert.match(
   'atalho não rouba espaço no retrato'
 );
 
-// Ao puxar, arrasta o bonequinho, não a carta: miniatura própria no body,
-// sem clone do dock, com nome/preço discretos e anel de alcance sobre o mapa.
+// Ao puxar, arrasta o bonequinho direto, não a carta: personagem grande
+// e transparente no body, sem clone do dock, sem fundo/etiqueta de card
+// e com anel de alcance sobre o mapa.
 const dragCss = css.slice(css.indexOf('.character-drag-ghost {'));
 assert.ok(
   css.indexOf('.character-drag-ghost {') > css.indexOf('Auditoria geral desktop/mobile'),
   'regra do bonequinho depois da auditoria que põe width:100% nas cartas'
 );
-assert.match(dragCss, /\.character-drag-ghost \{[\s\S]*?width: 96px;/, 'miniatura contida');
+assert.match(dragCss, /\.character-drag-ghost \{[\s\S]*?width: 132px;/, 'bonequinho grande');
 assert.match(dragCss, /max-width: calc\(100vw - 24px\);/, 'bonequinho contido na tela');
 assert.match(dragCss, /pointer-events: none;/, 'bonequinho não intercepta o toque');
 assert.doesNotMatch(dragCss, /width: 100%;/, 'bonequinho sem largura total');
@@ -141,16 +142,37 @@ assert.match(
   'alcance só aparece sobre o mapa'
 );
 assert.match(dragCss, /\.character-drag-ghost\.invalid \.character-drag-range/, 'alcance inválido');
-assert.match(dragCss, /\.character-drag-label \{/, 'etiqueta nome/preço');
+assert.match(
+  dragCss,
+  /\.character-drag-ghost \{[\s\S]*?background: transparent;/,
+  'sem fundo de card'
+);
+assert.match(dragCss, /\.character-drag-ghost \{[\s\S]*?border: 0;/, 'sem borda de card');
+assert.match(
+  dragCss,
+  /\.character-drag-ghost \{[\s\S]*?box-shadow: none;/,
+  'sem sombra retangular'
+);
+assert.doesNotMatch(dragCss, /character-drag-label/, 'sem etiqueta nome/preço');
+assert.doesNotMatch(css, /^\.drag-ghost \{/m, 'classe antiga do card removida');
 assert.match(dragCss, /\.character-drag-head \{/, 'cabeça/retrato do bonequinho');
+assert.match(dragCss, /\.character-drag-head \{[\s\S]*?width: 86px;/, 'cabeça grande');
 assert.match(dragCss, /\.character-drag-torso \{/, 'corpo do bonequinho');
+assert.match(dragCss, /\.character-drag-legs \{/, 'pernas do bonequinho');
+assert.match(dragCss, /\.character-drag-tool \{/, 'ferramenta do bonequinho');
 const towerMenu = read('src/ui/TowerMenu.js');
 assert.doesNotMatch(towerMenu, /cloneNode/, 'arraste não clona a carta');
-assert.match(towerMenu, /character-drag-ghost drag-ghost/, 'fantasma é o bonequinho');
-assert.match(towerMenu, /meta\.name/, 'nome discreto no arraste');
-assert.match(towerMenu, /meta\.cost/, 'preço discreto no arraste');
-assert.match(towerMenu, /name: hero\.shortName/, 'herói arrasta como bonequinho');
-assert.match(towerMenu, /name: def\.shortName/, 'personagem arrasta como bonequinho');
+assert.match(towerMenu, /character-drag-ghost\$\{meta\.hero/, 'fantasma é só o bonequinho');
+assert.doesNotMatch(
+  towerMenu,
+  /character-drag-label|(?<!character-)drag-ghost/,
+  'sem etiqueta nem classe de card'
+);
+assert.match(towerMenu, /head\.textContent = '🤠'/, 'rosto do cangaceiro no arraste');
+assert.match(towerMenu, /tool\.textContent = meta\.icon/, 'ferramenta identifica o personagem');
+assert.doesNotMatch(towerMenu, /meta\.name/, 'nome não vira etiqueta no arraste');
+assert.match(towerMenu, /hero: true/, 'herói arrasta como bonequinho');
+assert.match(towerMenu, /icon: def\.icon/, 'personagem arrasta como bonequinho');
 assert.match(towerMenu, /dragPreviewAtClient/, 'prévia com alcance durante o arraste');
 assert.match(towerMenu, /classList\.toggle\('over-map'/, 'anel ligado sobre o mapa');
 assert.match(towerMenu, /window\.addEventListener\('pointermove', move/, 'arraste na janela');
