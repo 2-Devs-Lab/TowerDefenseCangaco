@@ -2843,3 +2843,24 @@ body {
     grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
   }
 }
+
+/* Banner do acampamento: vídeo dos cangaceiros na fogueira sobre a cena
+   CSS, que continua como fallback (erro de rede/codec ou reduced motion). */
+.camp-banner-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 45%;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.camp-banner-video.video-failed {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .camp-banner-video {
+    display: none;
+  }
+}
