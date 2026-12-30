@@ -3204,15 +3204,6 @@ body {
     flex-basis: 190px;
   }
 }
-.drag-ghost {
-  position: fixed;
-  z-index: 120;
-  width: 104px;
-  pointer-events: none;
-  transform: translate(-50%, -50%) rotate(-3deg) scale(1.04);
-  opacity: 0.92;
-  box-shadow: 0 14px 28px rgba(0, 0, 0, 0.35);
-}
 .inspector-manual {
   display: flex;
   align-items: center;
@@ -3685,12 +3676,12 @@ html.reduce-motion *::after {
   }
 }
 
-/* Arrastar o bonequinho, não a carta.
-   Miniatura própria anexada ao body: retrato/cabeça, corpo na cor do
-   personagem, sombra nos pés e etiqueta discreta com nome/preço. Sobre o
-   mapa, um anel elíptico mostra o alcance aproximado (verde válido,
-   vermelho inválido); o anel 3D da célula segue como referência exata.
-   Nada aqui herda `.tower-card { width: 100% }` do dock. */
+/* Arrastar o bonequinho direto, não a carta.
+   Personagem grande e transparente anexado ao body: cabeça, tronco,
+   braços, pernas, ferramenta e sombra nos pés. Sem fundo retangular,
+   sem borda/sombra de card e sem etiqueta de nome/preço. Sobre o mapa,
+   um anel elíptico mostra o alcance aproximado (verde válido, vermelho
+   inválido); o anel 3D da célula segue como referência exata. */
 .tower-card {
   -webkit-touch-callout: none;
   user-select: none;
@@ -3702,18 +3693,22 @@ html.reduce-motion *::after {
   position: fixed;
   inset: auto;
   z-index: 120;
-  width: 96px;
+  width: 132px;
   max-width: calc(100vw - 24px);
   margin: 0;
+  padding: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
-  transform: translate(-50%, calc(-100% + 12px));
+  transform: translate(-50%, calc(-100% + 18px));
   transition: none;
-  filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.35));
 }
 .character-drag-range {
   position: absolute;
@@ -3744,90 +3739,129 @@ html.colorblind .character-drag-ghost.invalid .character-drag-range {
   border-color: rgba(251, 140, 0, 0.95);
   background: rgba(251, 140, 0, 0.18);
 }
-.character-drag-label {
-  position: relative;
-  z-index: 2;
-  max-width: 118px;
-  padding: 3px 8px 4px;
-  display: flex;
-  align-items: baseline;
-  gap: 5px;
-  white-space: nowrap;
-  color: #fff8e6;
-  background: rgba(36, 22, 16, 0.82);
-  border: 2px solid rgba(255, 248, 230, 0.85);
-  border-radius: 999px;
-  box-shadow: 0 3px 0 rgba(36, 22, 16, 0.55);
-  font-size: 12px;
-  line-height: 1.15;
-}
-.character-drag-label strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.character-drag-label small {
-  font-size: 11px;
-  font-weight: 900;
-  color: #ffe95e;
-}
-.character-drag-ghost.cant-afford .character-drag-label small {
-  color: #ff8a80;
-}
 .character-drag-body {
   position: relative;
   z-index: 1;
-  margin-top: 2px;
   display: flex;
   flex-direction: column;
   align-items: center;
+  background: transparent;
+  filter: drop-shadow(0 10px 10px rgba(0, 0, 0, 0.32));
   animation: character-drag-bob 520ms ease-in-out infinite alternate;
 }
 .character-drag-head {
-  width: 58px;
-  height: 58px;
+  position: relative;
+  z-index: 2;
+  width: 86px;
+  height: 86px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 34px;
+  font-size: 54px;
   line-height: 1;
   background: var(--drag-color);
-  border: 3.5px solid var(--ink);
+  border: 4px solid var(--ink);
   border-radius: 50%;
-  box-shadow:
-    inset 0 -7px 0 rgba(36, 17, 5, 0.25),
-    0 3px 0 var(--ink);
+  box-shadow: inset 0 -9px 0 rgba(36, 17, 5, 0.25);
 }
 .character-drag-ghost.hero .character-drag-head {
-  outline: 3px solid #ffe95e;
+  outline: 4px solid #ffe95e;
   outline-offset: 2px;
 }
+.character-drag-ghost.hero .character-drag-head::before {
+  content: '👑';
+  position: absolute;
+  top: -27px;
+  left: 50%;
+  font-size: 30px;
+  transform: translateX(-50%) rotate(-6deg);
+}
 .character-drag-torso {
-  width: 42px;
-  height: 34px;
-  margin-top: -7px;
+  position: relative;
+  width: 64px;
+  height: 54px;
+  margin-top: -9px;
   background: linear-gradient(180deg, var(--drag-color), rgba(36, 22, 16, 0.28)), var(--drag-color);
+  border: 4px solid var(--ink);
+  border-radius: 20px 20px 13px 13px;
+  box-shadow: inset 0 -10px 0 rgba(36, 17, 5, 0.22);
+}
+.character-drag-torso::before,
+.character-drag-torso::after {
+  content: '';
+  position: absolute;
+  top: 8px;
+  width: 17px;
+  height: 42px;
+  background: var(--drag-color);
   border: 3.5px solid var(--ink);
-  border-radius: 16px 16px 10px 10px;
-  box-shadow: inset 0 -8px 0 rgba(36, 17, 5, 0.22);
+  border-radius: 999px;
+}
+.character-drag-torso::before {
+  left: -22px;
+  transform: rotate(24deg);
+}
+.character-drag-torso::after {
+  right: -22px;
+  transform: rotate(-24deg);
+}
+.character-drag-tool {
+  position: absolute;
+  right: -34px;
+  bottom: -3px;
+  z-index: 2;
+  font-size: 34px;
+  line-height: 1;
+  background: transparent;
+  filter: drop-shadow(0 3px 2px rgba(36, 22, 16, 0.45));
+}
+.character-drag-legs {
+  position: relative;
+  width: 52px;
+  height: 30px;
+  margin-top: -3px;
+}
+.character-drag-legs::before,
+.character-drag-legs::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  width: 17px;
+  height: 30px;
+  background: #5b3a22;
+  border: 3.5px solid var(--ink);
+  border-radius: 7px 7px 10px 10px;
+}
+.character-drag-legs::before {
+  left: 4px;
+  transform: rotate(5deg);
+}
+.character-drag-legs::after {
+  right: 4px;
+  transform: rotate(-5deg);
 }
 .character-drag-shadow {
-  width: 58px;
-  height: 14px;
-  margin-top: -5px;
+  width: 78px;
+  height: 17px;
+  margin-top: -6px;
   background: rgba(36, 22, 16, 0.34);
   border-radius: 50%;
   filter: blur(1px);
 }
 .character-drag-ghost.cant-afford .character-drag-body {
-  filter: grayscale(0.45);
+  filter: grayscale(0.55) drop-shadow(0 10px 10px rgba(0, 0, 0, 0.32));
   opacity: 0.82;
+}
+.character-drag-ghost.cant-afford .character-drag-head {
+  outline: 4px solid rgba(229, 57, 53, 0.9);
+  outline-offset: 2px;
 }
 @keyframes character-drag-bob {
   from {
     transform: translateY(0) rotate(-2deg);
   }
   to {
-    transform: translateY(-4px) rotate(2deg);
+    transform: translateY(-5px) rotate(2deg);
   }
 }
 html.reduce-motion .character-drag-body {

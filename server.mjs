@@ -820,7 +820,7 @@ const STATIC_ASSETS = {
   },
   '/manifest.webmanifest': {
     contentType: 'application/manifest+json; charset=utf-8',
-    cacheControl: 'no-cache',
+    cacheControl: 'no-store, no-cache, must-revalidate, max-age=0',
     filePaths: [
       path.join(__dirname, 'dist', 'manifest.webmanifest'),
       path.join(__dirname, 'public', 'manifest.webmanifest'),
@@ -828,7 +828,7 @@ const STATIC_ASSETS = {
   },
   '/sw.js': {
     contentType: 'text/javascript; charset=utf-8',
-    cacheControl: 'no-cache',
+    cacheControl: 'no-store, no-cache, must-revalidate, max-age=0',
     filePaths: [path.join(__dirname, 'dist', 'sw.js'), path.join(__dirname, 'public', 'sw.js')],
   },
   '/icons/icon-192.png': {
@@ -926,9 +926,11 @@ const server = http.createServer(async (req, res) => {
     ...SECURITY_HEADERS,
     'Content-Type': 'text/html; charset=utf-8',
     'Content-Length': htmlBuffer.length,
-    // HTML único: revalidar sempre para o jogador receber a versão nova;
-    // o custo é um download por visita, documentado no README.
-    'Cache-Control': 'no-cache',
+    // HTML único: nunca guardar em cache HTTP, para o jogador receber a
+    // versão nova no celular; offline fica por conta do service worker.
+    'Cache-Control': 'no-store, no-cache, must-revalidate, max-age=0',
+    Pragma: 'no-cache',
+    Expires: '0',
   });
   res.end(req.method === 'HEAD' ? undefined : htmlBuffer);
 });

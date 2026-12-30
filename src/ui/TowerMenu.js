@@ -53,35 +53,34 @@ export class TowerMenu {
           // Captura é só reforço: os listeners na janela concluem o arraste.
         }
         startPlacing();
-        // Ao puxar, o jogador carrega o bonequinho — não a carta do dock.
-        // Miniatura própria (retrato, corpo, sombra e etiqueta discreta),
-        // sem clone da carta e sem herdar largura responsiva do dock.
+        // Ao puxar, o jogador carrega o bonequinho direto — sem carta,
+        // sem fundo retangular e sem etiqueta de nome/preço sobre o mapa.
+        // O rosto é sempre o cangaceiro; cor e ferramenta identificam quem é.
         drag.ghost = document.createElement('div');
-        drag.ghost.className = `character-drag-ghost drag-ghost${meta.hero ? ' hero' : ''}${
+        drag.ghost.className = `character-drag-ghost${meta.hero ? ' hero' : ''}${
           this.gameState.reis < (meta.cost || 0) ? ' cant-afford' : ''
         }`;
         drag.ghost.setAttribute('aria-hidden', 'true');
         drag.ghost.style.setProperty('--drag-color', meta.color || '#f2b33d');
         const range = document.createElement('span');
         range.className = 'character-drag-range';
-        const label = document.createElement('span');
-        label.className = 'character-drag-label';
-        const name = document.createElement('strong');
-        name.textContent = `${meta.hero ? '👑 ' : ''}${meta.name || 'Personagem'}`;
-        const cost = document.createElement('small');
-        cost.textContent = `🪙 ${meta.cost || 0} Réis`;
-        label.append(name, cost);
         const body = document.createElement('span');
         body.className = 'character-drag-body';
         const head = document.createElement('span');
         head.className = 'character-drag-head';
-        head.textContent = meta.icon || '🤠';
+        head.textContent = '🤠';
         const torso = document.createElement('span');
         torso.className = 'character-drag-torso';
-        body.append(head, torso);
+        const tool = document.createElement('span');
+        tool.className = 'character-drag-tool';
+        tool.textContent = meta.icon || '🤠';
+        torso.appendChild(tool);
+        const legs = document.createElement('span');
+        legs.className = 'character-drag-legs';
+        body.append(head, torso, legs);
         const shadow = document.createElement('span');
         shadow.className = 'character-drag-shadow';
-        drag.ghost.append(range, label, body, shadow);
+        drag.ghost.append(range, body, shadow);
         drag.ghost.style.left = `${e.clientX}px`;
         drag.ghost.style.top = `${e.clientY}px`;
         document.body.appendChild(drag.ghost);
@@ -196,7 +195,6 @@ export class TowerMenu {
         () => this.placementSystem.startPlacingHero(hero),
         () => !deployed,
         {
-          name: hero.shortName,
           cost: hero.deployCost,
           icon: hero.icon,
           color: hero.cssColor,
@@ -243,7 +241,7 @@ export class TowerMenu {
         btn,
         () => this.placementSystem.startPlacing(def.id),
         () => !locked,
-        { name: def.shortName, cost: def.cost, icon: def.icon, color: def.cssColor }
+        { cost: def.cost, icon: def.icon, color: def.cssColor }
       );
       this.dockEl.appendChild(btn);
       this._cards.set(def.id, btn);
