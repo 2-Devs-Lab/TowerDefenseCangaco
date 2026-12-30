@@ -12,7 +12,7 @@
     "build": "vite build",
     "start": "node server.mjs",
     "preview": "vite preview",
-    "zip:discloud": "npm run build && rm -f volante-do-sertao-discloud.zip && zip -r volante-do-sertao-discloud.zip discloud.config .discloudignore package.json package-lock.json vite.config.js index.html server.mjs server db src dist",
+    "zip:discloud": "npm run build && rm -f lampiao-defense-discloud.zip && zip -r lampiao-defense-discloud.zip discloud.config .discloudignore package.json package-lock.json vite.config.js index.html server.mjs server db src public dist",
     "test:core": "node scripts/test-epic01.mjs",
     "test:balance": "node scripts/validate-balance.mjs && node scripts/test-balance-scenarios.mjs",
     "test:sim": "node scripts/test-simulation.mjs",
