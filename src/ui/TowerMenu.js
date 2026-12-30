@@ -39,7 +39,7 @@ export class TowerMenu {
     this._renderDock();
   }
 
-  _attachDrag(btn, startPlacing, canDrag = () => true) {
+  _attachDrag(btn, startPlacing, canDrag = () => true, meta = {}) {
     let drag = null;
 
     const move = (e) => {
@@ -53,16 +53,35 @@ export class TowerMenu {
           // Captura é só reforço: os listeners na janela concluem o arraste.
         }
         startPlacing();
-        const rect = btn.getBoundingClientRect();
-        drag.ghost = btn.cloneNode(true);
-        drag.ghost.className = 'tower-card drag-ghost';
+        // Ao puxar, o jogador carrega o bonequinho — não a carta do dock.
+        // Miniatura própria (retrato, corpo, sombra e etiqueta discreta),
+        // sem clone da carta e sem herdar largura responsiva do dock.
+        drag.ghost = document.createElement('div');
+        drag.ghost.className = `character-drag-ghost drag-ghost${meta.hero ? ' hero' : ''}${
+          this.gameState.reis < (meta.cost || 0) ? ' cant-afford' : ''
+        }`;
         drag.ghost.setAttribute('aria-hidden', 'true');
-        drag.ghost.tabIndex = -1;
-        // O clone sai do dock e vai para o body. Sem travar as medidas aqui,
-        // regras responsivas como `.tower-card { width: 100% }` fazem a carta
-        // ocupar a largura inteira da tela (faixa clara do bug reportado).
-        drag.ghost.style.width = `${Math.min(Math.max(rect.width, 118), 184)}px`;
-        drag.ghost.style.height = `${Math.max(rect.height, 52)}px`;
+        drag.ghost.style.setProperty('--drag-color', meta.color || '#f2b33d');
+        const range = document.createElement('span');
+        range.className = 'character-drag-range';
+        const label = document.createElement('span');
+        label.className = 'character-drag-label';
+        const name = document.createElement('strong');
+        name.textContent = `${meta.hero ? '👑 ' : ''}${meta.name || 'Personagem'}`;
+        const cost = document.createElement('small');
+        cost.textContent = `🪙 ${meta.cost || 0} Réis`;
+        label.append(name, cost);
+        const body = document.createElement('span');
+        body.className = 'character-drag-body';
+        const head = document.createElement('span');
+        head.className = 'character-drag-head';
+        head.textContent = meta.icon || '🤠';
+        const torso = document.createElement('span');
+        torso.className = 'character-drag-torso';
+        body.append(head, torso);
+        const shadow = document.createElement('span');
+        shadow.className = 'character-drag-shadow';
+        drag.ghost.append(range, label, body, shadow);
         drag.ghost.style.left = `${e.clientX}px`;
         drag.ghost.style.top = `${e.clientY}px`;
         document.body.appendChild(drag.ghost);
@@ -70,7 +89,21 @@ export class TowerMenu {
       e.preventDefault();
       drag.ghost.style.left = `${e.clientX}px`;
       drag.ghost.style.top = `${e.clientY}px`;
-      this.placementSystem.previewAtClient(e.clientX, e.clientY);
+      const rect = this.canvas.getBoundingClientRect();
+      const overCanvas =
+        e.clientX >= rect.left &&
+        e.clientX <= rect.right &&
+        e.clientY >= rect.top &&
+        e.clientY <= rect.bottom;
+      const preview = this.placementSystem.dragPreviewAtClient
+        ? this.placementSystem.dragPreviewAtClient(e.clientX, e.clientY)
+        : { valid: this.placementSystem.previewAtClient(e.clientX, e.clientY) };
+      drag.ghost.classList.toggle('over-map', overCanvas);
+      drag.ghost.classList.toggle('valid', overCanvas && preview.valid);
+      drag.ghost.classList.toggle('invalid', overCanvas && !preview.valid);
+      if (preview.rangeDiameter) {
+        drag.ghost.style.setProperty('--drag-range-size', `${preview.rangeDiameter}px`);
+      }
     };
 
     const finish = (e, cancelled = false) => {
@@ -161,7 +194,14 @@ export class TowerMenu {
       this._attachDrag(
         btn,
         () => this.placementSystem.startPlacingHero(hero),
-        () => !deployed
+        () => !deployed,
+        {
+          name: hero.shortName,
+          cost: hero.deployCost,
+          icon: hero.icon,
+          color: hero.cssColor,
+          hero: true,
+        }
       );
       this.dockEl.appendChild(btn);
       this._heroCard = btn;
@@ -202,7 +242,8 @@ export class TowerMenu {
       this._attachDrag(
         btn,
         () => this.placementSystem.startPlacing(def.id),
-        () => !locked
+        () => !locked,
+        { name: def.shortName, cost: def.cost, icon: def.icon, color: def.cssColor }
       );
       this.dockEl.appendChild(btn);
       this._cards.set(def.id, btn);

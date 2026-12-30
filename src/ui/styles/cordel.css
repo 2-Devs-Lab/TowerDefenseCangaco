@@ -3685,37 +3685,156 @@ html.reduce-motion *::after {
   }
 }
 
-/* Fantasma do arrastar carta: nunca herda a largura do dock.
-   O clone é anexado ao body; as regras responsivas finais de
-   `.tower-card { width: 100% }` (desktop e mobile paisagem) têm a mesma
-   especificidade da antiga `.drag-ghost` e venciam por virem depois,
-   esticando a carta numa faixa pela tela inteira. Seletor duplo e última
-   camada garantem tamanho de carta em retrato, paisagem e desktop; o JS
-   ainda trava width/height inline a partir da carta de origem. */
+/* Arrastar o bonequinho, não a carta.
+   Miniatura própria anexada ao body: retrato/cabeça, corpo na cor do
+   personagem, sombra nos pés e etiqueta discreta com nome/preço. Sobre o
+   mapa, um anel elíptico mostra o alcance aproximado (verde válido,
+   vermelho inválido); o anel 3D da célula segue como referência exata.
+   Nada aqui herda `.tower-card { width: 100% }` do dock. */
 .tower-card {
   -webkit-touch-callout: none;
   user-select: none;
   -webkit-user-select: none;
 }
-.tower-card.drag-ghost {
+.character-drag-ghost {
+  --drag-color: #f2b33d;
+  --drag-range-size: 180px;
   position: fixed;
   inset: auto;
   z-index: 120;
-  width: min(184px, calc(100vw - 24px));
+  width: 96px;
   max-width: calc(100vw - 24px);
-  min-width: 0;
-  height: auto;
-  max-height: calc(100dvh - 24px);
-  flex: none;
   margin: 0;
-  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   pointer-events: none;
-  transform: translate(-50%, -50%) rotate(-3deg) scale(1.04);
-  opacity: 0.92;
-  box-shadow: 0 14px 28px rgba(0, 0, 0, 0.35);
+  user-select: none;
+  -webkit-user-select: none;
+  transform: translate(-50%, calc(-100% + 12px));
   transition: none;
+  filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.35));
 }
-.tower-card.drag-ghost .hero-card-body {
-  min-width: 0;
+.character-drag-range {
+  position: absolute;
+  left: 50%;
+  bottom: 5px;
+  width: var(--drag-range-size);
+  max-width: calc(100vw - 16px);
+  aspect-ratio: 1;
+  border: 3px solid rgba(61, 220, 100, 0.9);
+  border-radius: 50%;
+  background: rgba(61, 220, 100, 0.14);
+  opacity: 0;
+  transform: translate(-50%, 50%) scaleY(0.58);
+  transition: opacity 90ms ease-out;
+}
+.character-drag-ghost.over-map .character-drag-range {
+  opacity: 1;
+}
+.character-drag-ghost.invalid .character-drag-range {
+  border-color: rgba(229, 57, 53, 0.92);
+  background: rgba(229, 57, 53, 0.16);
+}
+html.colorblind .character-drag-ghost.valid .character-drag-range {
+  border-color: rgba(30, 136, 229, 0.92);
+  background: rgba(30, 136, 229, 0.16);
+}
+html.colorblind .character-drag-ghost.invalid .character-drag-range {
+  border-color: rgba(251, 140, 0, 0.95);
+  background: rgba(251, 140, 0, 0.18);
+}
+.character-drag-label {
+  position: relative;
+  z-index: 2;
+  max-width: 118px;
+  padding: 3px 8px 4px;
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+  white-space: nowrap;
+  color: #fff8e6;
+  background: rgba(36, 22, 16, 0.82);
+  border: 2px solid rgba(255, 248, 230, 0.85);
+  border-radius: 999px;
+  box-shadow: 0 3px 0 rgba(36, 22, 16, 0.55);
+  font-size: 12px;
+  line-height: 1.15;
+}
+.character-drag-label strong {
   overflow: hidden;
+  text-overflow: ellipsis;
+}
+.character-drag-label small {
+  font-size: 11px;
+  font-weight: 900;
+  color: #ffe95e;
+}
+.character-drag-ghost.cant-afford .character-drag-label small {
+  color: #ff8a80;
+}
+.character-drag-body {
+  position: relative;
+  z-index: 1;
+  margin-top: 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  animation: character-drag-bob 520ms ease-in-out infinite alternate;
+}
+.character-drag-head {
+  width: 58px;
+  height: 58px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 34px;
+  line-height: 1;
+  background: var(--drag-color);
+  border: 3.5px solid var(--ink);
+  border-radius: 50%;
+  box-shadow:
+    inset 0 -7px 0 rgba(36, 17, 5, 0.25),
+    0 3px 0 var(--ink);
+}
+.character-drag-ghost.hero .character-drag-head {
+  outline: 3px solid #ffe95e;
+  outline-offset: 2px;
+}
+.character-drag-torso {
+  width: 42px;
+  height: 34px;
+  margin-top: -7px;
+  background: linear-gradient(180deg, var(--drag-color), rgba(36, 22, 16, 0.28)), var(--drag-color);
+  border: 3.5px solid var(--ink);
+  border-radius: 16px 16px 10px 10px;
+  box-shadow: inset 0 -8px 0 rgba(36, 17, 5, 0.22);
+}
+.character-drag-shadow {
+  width: 58px;
+  height: 14px;
+  margin-top: -5px;
+  background: rgba(36, 22, 16, 0.34);
+  border-radius: 50%;
+  filter: blur(1px);
+}
+.character-drag-ghost.cant-afford .character-drag-body {
+  filter: grayscale(0.45);
+  opacity: 0.82;
+}
+@keyframes character-drag-bob {
+  from {
+    transform: translateY(0) rotate(-2deg);
+  }
+  to {
+    transform: translateY(-4px) rotate(2deg);
+  }
+}
+html.reduce-motion .character-drag-body {
+  animation: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .character-drag-body {
+    animation: none;
+  }
 }

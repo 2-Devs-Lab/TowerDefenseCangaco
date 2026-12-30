@@ -185,6 +185,41 @@ export class GridPlacementSystem {
     return Boolean(this.hoveredCell && this._isValidPlacement(this.hoveredCell));
   }
 
+  /**
+   * Prévia do arrastar o bonequinho: validade + diâmetro aproximado do
+   * alcance em pixels de tela, para o anel acompanhar o personagem.
+   * O anel 3D no mapa continua sendo a referência exata da célula.
+   */
+  dragPreviewAtClient(clientX, clientY) {
+    const valid = this.previewAtClient(clientX, clientY);
+    const def = this._placingDef();
+    if (!def) return { valid, rangeDiameter: 0 };
+    const heroRange = this.activeHeroDef
+      ? 1.16 * (this.activeHeroDef.statMultipliers?.range || 1)
+      : 1;
+    const range = def.baseStats.range * heroRange * this.rangeMultiplier;
+    const center = this.hoveredCell
+      ? new THREE.Vector3(this.hoveredCell.x, 0, this.hoveredCell.z)
+      : this._raycastGround();
+    if (!center) return { valid, rangeDiameter: 0 };
+    const rect = this.canvas.getBoundingClientRect();
+    const project = (point) => {
+      const projected = point.clone().project(this.camera);
+      return {
+        x: rect.left + ((projected.x + 1) / 2) * rect.width,
+        y: rect.top + ((1 - projected.y) / 2) * rect.height,
+      };
+    };
+    const a = project(center);
+    const b = project(center.clone().add(new THREE.Vector3(range, 0, 0)));
+    const radiusPx = Math.hypot(b.x - a.x, b.y - a.y);
+    const maxDiameter = Math.max(120, Math.min(window.innerWidth, window.innerHeight) * 0.92);
+    return {
+      valid,
+      rangeDiameter: Math.round(Math.min(Math.max(radiusPx * 2, 96), maxDiameter)),
+    };
+  }
+
   /** Soltar do arraste: posiciona se válido; inválido cancela sem cobrar. */
   dropAtClient(clientX, clientY) {
     const valid = this.previewAtClient(clientX, clientY);

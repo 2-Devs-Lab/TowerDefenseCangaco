@@ -356,6 +356,8 @@ assert.match(main, /set_target/);
 assert.match(css, /html\.high-contrast/);
 assert.match(css, /html\.colorblind/);
 assert.match(css, /html\.reduce-motion/);
-assert.match(css, /\.drag-ghost/);
+assert.match(css, /\.character-drag-ghost/);
+assert.match(towerMenu, /character-drag-ghost/);
+assert.doesNotMatch(towerMenu, /cloneNode/);
 
 console.log('✓ Jogabilidade, mapa, configurações e heróis validados!');
