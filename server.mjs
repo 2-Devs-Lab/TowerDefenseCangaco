@@ -627,24 +627,29 @@ async function handleApi(req, res, pathname) {
     if (pathname === '/api/ranking/weekly' && method === 'GET') {
       const claims = getAuthUser(req);
       const weekKey = currentWeekKey();
-      const topRes = await query(
-        `SELECT ROW_NUMBER() OVER (ORDER BY weekly_score DESC, p.updated_at ASC) AS rank, *
-         FROM (
+      // Alias da subconsulta é `weekly`: referenciar p.updated_at aqui
+      // fora dela quebrava a consulta inteira (500) e o ranking semanal
+      // nunca apresentava informação.
+      const rankedRes = await query(
+        `WITH weekly AS (
            SELECT u.id AS user_id, u.username,
              COALESCE((p.retention_json->'week'->>'score')::int, 0) AS weekly_score,
              p.updated_at
            FROM user_progress p JOIN users u ON u.id = p.user_id
            WHERE p.retention_json->'week'->>'weekKey' = $1
              AND COALESCE((p.retention_json->'week'->>'score')::int, 0) > 0
-         ) weekly
-         ORDER BY weekly_score DESC, updated_at ASC
-         LIMIT 50`,
+         ), ranked AS (
+           SELECT ROW_NUMBER() OVER (ORDER BY weekly_score DESC, updated_at ASC) AS rank, *
+           FROM weekly
+         )
+         SELECT * FROM ranked ORDER BY rank ASC`,
         [weekKey]
       );
+      const ranking = rankedRes.rows.slice(0, 50);
       const me = claims
-        ? topRes.rows.find((row) => Number(row.user_id) === Number(claims.sub)) || null
+        ? rankedRes.rows.find((row) => Number(row.user_id) === Number(claims.sub)) || null
         : null;
-      return sendJson(res, 200, { weekKey, ranking: topRes.rows, me });
+      return sendJson(res, 200, { weekKey, ranking, me, total: rankedRes.rows.length });
     }
 
     // --- RANKING GLOBAL ---
