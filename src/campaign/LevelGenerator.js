@@ -1,6 +1,7 @@
 import { PRNG, levelSeed } from '../utils/PRNG.js';
 import { getBiomeForLevel } from '../scene/BiomeConfig.js';
 import { getStartingReis } from './BalanceCurves.js';
+import { getBiomeGameplay } from '../core/Depth.js';
 import { MODIFIERS, getModifierForLevel, getRegionalBossConfig } from './Modifiers.js';
 
 const PLACE_PREFIXES = [
@@ -170,8 +171,9 @@ export function generateLevelConfig(level, options = {}) {
   }
 
   // Zonas especiais de lama e cascalho quando o modificador está ativo (ou no bioma Encosta do Riacho)
-  const terrainZones = [];
-  if (modifier?.hasTerrainZones || biome.id === 'encosta_riacho') {
+  const biomeGameplay = getBiomeGameplay(biome.id);
+  const terrainZones = [...biomeGameplay.terrainZones];
+  if (modifier?.hasTerrainZones && terrainZones.length === 0) {
     terrainZones.push(
       { type: 'mud', routeIndex: 0, tStart: 0.25, tEnd: 0.44 },
       { type: 'gravel', routeIndex: 0, tStart: 0.6, tEnd: 0.78 }
@@ -194,6 +196,7 @@ export function generateLevelConfig(level, options = {}) {
     seed,
     title,
     biome,
+    biomeGameplay,
     modifier,
     regionalBoss,
     routes,

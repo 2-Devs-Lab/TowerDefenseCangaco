@@ -1,6 +1,8 @@
 import { PRNG, levelSeed } from '../utils/PRNG.js';
 import { computeEnemyStats, getWaveCompletionBonus } from './BalanceCurves.js';
 import { getModifierForLevel, getRegionalBossConfig } from './Modifiers.js';
+import { getBiomeForLevel } from '../scene/BiomeConfig.js';
+import { getBiomeGameplay } from '../core/Depth.js';
 
 /**
  * Gera deterministicamente todas as 10 ondas de um nível (1..100),
@@ -25,6 +27,7 @@ export function generateWavesForLevel(level, routeCount = 1, options = {}) {
   const L = Math.max(1, Math.min(100, Math.round(level)));
   const modifier = getModifierForLevel(L);
   const regionalBoss = getRegionalBossConfig(L);
+  const biomeGameplay = getBiomeGameplay(getBiomeForLevel(L).id);
   const waves = [];
 
   for (let wave = 1; wave <= 10; wave++) {
@@ -78,6 +81,10 @@ export function generateWavesForLevel(level, routeCount = 1, options = {}) {
     const pushGroup = (typeId, count, interval, delayBefore = 0, extra = {}) => {
       if (count <= 0) return;
       const stats = computeEnemyStats(typeId, L, wave, modifier);
+      stats.speed = Math.min(
+        5.95,
+        Number((stats.speed * biomeGameplay.enemySpeedMultiplier).toFixed(2))
+      );
       groups.push({
         typeId,
         count,
@@ -104,8 +111,15 @@ export function generateWavesForLevel(level, routeCount = 1, options = {}) {
       pushGroup('coiteiro', Math.max(2, Math.round(baseCount * 0.22)), baseInterval * 0.7, 0.6);
       pushCarts(1.2);
     } else if (wave === 4) {
-      // Onda de velocidade (Coiteiros)
+      // Onda de velocidade (Coiteiros + Corredores de Pólvora do nível 12+)
       pushGroup('coiteiro', Math.round(baseCount * 0.62), baseInterval * 0.68, 0);
+      if (L >= 12)
+        pushGroup(
+          'corredor_polvora',
+          Math.max(2, Math.round(baseCount * 0.18)),
+          baseInterval * 0.55,
+          0.7
+        );
       pushGroup('cabra', Math.round(baseCount * 0.45), baseInterval * 0.85, 0.9);
       pushCarts(1.2);
     } else if (wave === 5) {
@@ -118,10 +132,13 @@ export function generateWavesForLevel(level, routeCount = 1, options = {}) {
       pushCarts(1.4);
     } else if (wave === 6) {
       pushGroup('rifle', Math.round(baseCount * 0.58), baseInterval * 1.0, 0);
+      if (L >= 18)
+        pushGroup('couraceiro', Math.max(1, Math.round(baseCount * 0.14)), baseInterval * 1.3, 0.9);
       pushGroup('cabra', Math.round(baseCount * 0.6), baseInterval * 0.82, 0.7);
       pushCarts(1.0);
     } else if (wave === 7) {
       pushGroup('cabra', Math.round(baseCount * 0.45), baseInterval * 0.78, 0);
+      if (L >= 28) pushGroup('meizinheiro', 1, 1.0, 1.1);
       pushGroup('coiteiro', Math.round(baseCount * 0.45), baseInterval * 0.62, 0.5);
       pushGroup('rifle', Math.round(baseCount * 0.38), baseInterval * 0.95, 0.8);
       pushCarts(1.1);
@@ -135,6 +152,21 @@ export function generateWavesForLevel(level, routeCount = 1, options = {}) {
       pushCarts(1.0);
     } else if (wave === 9) {
       pushGroup('rifle', Math.round(baseCount * 0.52), baseInterval * 0.88, 0);
+      if (L >= 18)
+        pushGroup(
+          'couraceiro',
+          Math.max(2, Math.round(baseCount * 0.18)),
+          baseInterval * 1.25,
+          0.8
+        );
+      if (L >= 28) pushGroup('meizinheiro', L >= 60 ? 2 : 1, 2.4, 1.0);
+      if (L >= 12)
+        pushGroup(
+          'corredor_polvora',
+          Math.max(2, Math.round(baseCount * 0.16)),
+          baseInterval * 0.55,
+          0.5
+        );
       pushGroup('cabra', Math.round(baseCount * 0.5), baseInterval * 0.72, 0.6);
       pushGroup('coiteiro', Math.round(baseCount * 0.42), baseInterval * 0.6, 0.5);
       pushCarts(0.9);

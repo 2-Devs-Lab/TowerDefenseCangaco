@@ -21,6 +21,7 @@ import {
   sanitizeProgressInput,
   sanitizePowerStock,
   sanitizeEndlessRecord,
+  sanitizeRetention,
   sanitizeAchievements,
   sanitizeShopUnlocks,
   mergeShopUnlocks,
@@ -34,6 +35,7 @@ import { CoopService } from './server/coop.mjs';
 
 import { mergeAchievementStates } from './src/core/Achievements.js';
 import { mergeEndlessRecords } from './src/core/EndlessMode.js';
+import { currentWeekKey, mergeRetentionStates } from './src/core/Retention.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 8080);
@@ -165,6 +167,7 @@ function formatProgressRow(row) {
     achievements: sanitizeAchievements(row.achievements_json || {}),
     powerStock: sanitizePowerStock(row.power_stock_json || {}),
     endlessRecord: sanitizeEndlessRecord(row.endless_record_json || {}),
+    retention: sanitizeRetention(row.retention_json || {}),
     stats: {
       totalKills: row.total_kills,
       killsSpent: row.kills_spent || 0,
@@ -327,8 +330,8 @@ async function handleApi(req, res, pathname) {
       const progRes = await query(
         `INSERT INTO user_progress (
           user_id, unlocked_level, current_level, credits, total_stars,
-          total_kills, kills_spent, total_bosses, levels_completed, stars_json, shop_unlocks_json, settings_json, achievements_json, achievements_count, power_stock_json, endless_record_json
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12::jsonb,$13::jsonb,$14,$15::jsonb,$16::jsonb)
+          total_kills, kills_spent, total_bosses, levels_completed, stars_json, shop_unlocks_json, settings_json, achievements_json, achievements_count, power_stock_json, endless_record_json, retention_json
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12::jsonb,$13::jsonb,$14,$15::jsonb,$16::jsonb,$17::jsonb)
         RETURNING *`,
         [
           user.id,
@@ -347,6 +350,7 @@ async function handleApi(req, res, pathname) {
           countAchievements(initial.achievements),
           JSON.stringify(initial.powerStock),
           JSON.stringify(initial.endlessRecord),
+          JSON.stringify(initial.retention),
         ]
       );
 
@@ -435,7 +439,7 @@ async function handleApi(req, res, pathname) {
       const p = sanitizeProgressInput(await readBodyJson(req));
       // Conquistas nunca regridem: mescla com o que já está salvo.
       const existingProg = await query(
-        'SELECT achievements_json, shop_unlocks_json, endless_record_json FROM user_progress WHERE user_id = $1',
+        'SELECT achievements_json, shop_unlocks_json, endless_record_json, retention_json FROM user_progress WHERE user_id = $1',
         [claims.sub]
       );
       p.achievements = mergeAchievementStates(
@@ -446,6 +450,7 @@ async function handleApi(req, res, pathname) {
         existingProg.rows[0]?.endless_record_json || {},
         p.endlessRecord
       );
+      p.retention = mergeRetentionStates(existingProg.rows[0]?.retention_json || {}, p.retention);
       // Personagens comprados e tiers da Armaria nunca somem por save velho.
       p.shopUnlocks = mergeShopUnlocks(
         existingProg.rows[0]?.shop_unlocks_json || {},
@@ -455,8 +460,8 @@ async function handleApi(req, res, pathname) {
       const updated = await query(
         `INSERT INTO user_progress (
           user_id, unlocked_level, current_level, credits, total_stars,
-          total_kills, kills_spent, total_bosses, levels_completed, stars_json, shop_unlocks_json, settings_json, achievements_json, achievements_count, power_stock_json, endless_record_json, updated_at
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12::jsonb,$13::jsonb,$14,$15::jsonb,$16::jsonb, NOW())
+          total_kills, kills_spent, total_bosses, levels_completed, stars_json, shop_unlocks_json, settings_json, achievements_json, achievements_count, power_stock_json, endless_record_json, retention_json, updated_at
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10::jsonb,$11::jsonb,$12::jsonb,$13::jsonb,$14,$15::jsonb,$16::jsonb,$17::jsonb, NOW())
         ON CONFLICT (user_id) DO UPDATE SET
           unlocked_level = GREATEST(user_progress.unlocked_level, EXCLUDED.unlocked_level),
           current_level = EXCLUDED.current_level,
@@ -473,6 +478,7 @@ async function handleApi(req, res, pathname) {
           achievements_count = EXCLUDED.achievements_count,
           power_stock_json = EXCLUDED.power_stock_json,
           endless_record_json = EXCLUDED.endless_record_json,
+          retention_json = EXCLUDED.retention_json,
           updated_at = NOW()
         RETURNING *`,
         [
@@ -492,6 +498,7 @@ async function handleApi(req, res, pathname) {
           countAchievements(p.achievements),
           JSON.stringify(p.powerStock),
           JSON.stringify(p.endlessRecord),
+          JSON.stringify(p.retention),
         ]
       );
       return sendJson(res, 200, { progress: formatProgressRow(updated.rows[0]) });
@@ -614,6 +621,30 @@ async function handleApi(req, res, pathname) {
         }
       }
       return sendJson(res, 404, { error: 'Endpoint coop não encontrado.' });
+    }
+
+    // --- RANKING SEMANAL (semana atual, pontos de retenção) ---
+    if (pathname === '/api/ranking/weekly' && method === 'GET') {
+      const claims = getAuthUser(req);
+      const weekKey = currentWeekKey();
+      const topRes = await query(
+        `SELECT ROW_NUMBER() OVER (ORDER BY weekly_score DESC, p.updated_at ASC) AS rank, *
+         FROM (
+           SELECT u.id AS user_id, u.username,
+             COALESCE((p.retention_json->'week'->>'score')::int, 0) AS weekly_score,
+             p.updated_at
+           FROM user_progress p JOIN users u ON u.id = p.user_id
+           WHERE p.retention_json->'week'->>'weekKey' = $1
+             AND COALESCE((p.retention_json->'week'->>'score')::int, 0) > 0
+         ) weekly
+         ORDER BY weekly_score DESC, updated_at ASC
+         LIMIT 50`,
+        [weekKey]
+      );
+      const me = claims
+        ? topRes.rows.find((row) => Number(row.user_id) === Number(claims.sub)) || null
+        : null;
+      return sendJson(res, 200, { weekKey, ranking: topRes.rows, me });
     }
 
     // --- RANKING GLOBAL ---

@@ -67,6 +67,48 @@ export const ENEMY_BASE_STATS = Object.freeze({
     isRegionalBoss: true,
     slowResistance: 0.5,
   },
+  couraceiro: {
+    id: 'couraceiro',
+    name: 'Couraceiro Blindado',
+    role: 'Blindado anti-balístico',
+    hp: 260,
+    speed: 1.55,
+    armor: 0.34,
+    reward: 30,
+    villageDamage: 2,
+    isBoss: false,
+    slowResistance: 0.3,
+    // Força estratégia: tiro comum quase não entra; explosivo/perfuração sim.
+    damageResist: { ballistic: 0.55 },
+    damageVuln: { explosive: 1.35, pierce: 1.25 },
+  },
+  corredor_polvora: {
+    id: 'corredor_polvora',
+    name: 'Corredor de Pólvora',
+    role: 'Velocista frágil',
+    hp: 30,
+    speed: 4.35,
+    armor: 0.0,
+    reward: 14,
+    villageDamage: 1,
+    isBoss: false,
+    // Canhão lento erra o ritmo; controle/laço segura o corredor.
+    damageResist: { explosive: 0.35 },
+    slowVulnerability: 1.6,
+  },
+  meizinheiro: {
+    id: 'meizinheiro',
+    name: 'Meizinheiro do Bando',
+    role: 'Curandeiro inimigo',
+    hp: 150,
+    speed: 1.8,
+    armor: 0.08,
+    reward: 34,
+    villageDamage: 1,
+    isBoss: false,
+    // Prioridade de alvo: cura aliados próximos até cair.
+    healAura: { radius: 3.4, fractionPerSec: 0.012, cooldown: 2.5 },
+  },
   carro_boi: {
     id: 'carro_boi',
     name: 'Carro de Boi do Bando',
@@ -169,7 +211,7 @@ export function computeEnemyStats(typeId, level, wave, modifier = null) {
   const bossWaveScale = typeId === 'chefe_bando' && wave === 10 ? 1.45 : 1.0;
   const maxHp = Math.max(10, Math.round(base.hp * hpMult * bossWaveScale));
 
-  const speed = Number((base.speed * getSpeedMultiplier(level, wave)).toFixed(2));
+  const speed = Math.min(5.9, Number((base.speed * getSpeedMultiplier(level, wave)).toFixed(2)));
   const armor = Math.min(0.58, Number((base.armor + getLevelArmorBonus(level)).toFixed(3)));
   const ballisticResist = modifier?.id === 'ballistic_resist' ? 0.25 : 0;
   const reward = Math.max(4, Math.round(base.reward * getRewardMultiplier(level)));

@@ -12,6 +12,7 @@ import { normalizeAchievementState } from '../src/core/Achievements.js';
 import { getDailyDateString, isValidDailyDateString } from '../src/core/DailyChallenge.js';
 import { normalizePowerStock } from '../src/core/Powers.js';
 import { normalizeEndlessRecord } from '../src/core/EndlessMode.js';
+import { normalizeRetentionState } from '../src/core/Retention.js';
 import {
   mergePurchasedCharacters,
   normalizeKillsSpent,
@@ -134,6 +135,11 @@ export function sanitizeSettings(input) {
  * Conquistas: só ids do catálogo, datas válidas e contadores com teto.
  * Valores absurdos são cortados, nunca confiados como estão.
  */
+/** Retenção: datas sem futuro, semana atual, tetos de score/métricas. */
+export function sanitizeRetention(input) {
+  return normalizeRetentionState(input);
+}
+
 export function sanitizeAchievements(input) {
   return normalizeAchievementState(input);
 }
@@ -171,6 +177,7 @@ export function sanitizeProgressInput(body = {}) {
     achievements: sanitizeAchievements(raw.achievements),
     powerStock: sanitizePowerStock(raw.powerStock),
     endlessRecord: sanitizeEndlessRecord(raw.endlessRecord),
+    retention: sanitizeRetention(raw.retention),
   };
 }
 

@@ -11,7 +11,12 @@ export class ApiClient {
 
   async _request(path, options = {}) {
     if (!this.online) {
-      return { ok: false, status: 0, offline: true, data: { error: 'Modo offline (abra via servidor para Login e Ranking).' } };
+      return {
+        ok: false,
+        status: 0,
+        offline: true,
+        data: { error: 'Modo offline (abra via servidor para Login e Ranking).' },
+      };
     }
     try {
       const res = await fetch(path, {
@@ -25,7 +30,12 @@ export class ApiClient {
       const data = await res.json().catch(() => ({}));
       return { ok: res.ok, status: res.status, offline: Boolean(data.offlineMode), data };
     } catch {
-      return { ok: false, status: 0, offline: true, data: { error: 'Servidor indisponível no momento.' } };
+      return {
+        ok: false,
+        status: 0,
+        offline: true,
+        data: { error: 'Servidor indisponível no momento.' },
+      };
     }
   }
 
@@ -81,5 +91,9 @@ export class ApiClient {
 
   async getRanking() {
     return this._request('/api/ranking');
+  }
+
+  async getWeeklyRanking() {
+    return this._request('/api/ranking/weekly');
   }
 }

@@ -90,6 +90,9 @@ export function generateEndlessWave(level, n, routeCount = 1) {
     push('coiteiro', Math.round(base * 0.45), 0.38, 0.5);
     push('rifle', Math.round(base * 0.45), 0.56, 0.6);
   }
+  if (wave >= 3) push('corredor_polvora', Math.max(2, Math.round(base * 0.16)), 0.42, 0.6);
+  if (wave >= 5) push('couraceiro', Math.max(1, Math.round(base * 0.12)), 0.9, 0.8);
+  if (wave >= 8) push('meizinheiro', wave >= 25 ? 2 : 1, 2.4, 1.0);
   push('carro_boi', scaling.cartCount, 2.8, 1.0, {
     riderStats: scaledStats('cabra', L, wave, scaling, modifier),
   });

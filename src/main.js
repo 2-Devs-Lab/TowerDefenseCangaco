@@ -297,6 +297,30 @@ class VolanteDoSertaoApp {
           }
           return result;
         },
+        onClaimDailyReward: () => {
+          const claimed = this.saveManager.claimDailyReward();
+          if (claimed) {
+            this.soundManager.playShopBuy?.();
+            this.hud.showToast(
+              `🎁 Recompensa diária: +🎖️ ${claimed.credits} créditos · 🔥 ${claimed.streak} dia(s) de sequência!`
+            );
+            this.hud.showAchievementToasts(this.saveManager.takePendingAchievementToasts());
+            this.hud.syncAll();
+            this._syncCloudProgress();
+          }
+          return claimed;
+        },
+        onClaimWeeklyMission: (missionId) => {
+          const claimed = this.saveManager.claimWeeklyMission(missionId);
+          if (claimed) {
+            this.soundManager.playShopBuy?.();
+            this.hud.showToast(`🎯 Missão semanal cumprida: +🎖️ ${claimed.credits} créditos!`);
+            this.hud.showAchievementToasts(this.saveManager.takePendingAchievementToasts());
+            this.hud.syncAll();
+            this._syncCloudProgress();
+          }
+          return claimed;
+        },
         onBuyPower: (powerId) => {
           const bought = this.saveManager.buyPower(powerId);
           if (bought) {
@@ -884,8 +908,10 @@ class VolanteDoSertaoApp {
     const built = this.mapBuilder.build(cfg);
     this.pathSystem.configure(built.curves, cfg.terrainZones);
 
-    this.rangeMultiplier = cfg.modifier?.towerRangeMultiplier ?? 1.0;
+    this.rangeMultiplier =
+      (cfg.modifier?.towerRangeMultiplier ?? 1.0) * (cfg.biomeGameplay?.rangeMultiplier ?? 1.0);
     this.combatSystem.setRangeMultiplier(this.rangeMultiplier);
+    this.combatSystem.setBiome(cfg.biome.id);
     this.placementSystem.setRangeMultiplier(this.rangeMultiplier);
 
     const dustIntensity = cfg.modifier?.dustIntensity ?? 1.0;
@@ -907,6 +933,11 @@ class VolanteDoSertaoApp {
     this.waveSystem.loadLevel(cfg, waves);
     this.hud.setLevelMeta(cfg);
 
+    if (cfg.biomeGameplay) {
+      this.hud.showToast(
+        `${cfg.biomeGameplay.icon} ${cfg.biome.name} · ${cfg.biomeGameplay.name}: ${cfg.biomeGameplay.description}`
+      );
+    }
     if (cfg.modifier) {
       this.hud.showToast(`${cfg.modifier.icon} ${cfg.modifier.name}: ${cfg.modifier.description}`);
     }
