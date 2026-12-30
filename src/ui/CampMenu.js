@@ -137,8 +137,8 @@ export class CampMenu {
             ? ''
             : `<video class="camp-banner-video" autoplay muted loop playsinline
           preload="metadata" disablepictureinpicture tabindex="-1"
-          poster="/banner-cangaceiros-fogueira.jpg?v=1">
-          <source src="/banner-cangaceiros-fogueira.mp4?v=1" type="video/mp4" />
+          poster="/banner-cangaceiros-fogueira.jpg?v=2">
+          <source src="/banner-cangaceiros-fogueira.mp4?v=2" type="video/mp4" />
         </video>`
         }
       </div>
