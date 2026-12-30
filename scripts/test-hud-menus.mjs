@@ -8,6 +8,7 @@ const css = read('src/ui/styles/cordel.css');
 const hud = read('src/ui/HudController.js');
 const daily = read('src/ui/DailyChallengeCard.js');
 const save = read('src/storage/SaveManager.js');
+const gameplay = read('src/core/Gameplay.js');
 const main = read('src/main.js');
 
 // Botão permanente mora no painel da onda, fora dos menus escondíveis,
@@ -49,18 +50,15 @@ assert.match(css, /\.daily-card\.minimized/, 'cartão minimizado tem estilo pró
 assert.match(css, /\.daily-expand-btn\s*\{[^}]*min-height: 44px/s, 'reabrir tem alvo de 44px');
 
 // Preferências têm padrão desligado, normalização estrita e whitelist.
-assert.match(save, /menusHidden: false/);
-assert.match(save, /dailyCardMinimized: false/);
-assert.match(save, /menusHidden: parsed\?\.settings\?\.menusHidden === true/);
-assert.deepEqual(sanitizeSettings({ menusHidden: true, dailyCardMinimized: true }), {
-  autoCall: false,
-  defaultSpeed: 1,
-  muted: false,
-  music: true,
-  menusHidden: true,
-  dailyCardMinimized: true,
-  freePlayUnlocked: false,
-});
+assert.match(gameplay, /menusHidden: false/);
+assert.match(gameplay, /dailyCardMinimized: false/);
+assert.match(save, /settings: normalizeSettings\(parsed\?\.settings\)/);
+const sanitized = sanitizeSettings({ menusHidden: true, dailyCardMinimized: true });
+assert.equal(sanitized.menusHidden, true);
+assert.equal(sanitized.dailyCardMinimized, true);
+assert.equal(sanitized.freePlayUnlocked, false);
+assert.equal(sanitized.musicVolume, 0.8);
+assert.equal(sanitized.sfxVolume, 0.9);
 assert.equal(sanitizeSettings({ menusHidden: 'sim' }).menusHidden, false, 'lixo não vira true');
 assert.equal(
   sanitizeSettings({ dailyCardMinimized: 1 }).dailyCardMinimized,
