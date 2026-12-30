@@ -135,8 +135,185 @@ assert.equal(sanitizeSettings({}).music, true);
 assert.equal(sanitizeSettings({ music: false }).music, false);
 assert.equal(sanitizeSettings({ music: 'sim' }).music, true);
 
+// --- Regressão "som bugando" (pós-sanfona): grafo que só crescia,
+// agendador disparando notas atrasadas e tiros sem teto de vozes.
+// Contexto falso mínimo para exercitar o SoundManager como no navegador.
+class FakeParam {
+  constructor(value = 0) {
+    this.value = value;
+  }
+  setValueAtTime(v) {
+    this.value = v;
+  }
+  linearRampToValueAtTime(v) {
+    this.value = v;
+  }
+  exponentialRampToValueAtTime(v) {
+    this.value = v;
+  }
+  setTargetAtTime(v) {
+    this.value = v;
+  }
+  cancelScheduledValues() {}
+}
+class FakeNode {
+  constructor(ctx) {
+    this.ctx = ctx;
+    this.disconnects = 0;
+    ctx.nodes.push(this);
+  }
+  connect() {}
+  disconnect() {
+    this.disconnects += 1;
+  }
+}
+class FakeSource extends FakeNode {
+  constructor(ctx) {
+    super(ctx);
+    this.frequency = new FakeParam(440);
+    this.detune = new FakeParam(0);
+    this.onended = null;
+    this.stopped = false;
+    ctx.sources.push(this);
+  }
+  start() {}
+  stop() {
+    this.stopped = true;
+  }
+  end() {
+    this.onended?.();
+  }
+}
+class FakeCtx {
+  constructor() {
+    this.currentTime = 0;
+    this.sampleRate = 8000;
+    this.state = 'running';
+    this.destination = {};
+    this.nodes = [];
+    this.sources = [];
+    FakeCtx.last = this;
+  }
+  resume() {
+    this.state = 'running';
+    return Promise.resolve();
+  }
+  createDynamicsCompressor() {
+    const n = new FakeNode(this);
+    n.threshold = new FakeParam();
+    n.knee = new FakeParam();
+    n.ratio = new FakeParam();
+    n.attack = new FakeParam();
+    n.release = new FakeParam();
+    return n;
+  }
+  createGain() {
+    const n = new FakeNode(this);
+    n.gain = new FakeParam(1);
+    return n;
+  }
+  createDelay() {
+    const n = new FakeNode(this);
+    n.delayTime = new FakeParam();
+    return n;
+  }
+  createBiquadFilter() {
+    const n = new FakeNode(this);
+    n.frequency = new FakeParam();
+    n.Q = new FakeParam();
+    n.type = '';
+    return n;
+  }
+  createBuffer(channels, length) {
+    return { getChannelData: () => new Float32Array(length) };
+  }
+  createWaveShaper() {
+    return new FakeNode(this);
+  }
+  createOscillator() {
+    return new FakeSource(this);
+  }
+  createBufferSource() {
+    return new FakeSource(this);
+  }
+}
+globalThis.window = {
+  AudioContext: FakeCtx,
+  addEventListener() {},
+  removeEventListener() {},
+};
+const endAll = (ctx) => {
+  for (const src of [...ctx.sources]) src.end();
+};
+
+const sm2 = new SoundManager(false, true);
+assert.equal(sm2.startMusic(), true, 'Música começa com contexto');
+const ctx2 = FakeCtx.last;
+assert.equal(sm2.startMusic(), false, 'Segundo start não empilha agendador');
+assert.ok(sm2._musicVoices.size > 0, 'Notas registradas para limpeza');
+// Trocas repetidas de cena/menu/batalha: um agendador, cena final vence.
+for (let i = 0; i < 30; i += 1) {
+  sm2.setMusicScene(i % 2 ? 'camp' : 'battle');
+  sm2.setSanfoneiroLayer(i % 3);
+  sm2.startMusic();
+}
+sm2.setMusicScene('boss');
+ctx2.currentTime += 2;
+sm2._scheduleMusic();
+assert.equal(sm2.musicScene, 'boss', 'Última cena vence sem sobreposição');
+// Aba oculta por 10 min: voltar não dispara minutos de notas atrasadas.
+const sourcesBefore = ctx2.sources.length;
+ctx2.currentTime += 600;
+sm2._scheduleMusic();
+assert.ok(
+  ctx2.sources.length - sourcesBefore < 80,
+  'Ressincroniza em vez de agendar o atraso inteiro'
+);
+assert.ok(sm2._musicNextTime > ctx2.currentTime - 0.25, 'Relógio da música ressincronizado');
+// Limpeza: terminar as fontes esvazia o registro e desconecta os nós.
+endAll(ctx2);
+assert.equal(sm2._musicVoices.size, 0, 'Nós da música liberados no fim das notas');
+assert.ok(
+  ctx2.nodes.some((n) => n.disconnects > 0),
+  'Cadeias desconectadas'
+);
+// Parar silencia o agendado; religar não sobrepõe a trilha antiga.
+ctx2.currentTime += 1;
+sm2._scheduleMusic();
+assert.ok(sm2._musicVoices.size > 0);
+sm2.stopMusic();
+assert.equal(sm2._musicTimer, null);
+assert.ok(
+  [...sm2._musicVoices].every((e) => e.src.stopped),
+  'Stop silencia notas já agendadas'
+);
+endAll(ctx2);
+assert.equal(sm2._musicVoices.size, 0);
+assert.equal(sm2.startMusic(), true, 'Religa depois de parar');
+sm2.stopMusic();
+endAll(ctx2);
+
+// Muitos tiros: teto de vozes vale para todas as camadas, não só detalhe.
+for (let i = 0; i < 200; i += 1) {
+  sm2._playNoise({ duration: 0.2, volume: 0.3, optional: i % 3 === 0 });
+  sm2._playTone({ duration: 0.2, volume: 0.2 });
+}
+assert.ok(sm2._voices.size <= sm2._maxVoices + 4, 'Teto de vozes de efeito respeitado');
+assert.ok(sm2._voiceDuck() < 0.6, 'Ganho recua com a horda de tiros');
+endAll(ctx2);
+assert.equal(sm2._voices.size, 0, 'Vozes de efeito liberadas');
+assert.equal(sm2._activeVoices, 0);
+// Contexto interrompido (iOS) tenta retomar ao tocar.
+ctx2.state = 'interrupted';
+sm2.playUiClick();
+assert.equal(ctx2.state, 'running', 'Recupera de interrupted');
+endAll(ctx2);
+delete globalThis.window;
+
 console.log(
   '✓ Áudio validado: sanfona protagonista em Ré mixolídio com trilhas por momento ' +
     '(acampamento/batalha/chefe/vitória/derrota), contracanto do Sanfoneiro, ' +
-    'tiros por torre sem quebrar fora do navegador e mute/música respeitados.'
+    'tiros por torre sem quebrar fora do navegador, mute/música respeitados e ' +
+    'regressão do som bugando coberta (limpeza de nós, ressincronização ' +
+    'pós-aba-oculta, um agendador e teto de vozes).'
 );
