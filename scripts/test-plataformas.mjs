@@ -4,7 +4,9 @@ import {
   apiUrl,
   normalizeApiBase,
   publicAssetUrl,
+  registerPwa,
   resolvePlatformConfig,
+  SERVICE_WORKER_URL,
   shareBaseUrl,
   syncSteamAchievements,
 } from '../src/platform/Platform.js';
@@ -73,6 +75,67 @@ for (const path of [
   assert.ok(exists(path), `faltando ${path}`);
 const sw = read('public/sw.js');
 assert.match(sw, /startsWith\('\/api\/'\)/);
+assert.match(sw, /lampiao-defense-v2/, 'cache antigo invalidado');
+assert.match(sw, /cache: 'reload'/, 'instalação ignora cache HTTP antigo');
+assert.match(sw, /cache: 'no-store'/, 'navegação busca HTML novo');
+assert.match(sw, /skipWaiting/, 'service worker novo assume sem esperar');
+assert.match(sw, /clients\.claim/, 'service worker novo controla a página');
+assert.equal(SERVICE_WORKER_URL, '/sw.js?v=2');
+assert.match(read('src/platform/Platform.js'), /updateViaCache: 'none'/);
+assert.match(read('src/platform/Platform.js'), /controllerchange/);
+assert.match(read('server.mjs'), /no-store, no-cache, must-revalidate, max-age=0/);
+
+// Registro força checagem de update e recarrega uma vez quando um SW novo
+// assume uma página que já estava controlada pela versão antiga.
+{
+  let registered = null;
+  let updates = 0;
+  let controllerChange = null;
+  let reloads = 0;
+  const listeners = {};
+  const ok = registerPwa({
+    navigatorLike: {
+      serviceWorker: {
+        controller: {},
+        addEventListener: (type, fn) => {
+          if (type === 'controllerchange') controllerChange = fn;
+        },
+        register: async (url, options) => {
+          registered = { url, options };
+          return {
+            update: async () => {
+              updates += 1;
+            },
+          };
+        },
+      },
+    },
+    locationLike: { protocol: 'https:' },
+    windowLike: {
+      addEventListener: (type, fn) => {
+        listeners[type] = fn;
+      },
+      document: { visibilityState: 'visible', addEventListener: () => {} },
+      location: { reload: () => {} },
+    },
+    reload: () => {
+      reloads += 1;
+    },
+  });
+  assert.equal(ok, true);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.deepEqual(registered, {
+    url: '/sw.js?v=2',
+    options: { scope: '/', updateViaCache: 'none' },
+  });
+  assert.equal(updates, 1, 'checagem imediata de atualização');
+  listeners.focus();
+  assert.equal(updates, 2, 'foco checa atualização de novo');
+  controllerChange();
+  controllerChange();
+  assert.equal(reloads, 1, 'recarrega uma única vez ao trocar o controlador');
+}
 assert.match(read('index.html'), /rel="manifest"/);
 
 // Electron seguro, tela cheia e Steam atrás de configuração.
