@@ -45,7 +45,10 @@ export class AuthRankingModal {
     if (this.rankingBody) {
       this.rankingBody.innerHTML = `<div class="muted-note">Carregando classificação do sertão...</div>`;
     }
-    const res = await this.apiClient.getRanking();
+    const [res, weeklyRes] = await Promise.all([
+      this.apiClient.getRanking(),
+      this.apiClient.getWeeklyRanking(),
+    ]);
     if (!this.rankingBody) return;
 
     if (!res.ok) {
@@ -90,7 +93,18 @@ export class AuthRankingModal {
         ? `<div class="my-rank-banner">Entre ou crie uma conta para aparecer no Ranking Global!</div>`
         : '';
 
+    const weeklyRows = (weeklyRes.ok ? weeklyRes.data.ranking || [] : [])
+      .map(
+        (row) =>
+          `<tr><td><b>#${row.rank}</b></td><td><b>${this._escape(row.username)}</b></td><td><b>${Number(row.weekly_score ?? 0).toLocaleString('pt-BR')}</b></td></tr>`
+      )
+      .join('');
+    const weeklyHtml = `<h3>🏆 Ranking semanal</h3>
+      ${weeklyRows ? `<div class="table-scroll"><table class="cordel-table"><thead><tr><th>Pos.</th><th>Comandante</th><th>Pontos da semana</th></tr></thead><tbody>${weeklyRows}</tbody></table></div>` : '<div class="muted-note">Ninguém pontuou nesta semana ainda. Vença um nível e inaugure!</div>'}
+      <h3>🌎 Ranking global</h3>`;
+
     this.rankingBody.innerHTML = `
+      ${weeklyHtml}
       ${mySummary}
       <div class="muted-note">Pontos = nível × 40 + estrelas × 10 + conquistas × 30 + fases × 5. Com a dificuldade nova, fechar fase com 3 estrelas e caçar conquistas pesa de verdade.</div>
       <div class="table-scroll">
