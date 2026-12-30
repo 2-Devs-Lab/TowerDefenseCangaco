@@ -123,4 +123,42 @@ assert.match(
   'atalho não rouba espaço no retrato'
 );
 
+// Bug da faixa clara ao puxar o boneco: o clone do arraste vai para o body
+// e herdava `.tower-card { width: 100% }` das regras finais (desktop e
+// paisagem), esticando pela tela. Fantasma precisa de seletor mais forte,
+// largura de carta limitada e medidas travadas inline a partir da origem.
+const dragCss = css.slice(css.indexOf('.tower-card.drag-ghost {'));
+assert.ok(
+  css.indexOf('.tower-card.drag-ghost {') > css.indexOf('Auditoria geral desktop/mobile'),
+  'regra do fantasma depois da auditoria que põe width:100% nas cartas'
+);
+assert.match(
+  dragCss,
+  /\.tower-card\.drag-ghost \{[\s\S]*?width: min\(184px, calc\(100vw - 24px\)\);/,
+  'fantasma com largura de carta, nunca 100% da tela'
+);
+assert.match(dragCss, /max-width: calc\(100vw - 24px\);/, 'fantasma contido na tela');
+assert.match(dragCss, /flex: none;/, 'fantasma fora do flex do dock');
+assert.match(dragCss, /pointer-events: none;/, 'fantasma não intercepta o toque');
+assert.doesNotMatch(dragCss, /width: 100%;/, 'fantasma sem largura total');
+const towerMenu = read('src/ui/TowerMenu.js');
+assert.match(
+  towerMenu,
+  /drag\.ghost\.style\.width = `\$\{Math\.min\(Math\.max\(rect\.width, 118\), 184\)\}px`;/,
+  'largura do fantasma travada inline'
+);
+assert.match(
+  towerMenu,
+  /drag\.ghost\.style\.height = `\$\{Math\.max\(rect\.height, 52\)\}px`;/,
+  'altura do fantasma travada inline'
+);
+assert.match(towerMenu, /window\.addEventListener\('pointermove', move/, 'arraste na janela');
+assert.match(
+  towerMenu,
+  /window\.addEventListener\('pointercancel', cancel\)/,
+  'cancelamento limpa'
+);
+assert.match(towerMenu, /current\.ghost\?\.remove\(\)/, 'fantasma removido ao soltar/cancelar');
+assert.match(towerMenu, /dragstart/, 'sem imagem nativa de arraste');
+
 console.log('✓ Ordenação por valor e layout desktop/mobile OK');
