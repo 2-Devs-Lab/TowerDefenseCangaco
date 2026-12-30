@@ -39,6 +39,16 @@ import {
   normalizeKillsSpent,
   normalizePurchasedCharacters,
 } from '../core/CharacterUnlocks.js';
+import {
+  claimDailyReward,
+  claimWeeklyMission,
+  dailyRewardStatus,
+  emptyRetentionState,
+  mergeRetentionStates,
+  normalizeRetentionState,
+  recordRetentionEvent,
+  weeklyMissionStatus,
+} from '../core/Retention.js';
 
 const STORAGE_KEY = 'volante_sertao_save_v1';
 
@@ -79,6 +89,7 @@ const DEFAULT_SAVE = {
   dailyResults: {},
   powerStock: emptyPowerStock(),
   endlessRecord: normalizeEndlessRecord(null),
+  retention: emptyRetentionState(),
 };
 
 /**
@@ -158,6 +169,7 @@ export class SaveManager {
       dailyResults: normalizeDailyResults(parsed?.dailyResults),
       powerStock: normalizePowerStock(parsed?.powerStock),
       endlessRecord: normalizeEndlessRecord(parsed?.endlessRecord),
+      retention: normalizeRetentionState(parsed?.retention),
     };
     merged.achievements = seedAchievementStatsFromSave(merged);
     return merged;
@@ -203,6 +215,7 @@ export class SaveManager {
       achievements: mergeAchievementStates(prev.achievements, cloud.achievements),
       powerStock: mergePowerStocks(prev.powerStock, cloud.powerStock),
       endlessRecord: mergeEndlessRecords(prev.endlessRecord, cloud.endlessRecord),
+      retention: mergeRetentionStates(prev.retention, cloud.retention),
       stats: {
         totalKills: Math.max(prev.stats.totalKills, Number(cloud.stats?.totalKills) || 0),
         killsSpent: Math.max(prev.stats.killsSpent || 0, Number(cloud.stats?.killsSpent) || 0),
@@ -236,6 +249,7 @@ export class SaveManager {
       achievements: normalizeAchievementState(this.data.achievements),
       powerStock: normalizePowerStock(this.data.powerStock),
       endlessRecord: normalizeEndlessRecord(this.data.endlessRecord),
+      retention: normalizeRetentionState(this.data.retention),
     };
   }
 
@@ -434,6 +448,7 @@ export class SaveManager {
     if (this.data.settings.freePlayUnlocked) return true;
     if (this.getPowerStock(powerId) <= 0) return false;
     this.data.powerStock[powerId] -= 1;
+    this._recordRetention({ type: 'power' });
     this.data.achievements.stats.powersUsed += 1;
     this._pendingAchievementToasts.push(...this.refreshAchievements());
     this.save();
@@ -444,6 +459,7 @@ export class SaveManager {
   mirrorCoopPowerUsed(powerId) {
     if (!POWER_DEFS[powerId] || this.data.settings.freePlayUnlocked) return;
     this.data.powerStock[powerId] = Math.max(0, this.getPowerStock(powerId) - 1);
+    this._recordRetention({ type: 'power' });
     this.data.achievements.stats.powersUsed += 1;
     this._pendingAchievementToasts.push(...this.refreshAchievements());
     this.save();
@@ -505,6 +521,43 @@ export class SaveManager {
 
   // --- Registro de Partidas ---
 
+  // --- Retenção: recompensa diária, missões e ranking semanal ---
+  getDailyRewardStatus() {
+    return dailyRewardStatus(this.data.retention);
+  }
+  getWeeklyMissions() {
+    return weeklyMissionStatus(this.data.retention);
+  }
+  getWeeklyScore() {
+    return normalizeRetentionState(this.data.retention).week.score;
+  }
+  claimDailyReward() {
+    if (this.data.settings.freePlayUnlocked) return null;
+    const claimed = claimDailyReward(this.data.retention);
+    if (!claimed) return null;
+    this.data.retention = claimed.state;
+    this.data.credits += claimed.credits;
+    this.data.achievements.stats.totalCreditsEarned += claimed.credits;
+    this._pendingAchievementToasts.push(...this.refreshAchievements());
+    this.save();
+    return claimed;
+  }
+  claimWeeklyMission(missionId) {
+    if (this.data.settings.freePlayUnlocked) return null;
+    const claimed = claimWeeklyMission(this.data.retention, missionId);
+    if (!claimed) return null;
+    this.data.retention = claimed.state;
+    this.data.credits += claimed.credits;
+    this.data.achievements.stats.totalCreditsEarned += claimed.credits;
+    this._pendingAchievementToasts.push(...this.refreshAchievements());
+    this.save();
+    return claimed;
+  }
+  _recordRetention(event) {
+    if (this.data.settings.freePlayUnlocked) return;
+    this.data.retention = recordRetentionEvent(this.data.retention, event).state;
+  }
+
   recordVictory({
     level,
     stars,
@@ -551,6 +604,7 @@ export class SaveManager {
     });
     this.data.recentMatches = this.data.recentMatches.slice(0, 30);
 
+    this._recordRetention({ type: 'victory', stars, kills, bosses: bossKills });
     const newAchievements = this.refreshAchievements();
     this.save();
     return {
@@ -577,6 +631,7 @@ export class SaveManager {
       playedAt: new Date().toISOString(),
     });
     this.data.recentMatches = this.data.recentMatches.slice(0, 30);
+    this._recordRetention({ type: 'defeat', kills, bosses: bossKills });
     this._pendingAchievementToasts.push(...this.refreshAchievements());
     this.save();
   }
@@ -648,6 +703,7 @@ export class SaveManager {
       this.data.credits += Math.round(creditsEarned);
       stats.totalCreditsEarned += Math.round(creditsEarned);
     }
+    if (victory) this._recordRetention({ type: 'coopVictory', kills });
     const newAchievements = this.refreshAchievements();
     this._pendingAchievementToasts.push(...newAchievements);
     this.save();
@@ -718,6 +774,11 @@ export class SaveManager {
       computeDailyStreak(this.data.dailyResults)
     );
 
+    this._recordRetention({
+      type: 'daily',
+      victory: result.result === 'victory',
+      kills: result.kills,
+    });
     const newAchievements = this.refreshAchievements();
     this.save();
     return { best: this.data.dailyResults[result.date], isNewBest, newAchievements };
