@@ -13,8 +13,8 @@ assert.ok(size('public/banner-cangaceiros-fogueira.jpg') < 200_000, 'poster leve
 // Banner em loop mudo inline, sem controles, com fallback CSS.
 const camp = read('src/ui/CampMenu.js');
 assert.match(camp, /class="camp-banner-video" autoplay muted loop playsinline/);
-assert.match(camp, /poster="\/banner-cangaceiros-fogueira\.jpg\?v=2"/);
-assert.match(camp, /src="\/banner-cangaceiros-fogueira\.mp4\?v=2" type="video\/mp4"/);
+assert.match(camp, /poster="\$\{publicAssetUrl\('\/banner-cangaceiros-fogueira\.jpg\?v=2'\)\}"/);
+assert.match(camp, /src="\$\{publicAssetUrl\('\/banner-cangaceiros-fogueira\.mp4\?v=2'\)\}" type="video\/mp4"/);
 assert.ok(!/camp-banner-video[^>]*controls/.test(camp), 'sem controles');
 assert.match(camp, /prefers-reduced-motion: reduce/, 'reduced motion sem vídeo');
 assert.match(camp, /video-failed/, 'erro esconde o vídeo e mostra a cena CSS');
@@ -44,7 +44,7 @@ assert.ok(
   !/path\.join\([^)]*pathname/.test(server),
   'caminho do asset não usa pathname da requisição',
 );
-assert.match(server, /const \{ contentType, filePaths \} = STATIC_ASSETS\[pathname\];/);
+assert.match(server, /const \{ contentType, filePaths, cacheControl \} = STATIC_ASSETS\[pathname\];/);
 assert.match(server, /Accept-Ranges': 'bytes'/, 'streaming com Range');
 assert.match(server, /writeHead\(206/, 'resposta parcial 206');
 assert.match(server, /media-src 'self'/, 'CSP libera o vídeo da própria origem');
