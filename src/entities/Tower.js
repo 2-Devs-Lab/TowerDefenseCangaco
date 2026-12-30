@@ -772,7 +772,7 @@ export function getCharacterRigSpec(typeId) {
 }
 
 export class Tower {
-  constructor({ typeId, cell, ownerId = null, coopKey = null }) {
+  constructor({ typeId, cell, ownerId = null, coopKey = null, cosmetic = null }) {
     const def = TOWER_DEFS[typeId];
     if (!def) throw new Error(`Tipo de torre inválido: ${typeId}`);
 
@@ -790,6 +790,7 @@ export class Tower {
     this.overchargeRank = 0; // 0..5 patentes extras após especialização
     this.totalInvested = def.cost;
     this.targetMode = 'first'; // 'first' | 'strong' | 'close'
+    this.cosmetic = cosmetic;
 
     this.cooldown = 0;
     this.kills = 0;
@@ -958,6 +959,8 @@ export class Tower {
       },
       lampiao: { coat: 0x1e6e4a, hat: 0x14402c, scarf: ARCHETYPE_COLORS.lampiao, pants: 0x2e4a2e },
     }[this.typeId];
+    if (this.cosmetic?.hatColor) look.hat = this.cosmetic.hatColor;
+    if (this.cosmetic?.skinColor) look.coat = this.cosmetic.skinColor;
     const kneeling = this.typeId === 'luneta';
     const robe = this.typeId === 'cisterna' || this.typeId === 'curandeira';
 
