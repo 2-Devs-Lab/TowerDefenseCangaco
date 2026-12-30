@@ -2,6 +2,7 @@ import { GAME_PHASE } from '../core/GameState.js';
 import { TOWER_LIST } from '../entities/Tower.js';
 import { POWER_LIST } from '../core/Powers.js';
 import { VIBRATION_PATTERNS, formatDuration, vibrate } from '../core/Polish.js';
+import { syncSteamAchievements } from '../platform/Platform.js';
 
 /**
  * Controla a HUD superior, barra destacada de Chefe, controles de onda/velocidade,
@@ -439,6 +440,7 @@ export class HudController {
   }
 
   showAchievementToasts(achievements = []) {
+    syncSteamAchievements(achievements.map((item) => item.id));
     for (const item of achievements) {
       const tower = TOWER_LIST.find((def) => def.unlockAchievementId === item.id);
       this.showToast(
