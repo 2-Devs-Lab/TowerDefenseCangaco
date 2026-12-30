@@ -29,6 +29,7 @@ export function resolvePlatformConfig({ bridge, locationLike } = {}) {
     platform: bridge?.platform || (protocol === 'file:' ? 'desktop' : 'web'),
     apiBase,
     steamEnabled: Boolean(bridge?.steamEnabled),
+    autoUpdateEnabled: Boolean(bridge?.autoUpdateEnabled),
     canonicalOrigin: normalizeApiBase(bridge?.canonicalOrigin) || CANONICAL_ORIGIN,
     origin,
     protocol,
@@ -102,4 +103,44 @@ export async function promptPwaInstall() {
   await prompt.prompt();
   const choice = await prompt.userChoice.catch(() => null);
   return choice?.outcome === 'accepted';
+}
+
+export function formatUpdateStatus(status = {}) {
+  const version = String(status.version || '').trim();
+  if (status.state === 'available') {
+    return version
+      ? `⬇️ Nova versão ${version} encontrada. Baixando atualização…`
+      : '⬇️ Nova versão encontrada. Baixando atualização…';
+  }
+  if (status.state === 'downloading') {
+    const percent = Math.max(0, Math.min(100, Math.round(Number(status.percent) || 0)));
+    return percent > 0 ? `⬇️ Baixando atualização: ${percent}%` : '';
+  }
+  if (status.state === 'downloaded') {
+    return version
+      ? `✅ Versão ${version} baixada. Reinicie o jogo para instalar.`
+      : '✅ Atualização baixada. Reinicie o jogo para instalar.';
+  }
+  if (status.state === 'error') {
+    return '⚠️ Não consegui atualizar sozinho. Baixe a versão nova no GitHub Releases.';
+  }
+  return '';
+}
+
+export function installDesktopUpdateNotifications(
+  showToast,
+  bridge = browserWindow?.lampiaoDesktop
+) {
+  if (typeof showToast !== 'function' || typeof bridge?.onUpdateStatus !== 'function') {
+    return false;
+  }
+  try {
+    bridge.onUpdateStatus((status) => {
+      const message = formatUpdateStatus(status);
+      if (message) showToast(message);
+    });
+    return true;
+  } catch {
+    return false;
+  }
 }
