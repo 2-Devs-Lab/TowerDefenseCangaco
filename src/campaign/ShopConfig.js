@@ -210,7 +210,7 @@ export function getTowerUnlockKey(typeId, tierKey) {
  * Calcula Créditos permanentes ganhos ao vencer um nível (TASK-10.1).
  */
 export function computeCreditsReward({ level, stars, prevStars = 0, isFirstClear = false }) {
-  const L = Math.max(1, Math.min(100, Math.round(level)));
+  const L = Math.max(1, Math.min(120, Math.round(level)));
   const newStars = Math.max(0, stars - prevStars);
 
   if (isFirstClear) {
