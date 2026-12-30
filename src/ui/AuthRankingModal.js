@@ -109,7 +109,7 @@ export class AuthRankingModal {
           <tr class="${isMe ? 'me-row' : ''}">
             <td><b>${badge}</b></td>
             <td><b>${this._escape(row.username)}</b>${isMe ? ' (Você)' : ''}</td>
-            <td title="Nível máximo ${row.unlocked_level}/100">${row.levels_completed ?? 0} · Nv.${row.unlocked_level}</td>
+            <td title="Nível máximo ${row.unlocked_level}/120">${row.levels_completed ?? 0} · Nv.${row.unlocked_level}</td>
             <td>⭐ ${row.total_stars}/300</td>
             <td>🏅 ${row.achievements_count ?? 0}/29</td>
             <td><b>${Number(row.ranking_score ?? 0).toLocaleString('pt-BR')}</b></td>
@@ -241,7 +241,7 @@ export class AuthRankingModal {
         <button class="cordel-btn danger" id="btn-logout">Sair</button>
       </div>
       <div class="summary-stats">
-        <div>📍 Nível Desbloqueado: <b>${this.saveManager.data.unlockedLevel}/100</b></div>
+        <div>📍 Nível Desbloqueado: <b>${this.saveManager.data.unlockedLevel}/120</b></div>
         <div>⭐ Estrelas: <b>${this.saveManager.getTotalStars()}/300</b></div>
         <div>🎖️ Créditos: <b>${this.saveManager.getCredits()}</b></div>
         <div>💀 Abates Totais: <b>${this.saveManager.data.stats.totalKills}</b></div>
