@@ -187,10 +187,12 @@ Todas as listas compráveis ou liberáveis seguem do menor ao maior valor: bando
 ## Steam, desktop e PWA
 
 O mesmo jogo roda na web, como PWA instalável no celular e empacotado com
-Electron para Windows, macOS e Linux (base da futura build Steam), com tela
+Electron para Windows, macOS arm64 (Apple Silicon M1 ou superior) e Linux (base da futura build Steam), com tela
 cheia (F11), suporte a controle, save local e sincronização pela conta/nuvem
 existente. A integração Steam é opcional e só liga com App ID e módulo
-configurados, sem quebrar a web.
+configurados, sem quebrar a web. Fora da Steam, o desktop se atualiza
+sozinho pelas GitHub Releases: verifica ao abrir, baixa em segundo plano
+e instala ao reiniciar/fechar.
 
 ```bash
 npm run desktop:dev
