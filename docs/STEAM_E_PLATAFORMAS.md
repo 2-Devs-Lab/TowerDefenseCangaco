@@ -37,7 +37,7 @@ npm run build                 # web/PWA em dist/
 npm run desktop:dev           # build + Electron local
 npm run desktop:pack          # pasta desktop da plataforma atual
 npm run desktop:win           # instalador/zip Windows x64
-npm run desktop:mac           # dmg/zip macOS x64 + arm64
+npm run desktop:mac           # dmg/zip macOS arm64 (Apple Silicon M1 ou superior)
 npm run desktop:linux         # AppImage/tar.gz Linux x64
 npm run desktop:steam:win     # pasta pronta para depot Steam (Windows)
 npm run desktop:steam:mac     # pasta pronta para depot Steam (macOS)
@@ -45,8 +45,46 @@ npm run desktop:steam:linux   # pasta pronta para depot Steam (Linux)
 ```
 
 Saída em `release/`. A workflow `.github/workflows/desktop-builds.yml`
-gera Windows, macOS e Linux manualmente ou em tag `v*`, sem publicar.
+gera Windows, macOS arm64 (Apple Silicon M1 ou superior; Mac Intel não é suportado) e Linux manualmente (só artefatos) ou em tag `v*`
+(publicando a GitHub Release com instaladores e metadados de atualização).
 Builds da CI saem não assinadas até existirem certificados/secrets.
+
+## Atualização automática (desktop fora da Steam)
+
+O app desktop usa `electron-updater` apontando para as GitHub Releases de
+`2-Devs-Lab/TowerDefenseCangaco`. Ao abrir, ele verifica se há versão nova,
+avisa no jogo, baixa em segundo plano e oferece **Reiniciar agora**;
+se o jogador escolher **Depois**, instala ao fechar o jogo
+(`autoInstallOnAppQuit`). Erro de rede/sem release não interrompe a partida.
+
+Para publicar uma atualização:
+
+1. Subir `version` no `package.json` (ex.: `0.3.0` → `0.4.0`).
+2. Criar a tag igual à versão (`v0.4.0`) e empurrar.
+3. A workflow confere tag × versão, gera Windows/macOS arm64/Linux e publica a
+   Release com `latest.yml`, `latest-mac.yml`, `latest-linux.yml`,
+   instaladores e `.blockmap`. Sem esses metadados, o app não enxerga a
+   atualização — por isso a workflow falha se algum faltar.
+
+Limites importantes:
+
+- A primeira build **com** auto-update precisa ser instalada manualmente
+  uma vez; builds antigas sem o atualizador não se atualizam sozinhas.
+- Na Steam o atualizador fica desligado (`LAMPIAO_STEAM_ENABLED=true` ou
+  integração Steam ativa): quem atualiza é a própria Steam.
+- Web/PWA não usam este caminho; continuam atualizando pelo servidor/cache.
+- No Linux, só o AppImage se atualiza sozinho; o `tar.gz` é manual.
+- **macOS só Apple Silicon:** a build é arm64 para Macs com chip M1 ou superior; Mac Intel (x64) não instala esta build.
+- **macOS sem assinatura/notarização:** o download pode acontecer, mas o
+  Squirrel.Mac pode recusar instalar build não assinada ou com assinatura
+  diferente da instalada, e o Gatekeeper pode bloquear a abertura. Nesta
+  etapa não exigimos certificado: se a instalação automática falhar, o jogo
+  avisa para baixar manualmente na GitHub Release. Para o Mac atualizar sem
+  atrito, o passo seguinte é assinar e notarizar com conta Apple Developer
+  e guardar os secrets na CI. Windows sem assinatura também pode mostrar
+  alerta do SmartScreen na instalação manual.
+- Desligar para teste: `LAMPIAO_DISABLE_AUTO_UPDATE=true`. Pré-releases só
+  com `LAMPIAO_UPDATE_PRERELEASE=true`.
 
 > Ícone atual (`assets/icon.png` e `public/icons/`) é uma arte provisória
 > gerada no repositório para destravar empacotamento/PWA. Antes da loja,
