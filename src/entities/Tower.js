@@ -81,7 +81,7 @@ export const TOWER_DEFS = Object.freeze({
     id: 'bacamarte',
     name: 'Bacamarteiro',
     shortName: 'Bacamarte',
-    shortcut: '2',
+    shortcut: '3',
     icon: '💥',
     description: 'Explosão em área com fumaça densa contra grupos.',
     damageType: 'explosive',
@@ -129,7 +129,7 @@ export const TOWER_DEFS = Object.freeze({
     id: 'lacador',
     name: 'Vaqueiro Laçador',
     shortName: 'Vaqueiro',
-    shortcut: '3',
+    shortcut: '2',
     icon: '🪢',
     description: 'Dano leve e reduz a velocidade dos invasores no trecho.',
     damageType: 'control',
@@ -180,7 +180,7 @@ export const TOWER_DEFS = Object.freeze({
     id: 'canhao',
     name: 'Artilheiro',
     shortName: 'Canhão',
-    shortcut: '4',
+    shortcut: '7',
     icon: '💣',
     description: 'Dano massivo e perfurante contra blindados e chefes.',
     damageType: 'pierce',
@@ -227,7 +227,7 @@ export const TOWER_DEFS = Object.freeze({
     id: 'luneta',
     name: 'Atirador de Luneta',
     shortName: 'Luneta',
-    shortcut: '5',
+    shortcut: '9',
     icon: '🔭',
     description: 'Tiro lento de alcance enorme e crítico alto contra alvos valiosos.',
     damageType: 'ballistic',
@@ -281,7 +281,7 @@ export const TOWER_DEFS = Object.freeze({
     id: 'cisterna',
     name: 'Beato da Cisterna',
     shortName: 'Beato',
-    shortcut: '6',
+    shortcut: '5',
     icon: '🙏',
     description: 'Jatos de água em área que encharcam e desaceleram o bando inteiro.',
     damageType: 'control',
@@ -339,7 +339,7 @@ export const TOWER_DEFS = Object.freeze({
     id: 'arrependido',
     name: 'Cangaceiro Arrependido',
     shortName: 'Rebelde',
-    shortcut: '7',
+    shortcut: '4',
     icon: '🔫',
     description: 'Dois revólveres e tiro rapidíssimo de perto. Mudou de lado, não de mira.',
     damageType: 'ballistic',
@@ -393,7 +393,7 @@ export const TOWER_DEFS = Object.freeze({
     id: 'sanfoneiro',
     name: 'Sanfoneiro',
     shortName: 'Sanfona',
-    shortcut: '8',
+    shortcut: '6',
     icon: '🪗',
     description: 'O baião acelera o gatilho dos aliados no alcance. Tiro fraco, moral alta.',
     damageType: 'support',
@@ -445,7 +445,7 @@ export const TOWER_DEFS = Object.freeze({
     id: 'curandeira',
     name: 'Curandeira',
     shortName: 'Curandeira',
-    shortcut: '9',
+    shortcut: '8',
     icon: '🌿',
     description: 'Chá de ervas e reza forte: recupera vidas da vila aos poucos.',
     damageType: 'support',
@@ -556,18 +556,18 @@ export const TOWER_DEFS = Object.freeze({
   },
 });
 
-export const TOWER_LIST = Object.freeze([
-  TOWER_DEFS.volante,
-  TOWER_DEFS.bacamarte,
-  TOWER_DEFS.lacador,
-  TOWER_DEFS.canhao,
-  TOWER_DEFS.luneta,
-  TOWER_DEFS.cisterna,
-  TOWER_DEFS.arrependido,
-  TOWER_DEFS.sanfoneiro,
-  TOWER_DEFS.curandeira,
-  TOWER_DEFS.lampiao,
-]);
+/**
+ * Ordem única dos bonecos nas cartas da batalha, na grade do acampamento
+ * e nas abas da Armaria: do menor para o maior custo em Réis para colocar
+ * em campo; em empate, pelo nome. Bloqueados ocupam a posição do preço.
+ * Os atalhos acompanham essa ordem visual (1–9 e 0), então mudar um custo
+ * exige conferir o atalho correspondente — o teste de ordem cobra isso.
+ */
+export function compareTowerDefsByCost(a, b) {
+  return a.cost - b.cost || a.name.localeCompare(b.name, 'pt-BR');
+}
+
+export const TOWER_LIST = Object.freeze(Object.values(TOWER_DEFS).sort(compareTowerDefsByCost));
 
 export const MAX_STANDARD_LEVEL = 3;
 export const MAX_OVERCHARGE_RANK = 5;
