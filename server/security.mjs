@@ -19,6 +19,7 @@ import {
   normalizePurchasedCharacters,
 } from '../src/core/CharacterUnlocks.js';
 import { normalizeProgressionState } from '../src/core/Expansion.js';
+import { normalizeSettings } from '../src/core/Gameplay.js';
 
 export const LIMITS = Object.freeze({
   credits: 50_000,
@@ -119,18 +120,8 @@ export function sanitizeEndlessRecord(input) {
 }
 
 export function sanitizeSettings(input) {
-  const raw = isPlainObject(input) ? input : {};
-  const speed = [1, 2, 4].includes(Number(raw.defaultSpeed)) ? Number(raw.defaultSpeed) : 1;
-  return {
-    autoCall: raw.autoCall === true,
-    defaultSpeed: speed,
-    muted: raw.muted === true,
-    music: raw.music !== false,
-    menusHidden: raw.menusHidden === true,
-    dailyCardMinimized: raw.dailyCardMinimized === true,
-    // Modo Livre é recurso local de teste: nunca vira progresso na nuvem.
-    freePlayUnlocked: false,
-  };
+  // Whitelist única compartilhada com o cliente; Modo Livre nunca vem da nuvem.
+  return { ...normalizeSettings(input), freePlayUnlocked: false };
 }
 
 /**
@@ -138,8 +129,10 @@ export function sanitizeSettings(input) {
  * Valores absurdos são cortados, nunca confiados como estão.
  */
 /** Retenção: datas sem futuro, semana atual, tetos de score/métricas. */
-export function sanitizeProgression(input, achievements) {
-  return normalizeProgressionState(input, achievements?.unlocked || null);
+export function sanitizeProgression(input, achievements, totalKills = null) {
+  // Herói desbloqueado deriva do total de abates sanitizado: alegar
+  // desbloqueio no payload não libera ninguém.
+  return normalizeProgressionState(input, achievements?.unlocked || null, totalKills);
 }
 export function sanitizeRetention(input) {
   return normalizeRetentionState(input);
@@ -163,25 +156,23 @@ export function sanitizeProgressInput(body = {}) {
   const currentLevel = Math.min(clampInt(raw.currentLevel, 1, 120, 1), unlockedLevel);
 
   const achievements = sanitizeAchievements(raw.achievements);
+  const totalKills = clampInt(raw.stats?.totalKills, 0, LIMITS.totalKills, 0);
   return {
     unlockedLevel,
     currentLevel,
     credits: clampInt(raw.credits, 0, LIMITS.credits, 0),
     totalStars: Math.min(360, totalStars),
-    totalKills: clampInt(raw.stats?.totalKills, 0, LIMITS.totalKills, 0),
+    totalKills,
     // Abates gastos liberando personagens: nunca acima do total histórico,
     // senão o saldo gastável ficaria negativo/inventado.
-    killsSpent: normalizeKillsSpent(
-      raw.stats?.killsSpent,
-      clampInt(raw.stats?.totalKills, 0, LIMITS.totalKills, 0)
-    ),
+    killsSpent: normalizeKillsSpent(raw.stats?.killsSpent, totalKills),
     totalBosses: clampInt(raw.stats?.totalBossesDefeated, 0, LIMITS.totalBosses, 0),
     levelsCompleted: clampInt(raw.stats?.levelsCompleted, 0, LIMITS.levelsCompleted, 0),
     starsByLevel,
     shopUnlocks: sanitizeShopUnlocks(raw.shopUnlocks),
     settings: sanitizeSettings(raw.settings),
     achievements,
-    progression: normalizeProgressionState(raw.progression, achievements.unlocked),
+    progression: sanitizeProgression(raw.progression, achievements, totalKills),
     powerStock: sanitizePowerStock(raw.powerStock),
     endlessRecord: sanitizeEndlessRecord(raw.endlessRecord),
     retention: sanitizeRetention(raw.retention),
