@@ -3684,3 +3684,38 @@ html.reduce-motion *::after {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* Fantasma do arrastar carta: nunca herda a largura do dock.
+   O clone é anexado ao body; as regras responsivas finais de
+   `.tower-card { width: 100% }` (desktop e mobile paisagem) têm a mesma
+   especificidade da antiga `.drag-ghost` e venciam por virem depois,
+   esticando a carta numa faixa pela tela inteira. Seletor duplo e última
+   camada garantem tamanho de carta em retrato, paisagem e desktop; o JS
+   ainda trava width/height inline a partir da carta de origem. */
+.tower-card {
+  -webkit-touch-callout: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.tower-card.drag-ghost {
+  position: fixed;
+  inset: auto;
+  z-index: 120;
+  width: min(184px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  min-width: 0;
+  height: auto;
+  max-height: calc(100dvh - 24px);
+  flex: none;
+  margin: 0;
+  overflow: hidden;
+  pointer-events: none;
+  transform: translate(-50%, -50%) rotate(-3deg) scale(1.04);
+  opacity: 0.92;
+  box-shadow: 0 14px 28px rgba(0, 0, 0, 0.35);
+  transition: none;
+}
+.tower-card.drag-ghost .hero-card-body {
+  min-width: 0;
+  overflow: hidden;
+}
