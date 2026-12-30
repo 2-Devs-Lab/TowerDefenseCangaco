@@ -354,7 +354,7 @@ export const COSMETICS = Object.freeze([
 export const COSMETIC_IDS = Object.freeze(COSMETICS.map((c) => c.id));
 
 export function emptyProgressionState() {
-  return { talents: [], cosmetics: { equippedHat: null, equippedSkin: null } };
+  return { talents: [], cosmetics: { equippedHat: null, equippedSkin: null, updatedAt: 0 } };
 }
 export function normalizeProgressionState(raw, achievementsUnlocked = null) {
   const ownedTalents = new Set(
@@ -377,6 +377,9 @@ export function normalizeProgressionState(raw, achievementsUnlocked = null) {
     cosmetics: {
       equippedHat: validCosmetic(raw?.cosmetics?.equippedHat, 'hat'),
       equippedSkin: validCosmetic(raw?.cosmetics?.equippedSkin, 'skin'),
+      // Marca da última escolha equipar/desequipar: sem ela, o merge com a
+      // nuvem ressuscitaria um cosmético que o jogador acabou de tirar.
+      updatedAt: Math.max(0, Math.min(4102444800000, Number(raw?.cosmetics?.updatedAt) || 0)),
     },
   };
 }
@@ -386,10 +389,18 @@ export function mergeProgressionStates(a, b, achievementsUnlocked = null) {
   return normalizeProgressionState(
     {
       talents: [...new Set([...left.talents, ...right.talents])],
-      cosmetics: {
-        equippedHat: right.cosmetics.equippedHat || left.cosmetics.equippedHat,
-        equippedSkin: right.cosmetics.equippedSkin || left.cosmetics.equippedSkin,
-      },
+      // Escolha mais recente vence inteira (inclusive desequipar = null).
+      // Empate/legado sem marca: mantém o comportamento antigo.
+      cosmetics:
+        right.cosmetics.updatedAt > left.cosmetics.updatedAt
+          ? right.cosmetics
+          : left.cosmetics.updatedAt > right.cosmetics.updatedAt
+            ? left.cosmetics
+            : {
+                equippedHat: right.cosmetics.equippedHat || left.cosmetics.equippedHat,
+                equippedSkin: right.cosmetics.equippedSkin || left.cosmetics.equippedSkin,
+                updatedAt: right.cosmetics.updatedAt,
+              },
     },
     achievementsUnlocked
   );
