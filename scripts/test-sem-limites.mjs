@@ -74,7 +74,7 @@ assert.equal(chooseMilestonePower(full), null, 'tudo cheio: sem poder (vira cré
 // Recorde: normalização anti-cheat e merge sem regredir.
 assert.deepEqual(normalizeEndlessRecord({ bestWaves: 99999, bestLevel: 500, runs: -3 }), {
   bestWaves: 2000,
-  bestLevel: 100,
+  bestLevel: 120,
   runs: 0,
   totalWaves: 0,
 });
@@ -126,7 +126,7 @@ const sanitized = sanitizeProgressInput({
   endlessRecord: { bestWaves: 999999, bestLevel: 999, runs: 99999999, totalWaves: 99999999 },
 });
 assert.equal(sanitized.endlessRecord.bestWaves, 2000);
-assert.equal(sanitized.endlessRecord.bestLevel, 100);
+assert.equal(sanitized.endlessRecord.bestLevel, 120);
 
 // Fluxo na UI: botão na vitória, derrota com recorde, acampamento mostra.
 const html = read('index.html');
