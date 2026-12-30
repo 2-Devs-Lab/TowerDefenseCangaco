@@ -7,6 +7,12 @@ import {
   cosmeticUnlocked,
 } from '../core/Expansion.js';
 import { mapPreviewHtml } from './MapPreview.js';
+import {
+  canInstallPwa,
+  promptPwaInstall,
+  publicAssetUrl,
+  shareBaseUrl,
+} from '../platform/Platform.js';
 
 /**
  * Acampamento (menu pré-nível): banner em vídeo dos cangaceiros em roda
@@ -234,8 +240,8 @@ export class CampMenu {
             ? ''
             : `<video class="camp-banner-video" autoplay muted loop playsinline
           preload="metadata" disablepictureinpicture tabindex="-1"
-          poster="/banner-cangaceiros-fogueira.jpg?v=2">
-          <source src="/banner-cangaceiros-fogueira.mp4?v=2" type="video/mp4" />
+          poster="${publicAssetUrl('/banner-cangaceiros-fogueira.jpg?v=2')}">
+          <source src="${publicAssetUrl('/banner-cangaceiros-fogueira.mp4?v=2')}" type="video/mp4" />
         </video>`
         }
       </div>
@@ -291,6 +297,7 @@ export class CampMenu {
           <button type="button" class="cordel-btn camp-round-btn" data-camp-help><span class="camp-round-icon" aria-hidden="true">❓</span><span>Como jogar</span></button>
           <button type="button" class="cordel-btn camp-round-btn" data-camp-photo><span class="camp-round-icon" aria-hidden="true">📸</span><span>Foto</span></button>
           <button type="button" class="cordel-btn camp-round-btn" data-camp-settings aria-haspopup="dialog"><span class="camp-round-icon" aria-hidden="true">⚙️</span><span>Configurações</span></button>
+          ${canInstallPwa() ? '<button type="button" class="cordel-btn camp-round-btn" data-camp-install><span class="camp-round-icon" aria-hidden="true">📲</span><span>Instalar app</span></button>' : ''}
         </nav>
       </div>
       ${panelOverlay}
@@ -335,6 +342,10 @@ export class CampMenu {
     });
     on('[data-photo-share]', () => this.shareCampPhoto());
     on('[data-camp-settings]', () => this.callbacks.onOpenSettings?.());
+    on('[data-camp-install]', async () => {
+      await promptPwaInstall();
+      this.render();
+    });
     this.el.querySelectorAll('[data-select-hero]').forEach((btn) =>
       btn.addEventListener('click', () => {
         if (this.callbacks.onSelectHero?.(btn.dataset.selectHero)?.ok) this.render();
@@ -407,7 +418,7 @@ export class CampMenu {
     ctx.fillRect(0, 0, 1080, 1350);
     try {
       const img = new Image();
-      img.src = '/banner-cangaceiros-fogueira.jpg?v=2';
+      img.src = publicAssetUrl('/banner-cangaceiros-fogueira.jpg?v=2');
       await img.decode();
       const scale = Math.max(1080 / img.width, 620 / img.height);
       const w = img.width * scale;
@@ -435,7 +446,7 @@ export class CampMenu {
       `🎖️ ${save.getCredits().toLocaleString('pt-BR')} créditos · 🏆 ${save.getWeeklyScore().toLocaleString('pt-BR')} pts na semana`,
       `🗺️ Nível liberado: ${save.getUnlockedLevel()}/120`,
       '🌵 Acampamento do bando',
-      window.location.origin,
+      shareBaseUrl(),
     ];
     lines.forEach((line, i) => ctx.fillText(line, 540, 865 + i * 72));
     const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
