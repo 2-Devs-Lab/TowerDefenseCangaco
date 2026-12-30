@@ -3,6 +3,7 @@ export {
   Tower,
   TOWER_DEFS,
   TOWER_LIST,
+  compareTowerDefsByCost,
   MAX_STANDARD_LEVEL,
   MAX_OVERCHARGE_RANK,
 } from './Tower.js';
