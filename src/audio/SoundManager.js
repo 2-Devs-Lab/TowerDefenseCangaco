@@ -44,6 +44,16 @@ export class SoundManager {
     // camadas opcionais (cauda de eco, detalhes) cedem lugar ao estampido.
     this._activeVoices = 0;
     this._maxVoices = 30;
+    // Registro de tudo que está soando/agendado. Sem desconectar os nós
+    // ao fim de cada nota/tiro, o grafo de áudio só cresce (a sanfona
+    // cria várias palhetas por nota) e o som começa a picotar/chiado
+    // depois de alguns minutos — principalmente no celular.
+    this._voices = new Set();
+    this._musicVoices = new Set();
+    this._maxMusicVoices = 160;
+    this._lastShotByType = {};
+    this._lastPhraseAt = 0;
+    this._recoverBound = null;
     this._ctx = null;
     this._master = null;
     this._echoSend = null;
@@ -65,21 +75,21 @@ export class SoundManager {
 
       // Compressor master para segurar picos em ondas intensas (4x)
       const comp = ctx.createDynamicsCompressor();
-      comp.threshold.value = -14;
-      comp.knee.value = 18;
-      comp.ratio.value = 8;
-      comp.attack.value = 0.002;
-      comp.release.value = 0.14;
+      comp.threshold.value = -18;
+      comp.knee.value = 12;
+      comp.ratio.value = 12;
+      comp.attack.value = 0.001;
+      comp.release.value = 0.18;
       comp.connect(ctx.destination);
 
       const master = ctx.createGain();
-      master.gain.value = 0.72;
+      master.gain.value = 0.62;
       master.connect(comp);
       this._master = master;
 
       // Barramento da música abaixo dos efeitos: a horda e os tiros mandam.
       const musicBus = ctx.createGain();
-      musicBus.gain.value = 0.42;
+      musicBus.gain.value = 0.34;
       musicBus.connect(master);
       this._musicBus = musicBus;
 
@@ -90,9 +100,9 @@ export class SoundManager {
       echoFilter.type = 'lowpass';
       echoFilter.frequency.value = 1550;
       const feedback = ctx.createGain();
-      feedback.gain.value = 0.22;
+      feedback.gain.value = 0.14;
       const wet = ctx.createGain();
-      wet.gain.value = 0.2;
+      wet.gain.value = 0.12;
 
       delay.connect(echoFilter);
       echoFilter.connect(feedback);
@@ -103,9 +113,12 @@ export class SoundManager {
 
       this._buildNoiseBuffers(ctx);
       this._driveCurve = this._makeDistortionCurve(28);
+      this._installRecoveryHooks(ctx);
     }
 
-    if (this._ctx.state === 'suspended') {
+    // iOS usa também o estado 'interrupted' (ligação, troca de app):
+    // qualquer estado que não seja 'running' tenta retomar.
+    if (this._ctx.state !== 'running' && typeof this._ctx.resume === 'function') {
       this._ctx.resume().catch(() => {});
     }
     return this._ctx;
@@ -155,6 +168,117 @@ export class SoundManager {
 
   _jitter(spread = 0.08) {
     return 1 + (Math.random() * 2 - 1) * spread;
+  }
+
+  /**
+   * Recuperação ao voltar de aba oculta/troca de app: retoma o contexto
+   * (suspended/interrupted no iOS) e ressincroniza o agendador da música
+   * em vez de disparar de uma vez todas as notas que ficaram para trás.
+   */
+  _installRecoveryHooks(ctx) {
+    if (this._recoverBound || typeof window === 'undefined') return;
+    this._recoverBound = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      if (!this.muted && ctx.state !== 'running' && typeof ctx.resume === 'function') {
+        ctx.resume().catch(() => {});
+      }
+      this._resyncMusicClock();
+    };
+    window.addEventListener?.('focus', this._recoverBound);
+    window.addEventListener?.('pageshow', this._recoverBound);
+    if (typeof document !== 'undefined') {
+      document.addEventListener?.('visibilitychange', this._recoverBound);
+    }
+    ctx.onstatechange = () => {
+      if (ctx.state === 'running') this._resyncMusicClock();
+    };
+  }
+
+  _resyncMusicClock() {
+    if (!this._ctx || !this._musicTimer) return;
+    if (this._musicNextTime < this._ctx.currentTime - 0.25) {
+      this._musicNextTime = this._ctx.currentTime + 0.06;
+      this._musicStep = 0;
+    }
+  }
+
+  /**
+   * Registra uma fonte (oscilador/ruído) e os nós da sua cadeia para
+   * desconectar tudo no onended. `music` entra no conjunto que o
+   * stopMusic silencia; efeitos entram no orçamento de vozes.
+   */
+  _trackSource(src, nodes, { music = false, priority = 1, gainNode = null } = {}) {
+    const entry = { src, nodes, music, priority, gainNode, ended: false };
+    (music ? this._musicVoices : this._voices).add(entry);
+    if (!music) this._activeVoices = this._voices.size;
+    src.onended = () => {
+      if (entry.ended) return;
+      entry.ended = true;
+      (music ? this._musicVoices : this._voices).delete(entry);
+      if (!music) this._activeVoices = this._voices.size;
+      for (const node of nodes) {
+        try {
+          node.disconnect();
+        } catch {
+          /* nó já desconectado */
+        }
+      }
+      try {
+        src.disconnect();
+      } catch {
+        /* idem */
+      }
+    };
+    return entry;
+  }
+
+  /** Silencia uma voz com fade curto (sem clique) e para a fonte. */
+  _stopVoice(entry, when) {
+    if (entry.ended) return;
+    const gain = entry.gainNode?.gain;
+    if (gain) {
+      try {
+        gain.cancelScheduledValues(when);
+        gain.setTargetAtTime(0.0005, when, 0.012);
+      } catch {
+        /* parâmetro sem automação no ambiente de teste */
+      }
+    }
+    try {
+      entry.src.stop(when + 0.05);
+    } catch {
+      /* fonte ainda não iniciada ou já parada */
+      entry.src.onended?.();
+    }
+  }
+
+  /**
+   * Orçamento de vozes de efeito: no teto, detalhe opcional é descartado
+   * e camada principal rouba a voz mais antiga de menor prioridade.
+   * Antes só o opcional respeitava o teto e dezenas de tiros simultâneos
+   * saturavam o compressor e a CPU do celular.
+   */
+  _claimVoice(optional) {
+    const priority = optional ? 0 : 1;
+    if (this._voices.size < this._maxVoices) return priority;
+    if (optional) return -1;
+    let victim = null;
+    for (const entry of this._voices) {
+      if (!victim || entry.priority < victim.priority) victim = entry;
+      if (victim.priority === 0) break;
+    }
+    if (victim && this._ctx) this._stopVoice(victim, this._ctx.currentTime);
+    return this._voices.size < this._maxVoices + 4 ? priority : -1;
+  }
+
+  /** Ganho que recua conforme a horda de tiros cresce (anti-saturação). */
+  _voiceDuck() {
+    return 1 / Math.sqrt(1 + this._voices.size / 7);
+  }
+
+  /** Teto de nós da música: enfeite cede, melodia da sanfona fica. */
+  _musicCrowded(limit) {
+    return this._musicVoices.size >= limit;
   }
 
   setMuted(muted) {
@@ -232,7 +356,14 @@ export class SoundManager {
   }
 
   startMusic() {
-    if (this.muted || !this.musicEnabled || this._musicTimer) return false;
+    if (this.muted || !this.musicEnabled) return false;
+    if (this._musicTimer) {
+      // Um único agendador: chamadas repetidas (menu/batalha/onda) só
+      // ressincronizam o relógio, nunca empilham outra música por cima.
+      this._ensureCtx();
+      this._resyncMusicClock();
+      return false;
+    }
     const ctx = this._ensureCtx();
     if (!ctx) return false;
     this._musicNextTime = ctx.currentTime + 0.08;
@@ -250,12 +381,26 @@ export class SoundManager {
       clearInterval(this._musicTimer);
       this._musicTimer = null;
     }
+    // Silencia também o que já estava agendado à frente: sem isso,
+    // desligar/ligar rápido sobrepunha a trilha antiga com a nova.
+    if (this._ctx) {
+      for (const entry of [...this._musicVoices]) {
+        this._stopVoice(entry, this._ctx.currentTime);
+      }
+    }
+    this._musicScenePending = null;
   }
 
   _scheduleMusic() {
     const ctx = this._ctx;
     if (!ctx || this.muted || !this.musicEnabled) return;
-    while (this._musicNextTime < ctx.currentTime + 0.18) {
+    // Aba oculta estrangula o setInterval, mas o relógio do áudio segue:
+    // sem ressincronizar, ao voltar o while agendava minutos de notas no
+    // passado de uma vez — estouro de som e travada. Pula o que passou.
+    this._resyncMusicClock();
+    let guard = 0;
+    while (this._musicNextTime < ctx.currentTime + 0.18 && guard < 64) {
+      guard += 1;
       // Andamento desliza até o BPM da cena: acelerar/frear sem tranco.
       const targetBpm = MUSIC_SCENES[this._musicScene].bpm;
       this._musicBpm += (targetBpm - this._musicBpm) * 0.08;
@@ -362,6 +507,7 @@ export class SoundManager {
     gain.gain.exponentialRampToValueAtTime(0.0005, time + 0.24);
     osc.connect(gain);
     gain.connect(this._musicBus);
+    this._trackSource(osc, [gain], { music: true, gainNode: gain });
     osc.start(time);
     osc.stop(time + 0.28);
     this._musicNoise(time, { type: 'lowpass', freq: 900, duration: 0.05, volume: 0.1 * force });
@@ -380,6 +526,7 @@ export class SoundManager {
 
   /** Triângulo de forró: parciais metálicos agudos, aberto ou fechado. */
   _triangleHit(time, force, open) {
+    if (this._musicCrowded(120)) return;
     const ctx = this._ctx;
     const base = 5230;
     for (const [mult, vol] of [
@@ -389,7 +536,8 @@ export class SoundManager {
     ]) {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = 'square';
+      // Triângulo (não quadrada): parcial aguda sem aliasing/chiado.
+      osc.type = 'triangle';
       osc.frequency.value = base * mult;
       const dur = open ? 0.16 : 0.045;
       gain.gain.setValueAtTime(0.0005, time);
@@ -397,6 +545,7 @@ export class SoundManager {
       gain.gain.exponentialRampToValueAtTime(0.0005, time + dur);
       osc.connect(gain);
       gain.connect(this._musicBus);
+      this._trackSource(osc, [gain], { music: true, gainNode: gain });
       osc.start(time);
       osc.stop(time + dur + 0.02);
     }
@@ -404,6 +553,7 @@ export class SoundManager {
 
   /** Viola caipira dedilhada: corda com ataque rápido e brilho que apaga. */
   _violaPluck(time, midi, force) {
+    if (this._musicCrowded(120)) return;
     const ctx = this._ctx;
     const freq = midiToFreq(midi);
     const filter = ctx.createBiquadFilter();
@@ -423,6 +573,7 @@ export class SoundManager {
       osc.frequency.value = freq;
       osc.detune.value = detune;
       osc.connect(filter);
+      this._trackSource(osc, [filter, gain], { music: true, gainNode: gain });
       osc.start(time);
       osc.stop(time + 0.28);
     }
@@ -436,6 +587,7 @@ export class SoundManager {
    * sopro do fole por baixo.
    */
   _sanfonaNote(time, midi, duration, force, { lean = false } = {}) {
+    if (this._musicCrowded(lean ? 120 : this._maxMusicVoices)) return;
     const ctx = this._ctx;
     const freq = midiToFreq(midi);
     const peak = 0.11 * force;
@@ -456,7 +608,8 @@ export class SoundManager {
       gain.gain.linearRampToValueAtTime(peak * 0.78, mid);
       gain.gain.linearRampToValueAtTime(peak * 0.95, time + duration * 0.82);
     }
-    gain.gain.setValueAtTime(peak * 0.9, time + Math.max(attack, duration - 0.045));
+    // Sem salto de ganho (clique): desce em rampa até o fim da nota.
+    gain.gain.linearRampToValueAtTime(peak * 0.9, time + Math.max(attack, duration - 0.045));
     gain.gain.exponentialRampToValueAtTime(0.0005, time + duration);
     filter.connect(gain);
     gain.connect(this._musicBus);
@@ -470,6 +623,7 @@ export class SoundManager {
       vibGain.gain.setValueAtTime(0, time);
       vibGain.gain.linearRampToValueAtTime(6, time + Math.min(duration, 0.45));
       vibrato.connect(vibGain);
+      this._trackSource(vibrato, [vibGain], { music: true, gainNode: gain });
       vibrato.start(time);
       vibrato.stop(time + duration + 0.03);
       vibrato._gainNode = vibGain;
@@ -497,6 +651,7 @@ export class SoundManager {
       osc.connect(reedGain);
       reedGain.connect(filter);
       if (vibrato) vibrato._gainNode.connect(osc.detune);
+      this._trackSource(osc, [reedGain, filter, gain], { music: true, gainNode: gain });
       osc.start(time);
       osc.stop(time + duration + 0.03);
     }
@@ -530,11 +685,13 @@ export class SoundManager {
     gain.gain.exponentialRampToValueAtTime(0.0005, time + duration);
     osc.connect(gain);
     gain.connect(this._musicBus);
+    this._trackSource(osc, [gain], { music: true, gainNode: gain });
     osc.start(time);
     osc.stop(time + duration + 0.02);
   }
 
   _musicNoise(time, { type, freq, q = 0.8, duration, volume }) {
+    if (this._musicCrowded(130)) return;
     const ctx = this._ctx;
     const src = ctx.createBufferSource();
     src.buffer = this._whiteBuf;
@@ -543,11 +700,14 @@ export class SoundManager {
     filter.frequency.value = freq;
     filter.Q.value = q;
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(volume, time);
+    // Ataque em rampa curta: começar no volume cheio estalava.
+    gain.gain.setValueAtTime(0.0005, time);
+    gain.gain.linearRampToValueAtTime(volume, time + 0.004);
     gain.gain.exponentialRampToValueAtTime(0.0005, time + duration);
     src.connect(filter);
     filter.connect(gain);
     gain.connect(this._musicBus);
+    this._trackSource(src, [filter, gain], { music: true, gainNode: gain });
     src.start(time, Math.random() * 0.6, duration + 0.02);
   }
 
@@ -567,8 +727,9 @@ export class SoundManager {
   }) {
     const ctx = this._ensureCtx();
     if (!ctx) return;
-    if (optional && this._activeVoices >= this._maxVoices) return;
-    this._activeVoices += 1;
+    const priority = this._claimVoice(optional);
+    if (priority < 0) return;
+    volume *= this._voiceDuck();
 
     const now = ctx.currentTime + delay;
     const src = ctx.createBufferSource();
@@ -606,9 +767,10 @@ export class SoundManager {
       gain.connect(this._echoSend);
     }
 
-    src.onended = () => {
-      this._activeVoices = Math.max(0, this._activeVoices - 1);
-    };
+    this._trackSource(src, [filter, gain, ...(saturate ? [lastNode] : [])], {
+      priority,
+      gainNode: gain,
+    });
     src.start(now, offset, duration + 0.02);
   }
 
@@ -624,8 +786,9 @@ export class SoundManager {
   }) {
     const ctx = this._ensureCtx();
     if (!ctx) return;
-    if (optional && this._activeVoices >= this._maxVoices) return;
-    this._activeVoices += 1;
+    const priority = this._claimVoice(optional);
+    if (priority < 0) return;
+    volume *= this._voiceDuck();
 
     const now = ctx.currentTime + delay;
     const osc = ctx.createOscillator();
@@ -644,9 +807,7 @@ export class SoundManager {
     gain.connect(this._master);
     if (echo && this._echoSend) gain.connect(this._echoSend);
 
-    osc.onended = () => {
-      this._activeVoices = Math.max(0, this._activeVoices - 1);
-    };
+    this._trackSource(osc, [gain], { priority, gainNode: gain });
     osc.start(now);
     osc.stop(now + duration + 0.015);
   }
@@ -1324,6 +1485,10 @@ export class SoundManager {
    */
   playVictory({ flourishOnly = false } = {}) {
     if (!flourishOnly) this.setMusicScene('victory');
+    // Chamadas repetidas (coop/sem limites) não empilham o floreio.
+    const nowMs = performance.now();
+    if (nowMs - this._lastPhraseAt < 900) return;
+    this._lastPhraseAt = nowMs;
     if (!this.musicEnabled) return;
     const ctx = this._ensureCtx();
     if (!ctx) return;
@@ -1346,6 +1511,9 @@ export class SoundManager {
    */
   playDefeat() {
     this.setMusicScene('defeat');
+    const nowMs = performance.now();
+    if (nowMs - this._lastPhraseAt < 900) return;
+    this._lastPhraseAt = nowMs;
     if (!this.musicEnabled) return;
     const ctx = this._ensureCtx();
     if (!ctx) return;
