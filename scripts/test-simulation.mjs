@@ -70,9 +70,9 @@ assert.equal(saveReloaded.getUnlockedLevel(), 2);
 assert.equal(saveReloaded.getStars(1), 3);
 assert.equal(saveReloaded.data.stats.totalKills, 52);
 
-// Modo livre desbloqueia os 100 níveis
+// Modo livre desbloqueia os 120 níveis
 saveReloaded.updateSettings({ freePlayUnlocked: true });
-assert.equal(saveReloaded.getUnlockedLevel(), 100);
+assert.equal(saveReloaded.getUnlockedLevel(), 120);
 
 saveReloaded.resetAll();
 assert.equal(saveReloaded.getUnlockedLevel(), 1);
