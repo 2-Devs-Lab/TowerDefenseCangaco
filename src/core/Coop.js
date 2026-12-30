@@ -24,10 +24,13 @@ import {
   ABILITY_DEFS,
   COOP_EMOTES,
   COOP_PING_KINDS,
+  HERO_DEFS,
   coopWeeklyScore,
+  heroUnlocked,
   waveEventFor,
   waveEventExtraEnemies,
 } from './Expansion.js';
+import { ALLOWED_SPEEDS, earlyCallBonus } from './Gameplay.js';
 
 export const COOP_MAX_PLAYERS = 10;
 export const COOP_ROOM_TTL_MS = 2 * 60 * 60 * 1000; // sala expira em 2h
@@ -413,7 +416,8 @@ export class CoopRoom {
     this.towers = new Map(); // towerKey -> {key,typeId,row,col,ownerId,level,specId,overchargeRank,invested}
     this._towerSeq = 0;
     this.wave = 0; // última onda iniciada
-    this.waveActive = false;
+    this.activeWaves = new Set();
+    this.completedWaves = new Set();
     this.endless = false;
     this.endlessWaves = 0;
     this.speed = 1;
@@ -437,6 +441,10 @@ export class CoopRoom {
 
   get playerCount() {
     return this.players.size;
+  }
+
+  get waveActive() {
+    return this.activeWaves.size > 0;
   }
 
   isExpired(now = Date.now()) {
@@ -552,7 +560,8 @@ export class CoopRoom {
     }
     this.phase = 'playing';
     this.wave = 0;
-    this.waveActive = false;
+    this.activeWaves = new Set();
+    this.completedWaves = new Set();
     this.paused = false;
     this.pausedBy = null;
     this._touch(now);
@@ -604,10 +613,81 @@ export class CoopRoom {
       specId: null,
       overchargeRank: 0,
       invested: def.cost,
+      heroId: null,
+      targetMode: 'first',
+      manualTargetUid: null,
     };
     this.towers.set(key, tower);
     this._touch(now);
     return ok({ type: 'tower_placed', tower: { ...tower }, reis: player.reis, playerId: userId });
+  }
+
+  placeHero(userId, { heroId, row, col } = {}, { totalKills = 0 } = {}, now = Date.now()) {
+    const player = this._player(userId);
+    if (!player) return err('Jogador não está na sala.');
+    if (this.phase !== 'playing') return err('A partida não está em andamento.');
+    const hero = HERO_DEFS.find((h) => h.id === heroId);
+    if (!hero) return err('Herói inválido.');
+    if (!heroUnlocked(hero, totalKills)) return err('Herói ainda bloqueado pelos abates.');
+    if ([...this.towers.values()].some((t) => t.ownerId === userId && t.heroId)) {
+      return err('Você já colocou seu herói nesta partida.');
+    }
+    const cell = this.grid?.[row]?.[col];
+    if (!cell || !cell.buildable) return err('Célula inválida para construir.');
+    for (const tower of this.towers.values()) {
+      if (tower.row === row && tower.col === col)
+        return err('Já existe um personagem nesta célula.');
+    }
+    if (!this._spend(player, hero.deployCost)) return err('Réis insuficientes.');
+    const key = `t${++this._towerSeq}`;
+    const tower = {
+      key,
+      typeId: hero.typeId,
+      heroId: hero.id,
+      row,
+      col,
+      ownerId: userId,
+      level: 3,
+      specId: null,
+      overchargeRank: 0,
+      invested: hero.deployCost,
+      targetMode: 'first',
+      manualTargetUid: null,
+    };
+    this.towers.set(key, tower);
+    this._touch(now);
+    return ok({ type: 'hero_placed', tower: { ...tower }, reis: player.reis, playerId: userId });
+  }
+
+  setTarget(userId, { key, targetMode, manualTargetUid } = {}, now = Date.now()) {
+    const player = this._player(userId);
+    if (!player || this.phase !== 'playing') return err('A partida não está em andamento.');
+    const { tower, error } = this._ownedTower(userId, key);
+    if (error) return err(error);
+    if (targetMode !== undefined) {
+      if (!['first', 'strong', 'close'].includes(targetMode)) return err('Modo de alvo inválido.');
+      tower.targetMode = targetMode;
+    }
+    if (manualTargetUid !== undefined) {
+      if (manualTargetUid === null) tower.manualTargetUid = null;
+      else {
+        const uid = String(manualTargetUid).slice(0, 80);
+        const match = uid.match(/^w(\d+)s\d+(r\d+)?$/);
+        if (!match || Number(match[1]) < 1 || Number(match[1]) > this.wave) {
+          return err('Inimigo da mira manual inválido.');
+        }
+        tower.manualTargetUid = uid;
+      }
+    }
+    this._touch(now);
+    return ok({
+      type: 'target_changed',
+      key,
+      targetMode: tower.targetMode,
+      manualTargetUid: tower.manualTargetUid,
+      playerId: userId,
+      username: player.username,
+    });
   }
 
   _ownedTower(userId, key) {
@@ -622,6 +702,7 @@ export class CoopRoom {
     if (!player || this.phase !== 'playing') return err('A partida não está em andamento.');
     const { tower, error } = this._ownedTower(userId, key);
     if (error) return err(error);
+    if (tower.heroId) return err('Herói não evolui.');
     const def = COOP_TOWER_CATALOG[tower.typeId];
     if (tower.level >= 3) return err('Personagem já está no nível máximo padrão.');
     const cost = def.upgradeCosts[tower.level - 1];
@@ -637,6 +718,7 @@ export class CoopRoom {
     if (!player || this.phase !== 'playing') return err('A partida não está em andamento.');
     const { tower, error } = this._ownedTower(userId, key);
     if (error) return err(error);
+    if (tower.heroId) return err('Herói não especializa.');
     const def = COOP_TOWER_CATALOG[tower.typeId];
     if (tower.level !== 3 || tower.specId) return err('Especialização indisponível.');
     if (!def.specs.includes(specId)) return err('Especialização inválida.');
@@ -658,6 +740,7 @@ export class CoopRoom {
     if (!player || this.phase !== 'playing') return err('A partida não está em andamento.');
     const { tower, error } = this._ownedTower(userId, key);
     if (error) return err(error);
+    if (tower.heroId) return err('Herói não recebe sobrecarga.');
     const def = COOP_TOWER_CATALOG[tower.typeId];
     if (!tower.specId || tower.overchargeRank >= 5) return err('Sobrecarga indisponível.');
     const cost = Math.round(def.overchargeBaseCost * Math.pow(1.55, tower.overchargeRank));
@@ -678,6 +761,7 @@ export class CoopRoom {
     if (!player || this.phase !== 'playing') return err('A partida não está em andamento.');
     const { tower, error } = this._ownedTower(userId, key);
     if (error) return err(error);
+    if (tower.heroId) return err('Herói não pode ser vendido.');
     const refund = Math.round(tower.invested * 0.7);
     player.reis += refund;
     this.towers.delete(key);
@@ -706,11 +790,19 @@ export class CoopRoom {
     return ok({ type: 'power_used', powerId, playerId: userId, username: player.username, point });
   }
 
-  startWave(userId, now = Date.now()) {
+  startWave(userId, now = Date.now(), { activeEnemies = 0, queuedEnemies = 0 } = {}) {
     if (this.phase !== 'playing') return err('A partida não está em andamento.');
     if (userId !== this.hostId) return err('Só o dono da sala chama a onda.');
-    if (this.waveActive) return err('A onda atual ainda está em andamento.');
+    if (this.activeWaves.size >= 2) return err('Já há duas ondas em campo.');
     if (!this.endless && this.wave >= 10) return err('Todas as ondas já foram chamadas.');
+    const earlyBonus =
+      this.activeWaves.size > 0
+        ? earlyCallBonus({
+            level: this.level,
+            activeEnemies: Math.max(0, Math.min(80, Math.round(Number(activeEnemies)) || 0)),
+            queuedEnemies: Math.max(0, Math.min(80, Math.round(Number(queuedEnemies)) || 0)),
+          })
+        : 0;
     this.wave += 1;
     if (this.endless && !this._waveEnemyCap.has(this.wave)) {
       const w = scaleWavesForCoop(
@@ -722,7 +814,8 @@ export class CoopRoom {
         .reduce((acc, g) => acc + g.count, 0);
       this._waveEnemyCap.set(this.wave, w.totalEnemies + carts * 4 + 4);
     }
-    this.waveActive = true;
+    this.activeWaves.add(this.wave);
+    if (earlyBonus > 0) for (const player of this.players.values()) player.reis += earlyBonus;
     this.paused = false;
     this.pausedBy = null;
     this._touch(now);
@@ -735,6 +828,8 @@ export class CoopRoom {
         ? null
         : waveEventFor({ seed: levelSeed(this.level, 0), level: this.level, wave: this.wave }),
       startedAt: now,
+      earlyBonus,
+      activeWaves: [...this.activeWaves],
     });
   }
 
@@ -745,7 +840,7 @@ export class CoopRoom {
   setSpeed(userId, speed, now = Date.now()) {
     const player = this._player(userId);
     if (!player) return err('Jogador não está na sala.');
-    if (![1, 2, 4].includes(speed)) return err('Velocidade inválida.');
+    if (!ALLOWED_SPEEDS.includes(speed)) return err('Velocidade inválida.');
     this.speed = speed;
     this._touch(now);
     return ok({
@@ -829,7 +924,7 @@ export class CoopRoom {
     this._touch(now);
     if (this.lives <= 0) {
       this.phase = 'defeat';
-      this.waveActive = false;
+      this.activeWaves.clear();
       return ok({
         type: 'match_defeat',
         enemyUid: uid,
@@ -848,28 +943,31 @@ export class CoopRoom {
    */
   reportWaveComplete(userId, { wave } = {}, now = Date.now()) {
     if (!this._player(userId) || this.phase !== 'playing') return err('Partida inválida.');
-    if (!this.waveActive || Number(wave) !== this.wave) {
+    const waveNumber = Math.round(Number(wave));
+    if (!this.activeWaves.has(waveNumber)) {
       return ok({ type: 'wave_complete_duplicate', wave: this.wave });
     }
-    this.waveActive = false;
+    this.activeWaves.delete(waveNumber);
+    this.completedWaves.add(waveNumber);
     const bonus = Math.max(
       0,
-      Math.min(100000, Math.round(this.waveBonusFor(this.level, Math.min(10, this.wave))))
+      Math.min(100000, Math.round(this.waveBonusFor(this.level, Math.min(10, waveNumber))))
     );
     for (const player of this.players.values()) player.reis += bonus;
     this._touch(now);
     if (this.endless) {
-      this.endlessWaves = this.wave - 10;
+      this.endlessWaves = Math.max(this.endlessWaves, waveNumber - 10);
       return ok({
         type: 'wave_completed',
-        wave: this.wave,
+        wave: waveNumber,
         bonus,
         endless: true,
         endlessWaves: this.endlessWaves,
         lives: this.lives,
+        activeWaves: [...this.activeWaves],
       });
     }
-    if (this.wave >= 10) {
+    if (this.wave >= 10 && this.activeWaves.size === 0) {
       this.phase = 'victory';
       const stars =
         this.lives >= this.maxLives * 0.9 ? 3 : this.lives >= this.maxLives * 0.5 ? 2 : 1;
@@ -891,7 +989,13 @@ export class CoopRoom {
         }),
       });
     }
-    return ok({ type: 'wave_completed', wave: this.wave, bonus, lives: this.lives });
+    return ok({
+      type: 'wave_completed',
+      wave: waveNumber,
+      bonus,
+      lives: this.lives,
+      activeWaves: [...this.activeWaves],
+    });
   }
 
   /** Sem limites coop após a vitória (dono decide, bando continua junto). */
@@ -903,7 +1007,8 @@ export class CoopRoom {
     this.pausedBy = null;
     this.endless = true;
     this.endlessWaves = 0;
-    this.waveActive = false;
+    this.activeWaves = new Set();
+    this.completedWaves = new Set();
     this._touch(now);
     return ok({ type: 'endless_started', lives: this.lives });
   }
@@ -920,7 +1025,8 @@ export class CoopRoom {
     if (!player || this.phase !== 'playing') return err('A partida não está em andamento.');
     const { tower, error } = this._ownedTower(userId, key);
     if (error) return err(error);
-    const def = ABILITY_DEFS[tower.typeId];
+    const hero = tower.heroId ? HERO_DEFS.find((h) => h.id === tower.heroId) : null;
+    const def = hero?.ability || ABILITY_DEFS[tower.typeId];
     if (!def) return err('Habilidade inválida.');
     if ((this._abilityCooldownUntil.get(key) || 0) > now) return err('Habilidade recarregando.');
     this._abilityCooldownUntil.set(key, now + def.cooldownSec * 1000);
@@ -1030,6 +1136,7 @@ export class CoopRoom {
       towers: [...this.towers.values()].map((t) => ({ ...t })),
       wave: this.wave,
       waveActive: this.waveActive,
+      activeWaves: [...this.activeWaves],
       endless: this.endless,
       endlessWaves: this.endlessWaves,
       speed: this.speed,

@@ -10,7 +10,8 @@ export const GAME_PHASE = Object.freeze({
   DEFEAT: 'DEFEAT',
 });
 
-export const ALLOWED_SPEEDS = Object.freeze([1, 2, 4]);
+import { ALLOWED_SPEEDS } from './Gameplay.js';
+export { ALLOWED_SPEEDS };
 
 /**
  * Estado central e reativo da partida.
@@ -73,7 +74,7 @@ export class GameState {
 
   setSpeed(multiplier) {
     if (!ALLOWED_SPEEDS.includes(multiplier)) {
-      throw new Error(`Velocidade inválida: ${multiplier}. Use 1, 2 ou 4.`);
+      throw new Error(`Velocidade inválida: ${multiplier}. Use 1, 2, 4 ou 6.`);
     }
     if (this.speed === multiplier) return;
     this.speed = multiplier;
@@ -144,7 +145,11 @@ export class GameState {
     this._healAccumulator -= whole;
     const healed = Math.min(whole, this.maxLives - this.lives);
     this.lives += healed;
-    this.eventBus.emit('state:lives', { lives: this.lives, maxLives: this.maxLives, delta: healed });
+    this.eventBus.emit('state:lives', {
+      lives: this.lives,
+      maxLives: this.maxLives,
+      delta: healed,
+    });
     return healed;
   }
 

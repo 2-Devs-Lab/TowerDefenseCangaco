@@ -17,6 +17,9 @@ export class GridPlacementSystem {
     eventBus,
     onPlaceTower,
     onSelectTower,
+    onPlaceHero = null,
+    onEnemyPick = null,
+    getEnemies = null,
   }) {
     this.canvas = canvas;
     this.scene = scene;
@@ -26,12 +29,17 @@ export class GridPlacementSystem {
     this.eventBus = eventBus;
     this.onPlaceTower = onPlaceTower;
     this.onSelectTower = onSelectTower;
+    this.onPlaceHero = onPlaceHero;
+    this.onEnemyPick = onEnemyPick;
+    this.getEnemies = getEnemies;
+    this.colorblind = false;
 
     this.raycaster = new THREE.Raycaster();
     this.pointerNDC = new THREE.Vector2();
     this.groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
     this.activeTowerType = null;
+    this.activeHeroDef = null;
     this.rangeMultiplier = 1.0;
     this.hoveredCell = null;
     this._towersRef = [];
@@ -49,9 +57,11 @@ export class GridPlacementSystem {
 
   setRangeMultiplier(mult = 1.0) {
     this.rangeMultiplier = mult;
-    if (this.activeTowerType) {
-      this._updateRangeRingRadius();
-    }
+    if (this.activeTowerType || this.activeHeroDef) this._updateRangeRingRadius();
+  }
+
+  setColorblind(on) {
+    this.colorblind = Boolean(on);
   }
 
   _buildPreviewMesh() {
@@ -120,10 +130,23 @@ export class GridPlacementSystem {
     this.previewGroup.add(this.rangeFill);
   }
 
+  _placingDef() {
+    return this.activeHeroDef
+      ? TOWER_DEFS[this.activeHeroDef.typeId]
+      : TOWER_DEFS[this.activeTowerType];
+  }
+
+  _placingCost() {
+    return this.activeHeroDef ? this.activeHeroDef.deployCost : this._placingDef()?.cost || 0;
+  }
+
   _updateRangeRingRadius() {
-    const def = TOWER_DEFS[this.activeTowerType];
+    const def = this._placingDef();
     if (!def) return;
-    const r = def.baseStats.range * this.rangeMultiplier;
+    const heroRange = this.activeHeroDef
+      ? 1.16 * (this.activeHeroDef.statMultipliers?.range || 1)
+      : 1;
+    const r = def.baseStats.range * heroRange * this.rangeMultiplier;
     this.rangeRing.scale.set(r, 1, r);
     this.rangeFill.scale.set(r, 1, r);
   }
@@ -131,16 +154,49 @@ export class GridPlacementSystem {
   startPlacing(typeId) {
     if (!TOWER_DEFS[typeId]) return;
     this.activeTowerType = typeId;
+    this.activeHeroDef = null;
     this._updateRangeRingRadius();
     this.onSelectTower?.(null);
     this.eventBus.emit('placement:mode', { typeId });
   }
 
-  cancelPlacing() {
-    if (!this.activeTowerType) return;
+  startPlacingHero(heroDef) {
+    if (!heroDef || !TOWER_DEFS[heroDef.typeId]) return;
     this.activeTowerType = null;
+    this.activeHeroDef = heroDef;
+    this._updateRangeRingRadius();
+    this.onSelectTower?.(null);
+    this.eventBus.emit('placement:mode', { typeId: heroDef.typeId, heroId: heroDef.id });
+  }
+
+  cancelPlacing() {
+    if (!this.activeTowerType && !this.activeHeroDef) return;
+    this.activeTowerType = null;
+    this.activeHeroDef = null;
     this.previewGroup.visible = false;
     this.eventBus.emit('placement:mode', { typeId: null });
+  }
+
+  /** Prévia durante arrastar da carta até o mapa (coordenadas de tela). */
+  previewAtClient(clientX, clientY) {
+    this._updatePointerNDC({ clientX, clientY });
+    const hit = this._raycastGround();
+    this._refreshPreviewAt(hit);
+    return Boolean(this.hoveredCell && this._isValidPlacement(this.hoveredCell));
+  }
+
+  /** Soltar do arraste: posiciona se válido; inválido cancela sem cobrar. */
+  dropAtClient(clientX, clientY) {
+    const valid = this.previewAtClient(clientX, clientY);
+    if (!valid) {
+      this.cancelPlacing();
+      return false;
+    }
+    const placed = this.activeHeroDef
+      ? this.onPlaceHero?.(this.activeHeroDef, this.hoveredCell)
+      : this.onPlaceTower?.(this.activeTowerType, this.hoveredCell);
+    if (placed) this.cancelPlacing();
+    return Boolean(placed);
   }
 
   /** Ponto do chão sob o ponteiro (mira de poderes, issue #86). */
@@ -164,13 +220,12 @@ export class GridPlacementSystem {
 
   _isValidPlacement(cell) {
     if (!cell || !cell.buildable || cell.tower) return false;
-    const def = TOWER_DEFS[this.activeTowerType];
-    if (!def) return false;
-    return this.gameState.reis >= def.cost;
+    if (!this._placingDef()) return false;
+    return this.gameState.reis >= this._placingCost();
   }
 
   _refreshPreviewAt(worldHit) {
-    if (!this.activeTowerType || !worldHit) {
+    if ((!this.activeTowerType && !this.activeHeroDef) || !worldHit) {
       this.previewGroup.visible = false;
       this.hoveredCell = null;
       return;
@@ -188,7 +243,7 @@ export class GridPlacementSystem {
     this.previewGroup.position.set(cell.x, 0, cell.z);
 
     const valid = this._isValidPlacement(cell);
-    const color = valid ? 0x3ddc64 : 0xe53935;
+    const color = this.colorblind ? (valid ? 0x1e88e5 : 0xfb8c00) : valid ? 0x3ddc64 : 0xe53935;
     this.padMat.color.setHex(color);
     this.ghostMat.color.setHex(color);
     this.rangeMat.color.setHex(color);
@@ -198,7 +253,7 @@ export class GridPlacementSystem {
   _bindEvents() {
     this._onPointerMove = (e) => {
       this._updatePointerNDC(e);
-      if (this.activeTowerType) {
+      if (this.activeTowerType || this.activeHeroDef) {
         const hit = this._raycastGround();
         this._refreshPreviewAt(hit);
       }
@@ -210,7 +265,7 @@ export class GridPlacementSystem {
         if (this._activeTouchIds.size > 1) this._touchGesture = true;
       }
       this._pointerDownPos = { x: e.clientX, y: e.clientY };
-      if (e.button === 2 && this.activeTowerType) {
+      if (e.button === 2 && (this.activeTowerType || this.activeHeroDef)) {
         // Clique direito cancela modo de construção sem conflitar com arraste longo
         this._rightDownForCancel = true;
       }
@@ -241,11 +296,13 @@ export class GridPlacementSystem {
       this._updatePointerNDC(e);
 
       // 1. Se estiver posicionando torre: tenta construir na célula
-      if (this.activeTowerType) {
+      if (this.activeTowerType || this.activeHeroDef) {
         const hit = this._raycastGround();
         this._refreshPreviewAt(hit);
         if (this.hoveredCell && this._isValidPlacement(this.hoveredCell)) {
-          const placed = this.onPlaceTower?.(this.activeTowerType, this.hoveredCell);
+          const placed = this.activeHeroDef
+            ? this.onPlaceHero?.(this.activeHeroDef, this.hoveredCell)
+            : this.onPlaceTower?.(this.activeTowerType, this.hoveredCell);
           if (placed && !e.shiftKey) {
             this.cancelPlacing();
           } else {
@@ -255,8 +312,16 @@ export class GridPlacementSystem {
         return;
       }
 
-      // 2. Caso contrário: tenta selecionar uma torre posicionada via raycast
+      // 2. Mira manual: com personagem selecionado, tocar no inimigo fixa o foco.
       this.raycaster.setFromCamera(this.pointerNDC, this.camera);
+      const enemyMeshes = (this.getEnemies?.() || []).filter((e) => e.alive).map((e) => e.mesh);
+      if (enemyMeshes.length) {
+        const enemyHits = this.raycaster.intersectObjects(enemyMeshes, true);
+        const enemy = enemyHits[0]?.object?.userData?.enemy || null;
+        if (enemy && this.onEnemyPick?.(enemy)) return;
+      }
+
+      // 3. Caso contrário: tenta selecionar uma torre posicionada via raycast
       const towerMeshes = this._towersRef.map((t) => t.mesh);
       const hits = this.raycaster.intersectObjects(towerMeshes, true);
       if (hits.length > 0) {

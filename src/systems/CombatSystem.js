@@ -286,8 +286,9 @@ export class CombatSystem {
     );
     const scale =
       (1 + Math.max(0, level - 1) * 0.055) * (this.talentBonuses.abilityDamageMultiplier || 1);
+    const heroMult = tower.heroDef?.ability?.multiplier || 1;
     const dmg = (base) =>
-      base * scale * (1 + (tower.level - 1) * 0.35 + tower.overchargeRank * 0.12);
+      base * scale * heroMult * (1 + (tower.level - 1) * 0.35 + tower.overchargeRank * 0.12);
     const hit = (list, base, pierce = 0.35, bossMult = 0.6) => {
       let n = 0;
       for (const e of list) {
@@ -362,6 +363,21 @@ export class CombatSystem {
   }
 
   _acquireTarget(tower, enemies, range) {
+    // Mira manual é foco estrito: só atira no inimigo marcado enquanto
+    // ele viver; fora de alcance, segura o tiro em vez de trocar de alvo.
+    if (tower.manualTarget || tower.manualTargetUid) {
+      const manual = tower.manualTarget?.alive
+        ? tower.manualTarget
+        : enemies.find((e) => e.alive && e.coopUid && e.coopUid === tower.manualTargetUid);
+      if (!manual) {
+        tower.manualTarget = null;
+        tower.manualTargetUid = null;
+      } else {
+        tower.manualTarget = manual;
+        const dist = Math.hypot(manual.mesh.position.x - tower.x, manual.mesh.position.z - tower.z);
+        return dist <= range ? manual : null;
+      }
+    }
     let best = null;
     let bestScore = -Infinity;
 

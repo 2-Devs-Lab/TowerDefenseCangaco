@@ -36,11 +36,10 @@ export class HudController {
       btnRanking: document.getElementById('btn-ranking'),
       btnAchievements: document.getElementById('btn-achievements'),
       btnAccount: document.getElementById('btn-account'),
-      btnMute: document.getElementById('btn-mute'),
-      btnMusic: document.getElementById('btn-music'),
+      btnSettings: document.getElementById('btn-settings'),
       btnHelp: document.getElementById('btn-help'),
       btnResetCam: document.getElementById('btn-reset-cam'),
-      speedBtns: [1, 2, 4].map((s) => ({
+      speedBtns: [1, 2, 4, 6].map((s) => ({
         speed: s,
         el: document.getElementById(`btn-speed-${s}`),
       })),
@@ -117,18 +116,7 @@ export class HudController {
     this._el.btnResetCam?.addEventListener('click', () => this.callbacks.onResetCamera?.());
     this._el.btnHelp?.addEventListener('click', () => this.callbacks.onOpenHelp?.());
 
-    this._el.btnMute?.addEventListener('click', () => {
-      const muted = this.soundManager.toggleMute();
-      this.saveManager.updateSettings({ muted });
-      this._updateMuteBtn();
-    });
-
-    this._el.btnMusic?.addEventListener('click', () => {
-      const music = this.soundManager.toggleMusic();
-      this.saveManager.updateSettings({ music });
-      this._updateMusicBtn();
-      this.showToast(music ? '🪗 Música de cangaço ligada' : '🔇 Música desligada');
-    });
+    this._el.btnSettings?.addEventListener('click', () => this.callbacks.onOpenSettings?.());
 
     this._el.btnResultShare?.addEventListener('click', () => {
       // Vitória de qualquer modo compartilha em cordel; derrota do
@@ -162,7 +150,14 @@ export class HudController {
     });
     this._el.btnExitCamp?.addEventListener('click', () => this.callbacks.onExitToCamp?.());
     this._el.btnSpeedCycle?.addEventListener('click', () => {
-      const next = this.gameState.speed === 1 ? 2 : this.gameState.speed === 2 ? 4 : 1;
+      const next =
+        this.gameState.speed === 1
+          ? 2
+          : this.gameState.speed === 2
+            ? 4
+            : this.gameState.speed === 4
+              ? 6
+              : 1;
       if (this.callbacks.onSetSpeed) this.callbacks.onSetSpeed(next);
       else {
         this.gameState.setSpeed(next);
@@ -259,8 +254,6 @@ export class HudController {
     this._updateStats();
     this._updateSpeedBtns();
     this._updatePauseBtn();
-    this._updateMuteBtn();
-    this._updateMusicBtn();
     this._applyMenusHidden(Boolean(this.saveManager.data.settings.menusHidden));
     this._renderPowerBar();
     if (this._el.chkAutoCall) {
@@ -314,7 +307,7 @@ export class HudController {
     if (this._lastLives !== undefined && this.gameState.lives < this._lastLives) {
       this._pulse(this._el.lives, 'pop-hurt');
       this._pulse(this._el.damageFlash, 'on');
-      vibrate(VIBRATION_PATTERNS.lifeLost);
+      if (this.saveManager.data.settings.vibration !== false) vibrate(VIBRATION_PATTERNS.lifeLost);
     }
     this._lastReis = this.gameState.reis;
     this._lastLives = this.gameState.lives;
@@ -395,20 +388,6 @@ export class HudController {
     }
   }
 
-  _updateMuteBtn() {
-    if (!this._el.btnMute) return;
-    this._el.btnMute.textContent = this.soundManager.muted ? '🔇' : '🔊';
-    this._el.btnMute.title = this.soundManager.muted ? 'Ativar som' : 'Silenciar';
-  }
-
-  _updateMusicBtn() {
-    if (!this._el.btnMusic) return;
-    const on = this.soundManager.musicEnabled;
-    this._el.btnMusic.textContent = on ? '🪗' : '🚫';
-    this._el.btnMusic.setAttribute('aria-pressed', String(on));
-    this._el.btnMusic.title = on ? 'Desligar a música de cangaço' : 'Ligar a música de cangaço';
-  }
-
   /**
    * Atualiza botão da próxima onda (com contagem de auto-call) e barra do Chefe em campo.
    */
@@ -420,11 +399,17 @@ export class HudController {
       if (!this.waveSystem.hasNextWave()) {
         this._el.btnNextWave.textContent = 'Última Onda';
       } else if (this.waveSystem.autoCallTimer > 0.1) {
-        this._el.btnNextWave.textContent = `▶ Onda ${nextWaveNum} (${Math.ceil(this.waveSystem.autoCallTimer)}s)`;
+        const bonus = this.waveSystem.previewEarlyCallBonus();
+        this._el.btnNextWave.textContent = `⏩ Onda ${nextWaveNum} agora${bonus ? ` +${bonus} Réis` : ''} (${Math.ceil(this.waveSystem.autoCallTimer)}s)`;
       } else if (this.waveSystem.endless) {
         this._el.btnNextWave.textContent = `▶ Sem limites ${nextWaveNum - 10}${(nextWaveNum - 10) % 5 === 0 ? ' 💀' : ''}`;
       } else if (this.waveSystem.currentWaveIndex < 0) {
         this._el.btnNextWave.textContent = '▶ Iniciar Onda 1';
+      } else if (this.waveSystem.waveActive) {
+        const bonus = this.waveSystem.previewEarlyCallBonus();
+        this._el.btnNextWave.textContent = canCall
+          ? `⏩ Antecipar onda ${nextWaveNum}${bonus ? ` +${bonus} Réis` : ''}`
+          : `🌊 Duas ondas em campo`;
       } else {
         this._el.btnNextWave.textContent = `▶ Onda ${nextWaveNum}${nextWaveNum === 5 || nextWaveNum === 10 ? ' 💀' : ''}`;
       }
@@ -489,7 +474,7 @@ export class HudController {
     } = payload;
     if (!this._el.resultModal) return;
     this._lastVictory = { ...payload, bossKills, durationSec };
-    vibrate(VIBRATION_PATTERNS.victory);
+    if (this.saveManager.data.settings.vibration !== false) vibrate(VIBRATION_PATTERNS.victory);
     if (this._el.btnResultShare) {
       this._el.btnResultShare.style.display = 'inline-flex';
       this._el.btnResultShare.textContent = '📣 Compartilhar em cordel';

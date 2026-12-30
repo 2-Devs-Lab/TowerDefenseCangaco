@@ -182,6 +182,169 @@ export function bossPhaseForHp(profile, hp, maxHp) {
   return current;
 }
 
+/**
+ * Heróis escolhidos antes da partida: um padrão liberado e os demais por
+ * total histórico grande de abates (não consome o saldo de personagens).
+ * Em campo é uma unidade única, colocada manualmente por Réis, já em
+ * patamar de nível 3, sem evolução/venda e com habilidade própria.
+ * `typeId` reaproveita modelo/arma do personagem correspondente.
+ */
+export const HERO_DEFS = Object.freeze([
+  {
+    id: 'ze_do_rifle',
+    name: 'Zé do Rifle',
+    shortName: 'Zé',
+    icon: '🤠',
+    typeId: 'volante',
+    unlockKills: 0,
+    deployCost: 250,
+    cssColor: '#d98a2b',
+    description: 'Herói padrão: rifle equilibrado, alcance bom e presença constante.',
+    statMultipliers: { damage: 1.35, range: 1.08, fireRate: 1.12 },
+    ability: {
+      name: 'Rajadas do Zé',
+      icon: '🤠',
+      cooldownSec: 38,
+      multiplier: 1.15,
+      description: 'Rajadas em todos os inimigos no alcance.',
+    },
+  },
+  {
+    id: 'maria_bonita',
+    name: 'Maria Bonita',
+    shortName: 'Maria',
+    icon: '🔫',
+    typeId: 'arrependido',
+    unlockKills: 5000,
+    deployCost: 350,
+    cssColor: '#c23a6b',
+    description: 'Dois revólveres e coragem de sobra: cadência altíssima de perto.',
+    statMultipliers: { damage: 1.25, range: 1.12, fireRate: 1.28 },
+    ability: {
+      name: 'Fúria da Maria',
+      icon: '🔥',
+      cooldownSec: 42,
+      multiplier: 1.2,
+      description: 'Cadência dobrada por alguns segundos.',
+    },
+  },
+  {
+    id: 'corisco',
+    name: 'Corisco Bravo',
+    shortName: 'Corisco',
+    icon: '💥',
+    typeId: 'bacamarte',
+    unlockKills: 15000,
+    deployCost: 450,
+    cssColor: '#f0441e',
+    description: 'Bacamarte de festa contra grupos: explosão larga e dano pesado.',
+    statMultipliers: { damage: 1.45, range: 1.1, fireRate: 1.12, aoeRadius: 1.2 },
+    ability: {
+      name: 'Trovão do Corisco',
+      icon: '⚡',
+      cooldownSec: 48,
+      multiplier: 1.3,
+      description: 'Explosão enorme no inimigo mais avançado.',
+    },
+  },
+  {
+    id: 'dada',
+    name: 'Dadá da Serra',
+    shortName: 'Dadá',
+    icon: '🌿',
+    typeId: 'curandeira',
+    unlockKills: 35000,
+    deployCost: 500,
+    cssColor: '#3d7a1e',
+    description: 'Reza, chá e cuidado: cura a vila enquanto segura a horda.',
+    statMultipliers: { damage: 1.6, range: 1.15, fireRate: 1.15, healPerSec: 1.8, aoeRadius: 1.25 },
+    ability: {
+      name: 'Reza da Dadá',
+      icon: '🙏',
+      cooldownSec: 52,
+      multiplier: 1.25,
+      description: 'Cura a vila e desacelera a horda.',
+    },
+  },
+  {
+    id: 'volta_seca',
+    name: 'Volta Seca',
+    shortName: 'Volta',
+    icon: '🔭',
+    typeId: 'luneta',
+    unlockKills: 70000,
+    deployCost: 650,
+    cssColor: '#2e6ea8',
+    description: 'Olho de gavião: alcance enorme e tiro que derruba alvo valioso.',
+    statMultipliers: { damage: 1.5, range: 1.18, fireRate: 1.18 },
+    ability: {
+      name: 'Tiro Sem Volta',
+      icon: '🎯',
+      cooldownSec: 50,
+      multiplier: 1.35,
+      description: 'Dano massivo no alvo mais forte.',
+    },
+  },
+  {
+    id: 'lampiao_lendario',
+    name: 'Lampião Lendário',
+    shortName: 'Lampião',
+    icon: '👑',
+    typeId: 'lampiao',
+    unlockKills: 120000,
+    deployCost: 900,
+    cssColor: '#b8860b',
+    description: 'O Rei do Cangaço em pessoa: dano absurdo e chuva de balas.',
+    statMultipliers: { damage: 1.35, range: 1.1, fireRate: 1.15 },
+    ability: {
+      name: 'Chuva do Rei',
+      icon: '👑',
+      cooldownSec: 70,
+      multiplier: 1.3,
+      description: 'Chuva de balas em todos os inimigos.',
+    },
+  },
+]);
+export const HERO_IDS = Object.freeze(HERO_DEFS.map((h) => h.id));
+export const DEFAULT_HERO_ID = HERO_DEFS[0].id;
+export function heroDef(heroId) {
+  return HERO_DEFS.find((h) => h.id === heroId) || HERO_DEFS[0];
+}
+export function heroUnlocked(def, totalKills, freePlay = false) {
+  if (!def) return false;
+  if (freePlay) return true;
+  return Math.max(0, Number(totalKills) || 0) >= def.unlockKills;
+}
+export function normalizeHeroState(raw, totalKills = null) {
+  const knownKills = Number.isFinite(Number(totalKills)) && totalKills !== null;
+  const kills = knownKills ? Math.max(0, Math.round(Number(totalKills)) || 0) : null;
+  const claimed = new Set(
+    Array.isArray(raw?.unlockedIds) ? raw.unlockedIds.filter((id) => HERO_IDS.includes(id)) : []
+  );
+  const unlockedIds = HERO_DEFS.filter((def) =>
+    knownKills ? kills >= def.unlockKills : def.unlockKills === 0 || claimed.has(def.id)
+  ).map((def) => def.id);
+  const selectedId = unlockedIds.includes(raw?.selectedId) ? raw.selectedId : DEFAULT_HERO_ID;
+  return {
+    selectedId,
+    unlockedIds,
+    updatedAt: Math.max(0, Math.min(4102444800000, Number(raw?.updatedAt) || 0)),
+  };
+}
+export function mergeHeroStates(a, b, totalKills = null) {
+  const left = normalizeHeroState(a, totalKills);
+  const right = normalizeHeroState(b, totalKills);
+  const winner = right.updatedAt > left.updatedAt ? right : left;
+  return normalizeHeroState(
+    {
+      selectedId: winner.selectedId,
+      unlockedIds: [...new Set([...left.unlockedIds, ...right.unlockedIds])],
+      updatedAt: Math.max(left.updatedAt, right.updatedAt),
+    },
+    totalKills
+  );
+}
+
 export const TALENTS = Object.freeze([
   {
     id: 'mira_fina',
@@ -354,9 +517,13 @@ export const COSMETICS = Object.freeze([
 export const COSMETIC_IDS = Object.freeze(COSMETICS.map((c) => c.id));
 
 export function emptyProgressionState() {
-  return { talents: [], cosmetics: { equippedHat: null, equippedSkin: null, updatedAt: 0 } };
+  return {
+    talents: [],
+    cosmetics: { equippedHat: null, equippedSkin: null, updatedAt: 0 },
+    heroes: normalizeHeroState(null, 0),
+  };
 }
-export function normalizeProgressionState(raw, achievementsUnlocked = null) {
+export function normalizeProgressionState(raw, achievementsUnlocked = null, totalKills = null) {
   const ownedTalents = new Set(
     Array.isArray(raw?.talents) ? raw.talents.filter((id) => TALENT_IDS.includes(id)) : []
   );
@@ -381,11 +548,12 @@ export function normalizeProgressionState(raw, achievementsUnlocked = null) {
       // nuvem ressuscitaria um cosmético que o jogador acabou de tirar.
       updatedAt: Math.max(0, Math.min(4102444800000, Number(raw?.cosmetics?.updatedAt) || 0)),
     },
+    heroes: normalizeHeroState(raw?.heroes, totalKills),
   };
 }
-export function mergeProgressionStates(a, b, achievementsUnlocked = null) {
-  const left = normalizeProgressionState(a, achievementsUnlocked);
-  const right = normalizeProgressionState(b, achievementsUnlocked);
+export function mergeProgressionStates(a, b, achievementsUnlocked = null, totalKills = null) {
+  const left = normalizeProgressionState(a, achievementsUnlocked, totalKills);
+  const right = normalizeProgressionState(b, achievementsUnlocked, totalKills);
   return normalizeProgressionState(
     {
       talents: [...new Set([...left.talents, ...right.talents])],
@@ -401,8 +569,10 @@ export function mergeProgressionStates(a, b, achievementsUnlocked = null) {
                 equippedSkin: right.cosmetics.equippedSkin || left.cosmetics.equippedSkin,
                 updatedAt: right.cosmetics.updatedAt,
               },
+      heroes: mergeHeroStates(left.heroes, right.heroes, totalKills),
     },
-    achievementsUnlocked
+    achievementsUnlocked,
+    totalKills
   );
 }
 export function talentBonuses(state) {

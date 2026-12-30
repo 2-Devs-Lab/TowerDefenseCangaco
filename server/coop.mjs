@@ -72,7 +72,7 @@ export class CoopService {
 
   async _userProgress(userId) {
     const res = await this.query(
-      'SELECT achievements_json, shop_unlocks_json, power_stock_json, unlocked_level FROM user_progress WHERE user_id = $1',
+      'SELECT achievements_json, shop_unlocks_json, power_stock_json, unlocked_level, total_kills FROM user_progress WHERE user_id = $1',
       [userId]
     );
     return res.rows[0] || null;
@@ -278,6 +278,16 @@ export class CoopService {
         result = room.placeTower(user.id, action);
         break;
       }
+      case 'place_hero': {
+        const progress = await this._userProgress(user.id);
+        result = room.placeHero(user.id, action, {
+          totalKills: Number(progress?.total_kills) || 0,
+        });
+        break;
+      }
+      case 'set_target':
+        result = room.setTarget(user.id, action);
+        break;
       case 'upgrade_tower':
         result = room.upgradeTower(user.id, action);
         break;
@@ -301,7 +311,10 @@ export class CoopService {
         break;
       }
       case 'start_wave':
-        result = room.startWave(user.id);
+        result = room.startWave(user.id, Date.now(), {
+          activeEnemies: action.activeEnemies,
+          queuedEnemies: action.queuedEnemies,
+        });
         break;
       case 'set_speed':
         result = room.setSpeed(user.id, Number(action.speed));

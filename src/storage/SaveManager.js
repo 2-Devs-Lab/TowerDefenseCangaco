@@ -51,13 +51,17 @@ import {
 } from '../core/Retention.js';
 import {
   COSMETICS,
+  HERO_DEFS,
   TALENTS,
   cosmeticUnlocked,
   emptyProgressionState,
+  heroDef,
+  heroUnlocked,
   mergeProgressionStates,
   normalizeProgressionState,
   talentBonuses,
 } from '../core/Expansion.js';
+import { DEFAULT_SETTINGS, mergeSettings, normalizeSettings } from '../core/Gameplay.js';
 
 const STORAGE_KEY = 'volante_sertao_save_v1';
 
@@ -76,16 +80,7 @@ const DEFAULT_SAVE = {
       sell_refund: 0,
     },
   },
-  settings: {
-    autoCall: false,
-    defaultSpeed: 1,
-    muted: false,
-    music: true,
-    freePlayUnlocked: false,
-    tutorialDone: false,
-    menusHidden: false,
-    dailyCardMinimized: false,
-  },
+  settings: { ...DEFAULT_SETTINGS },
   stats: {
     totalKills: 0,
     // Abates já consumidos liberando personagens: saldo = total - gastos.
@@ -159,12 +154,7 @@ export class SaveManager {
           ...(parsed?.shopUnlocks?.village || {}),
         },
       },
-      settings: {
-        ...base.settings,
-        ...(parsed?.settings || {}),
-        menusHidden: parsed?.settings?.menusHidden === true,
-        dailyCardMinimized: parsed?.settings?.dailyCardMinimized === true,
-      },
+      settings: normalizeSettings(parsed?.settings),
       stats: {
         ...base.stats,
         ...(parsed?.stats || {}),
@@ -185,7 +175,8 @@ export class SaveManager {
     merged.achievements = seedAchievementStatsFromSave(merged);
     merged.progression = normalizeProgressionState(
       merged.progression,
-      merged.achievements.unlocked
+      merged.achievements.unlocked,
+      merged.settings.freePlayUnlocked ? null : merged.stats.totalKills
     );
     merged.unlockedLevel = Math.max(
       1,
@@ -232,11 +223,19 @@ export class SaveManager {
       credits: Math.max(prev.credits, Number(cloud.credits) || 0),
       starsByLevel: stars,
       shopUnlocks: { towers, characters, village },
+      settings: mergeSettings(prev.settings, cloud.settings),
       achievements: mergeAchievementStates(prev.achievements, cloud.achievements),
       powerStock: mergePowerStocks(prev.powerStock, cloud.powerStock),
       endlessRecord: mergeEndlessRecords(prev.endlessRecord, cloud.endlessRecord),
       retention: mergeRetentionStates(prev.retention, cloud.retention),
-      progression: mergeProgressionStates(prev.progression, cloud.progression),
+      progression: mergeProgressionStates(
+        prev.progression,
+        cloud.progression,
+        null,
+        prev.settings.freePlayUnlocked
+          ? null
+          : Math.max(prev.stats.totalKills, Number(cloud.stats?.totalKills) || 0)
+      ),
       stats: {
         totalKills: Math.max(prev.stats.totalKills, Number(cloud.stats?.totalKills) || 0),
         killsSpent: Math.max(prev.stats.killsSpent || 0, Number(cloud.stats?.killsSpent) || 0),
@@ -265,7 +264,7 @@ export class SaveManager {
       totalStars: this.getTotalStars(),
       starsByLevel: this.data.starsByLevel,
       shopUnlocks: this.data.shopUnlocks,
-      settings: { ...this.data.settings, freePlayUnlocked: false },
+      settings: normalizeSettings({ ...this.data.settings, freePlayUnlocked: false }),
       stats: this.data.stats,
       achievements: normalizeAchievementState(this.data.achievements),
       powerStock: normalizePowerStock(this.data.powerStock),
@@ -273,7 +272,8 @@ export class SaveManager {
       retention: normalizeRetentionState(this.data.retention),
       progression: normalizeProgressionState(
         this.data.progression,
-        this.data.achievements.unlocked
+        this.data.achievements.unlocked,
+        this.data.stats.totalKills
       ),
     };
   }
@@ -586,7 +586,52 @@ export class SaveManager {
   }
 
   getProgression() {
-    return normalizeProgressionState(this.data.progression, this.data.achievements.unlocked);
+    return normalizeProgressionState(
+      this.data.progression,
+      this.data.achievements.unlocked,
+      this.data.settings.freePlayUnlocked ? null : this.data.stats.totalKills
+    );
+  }
+  getHeroes() {
+    const state = this.getProgression().heroes;
+    return HERO_DEFS.map((def) => ({
+      ...def,
+      unlocked: heroUnlocked(def, this.data.stats.totalKills, this.data.settings.freePlayUnlocked),
+      selected: state.selectedId === def.id,
+      missingKills: Math.max(0, def.unlockKills - this.data.stats.totalKills),
+    }));
+  }
+  getSelectedHero() {
+    const state = this.getProgression().heroes;
+    const def = heroDef(state.selectedId);
+    return heroUnlocked(def, this.data.stats.totalKills, this.data.settings.freePlayUnlocked)
+      ? def
+      : HERO_DEFS[0];
+  }
+  selectHero(heroId) {
+    const def = HERO_DEFS.find((h) => h.id === heroId);
+    if (!def) return { ok: false, reason: 'unknown' };
+    if (!heroUnlocked(def, this.data.stats.totalKills, this.data.settings.freePlayUnlocked)) {
+      return {
+        ok: false,
+        reason: 'locked',
+        missingKills: def.unlockKills - this.data.stats.totalKills,
+        hero: def,
+      };
+    }
+    const state = this.getProgression();
+    this.data.progression = {
+      ...state,
+      heroes: {
+        selectedId: def.id,
+        unlockedIds: this.getHeroes()
+          .filter((h) => h.unlocked)
+          .map((h) => h.id),
+        updatedAt: Date.now(),
+      },
+    };
+    this.save();
+    return { ok: true, hero: def };
   }
   getTalentBonuses() {
     return talentBonuses(this.getProgression());
@@ -604,7 +649,8 @@ export class SaveManager {
     this.data.credits -= def.cost;
     this.data.progression = normalizeProgressionState(
       { ...state, talents: [...state.talents, talentId] },
-      this.data.achievements.unlocked
+      this.data.achievements.unlocked,
+      this.data.settings.freePlayUnlocked ? null : this.data.stats.totalKills
     );
     this.data.achievements.stats.shopPurchases += 1;
     this._pendingAchievementToasts.push(...this.refreshAchievements());
@@ -636,7 +682,8 @@ export class SaveManager {
           updatedAt: Date.now(),
         },
       },
-      this.data.achievements.unlocked
+      this.data.achievements.unlocked,
+      this.data.settings.freePlayUnlocked ? null : this.data.stats.totalKills
     );
     this.save();
     return { ok: true, cosmetic: def, equipped };
@@ -672,7 +719,7 @@ export class SaveManager {
     if (maxLives > 0 && livesRemaining >= maxLives) {
       this.data.achievements.stats.perfectVictories += 1;
     }
-    if (Number(speed) === 4) this.data.achievements.stats.victoriesAtSpeed4 += 1;
+    if (Number(speed) >= 4) this.data.achievements.stats.victoriesAtSpeed4 += 1;
 
     this.data.recentMatches.unshift({
       level,
@@ -874,8 +921,13 @@ export class SaveManager {
   }
 
   updateSettings(partial) {
-    this.data.settings = { ...this.data.settings, ...partial };
+    this.data.settings = normalizeSettings({
+      ...this.data.settings,
+      ...partial,
+      settingsUpdatedAt: Date.now(),
+    });
     this.save();
+    return this.data.settings;
   }
 
   resetAll() {

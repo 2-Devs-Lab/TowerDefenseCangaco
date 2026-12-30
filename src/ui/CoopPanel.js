@@ -1,5 +1,6 @@
 import { COOP_MAX_PLAYERS, COOP_QUICK_CHAT, coopMapSpec } from '../core/Coop.js';
 import { COOP_EMOTES, COOP_PING_KINDS } from '../core/Expansion.js';
+import { coopMapPreviewHtml } from './MapPreview.js';
 
 /**
  * Painel coop (issue #90): criar/entrar em sala por código, sala de
@@ -151,6 +152,7 @@ export class CoopPanel {
               : `<b>${room.level}</b>`
           }
         </div>
+        ${room.phase === 'waiting' ? coopMapPreviewHtml(room.level, room.players.length) : ''}
         <p class="coop-note">${room.isPublic === false ? '🔒 Sala privada (só por código/link)' : '🌐 Sala pública (aparece no lobby)'} ${isHost && room.phase === 'waiting' ? `<button type="button" class="cordel-btn" data-coop-visibility>${room.isPublic === false ? 'Tornar pública' : 'Tornar privada'}</button>` : ''}</p>
         <ul class="coop-players">${players}</ul>
         <div class="coop-actions">

@@ -1,6 +1,7 @@
 import { TOWER_LIST } from '../entities/Tower.js';
 import { generateLevelConfig, generateWavesForLevel } from '../campaign/index.js';
 import { COSMETICS, TALENTS, cosmeticUnlocked } from '../core/Expansion.js';
+import { mapPreviewHtml } from './MapPreview.js';
 
 /**
  * Acampamento (menu pré-nível): banner em vídeo dos cangaceiros em roda
@@ -83,8 +84,9 @@ export class CampMenu {
     const stars = save.getStars(level);
     const freePlay = save.data.settings.freePlayUnlocked;
     const reducedMotion =
-      typeof window !== 'undefined' &&
-      window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+      save.data.settings.reduceMotion ||
+      (typeof window !== 'undefined' &&
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 
     const killBalance = save.getKillBalance();
     const heroChips = TOWER_LIST.map((def) => {
@@ -145,6 +147,27 @@ export class CampMenu {
     }).join('');
     const talentsSection = `<p class="camp-level-meta">Bônus permanentes comprados com Créditos. Cada ramo exige o talento anterior.</p><div class="camp-powers">${talentCards}</div>`;
     const skinsSection = `<p class="camp-level-meta">Liberados por conquistas. Equipar veste todo o bando; tocar de novo desequipa.</p><div class="camp-powers">${cosmeticCards}</div>`;
+    const heroes = save.getHeroes();
+    const selectedHero = save.getSelectedHero();
+    const totalKills = save.data.stats.totalKills || 0;
+    const heroCards = heroes
+      .map((h) => {
+        const progress = h.unlockKills ? Math.min(100, (totalKills / h.unlockKills) * 100) : 100;
+        return `<div class="camp-power camp-hero-card ${h.selected ? 'selected' : ''} ${h.unlocked ? '' : 'locked'}">
+          <div class="camp-power-head"><span class="hero-portrait" style="background:${h.cssColor}" aria-hidden="true">${h.icon}${h.unlocked ? '' : '<span class="lock-badge">🔒</span>'}</span> <b>${h.name}</b><span class="camp-power-stock">${h.selected ? '✅ Escolhido' : h.unlocked ? 'Liberado' : `💀 ${h.unlockKills.toLocaleString('pt-BR')}`}</span></div>
+          <p>${h.description}</p>
+          <p><strong>${h.ability.icon} ${h.ability.name}</strong> — ${h.ability.description} Recarga ${h.ability.cooldownSec}s.</p>
+          <p>Colocar em campo: 🪙 ${h.deployCost} Réis · um por partida.</p>
+          ${
+            h.unlocked
+              ? `<button type="button" class="cordel-btn ${h.selected ? 'primary' : 'gold'}" data-select-hero="${h.id}" ${h.selected ? 'disabled' : ''}>${h.selected ? '✅ Herói da partida' : 'Escolher herói'}</button>`
+              : `<div class="hero-progress" role="progressbar" aria-valuemin="0" aria-valuemax="${h.unlockKills}" aria-valuenow="${Math.min(totalKills, h.unlockKills)}" aria-label="Progresso para liberar ${h.name}"><span style="width:${progress.toFixed(1)}%"></span></div>
+                 <p>🔒 Faltam ${h.missingKills.toLocaleString('pt-BR')} abates no total histórico (${totalKills.toLocaleString('pt-BR')}/${h.unlockKills.toLocaleString('pt-BR')}).</p>`
+          }
+        </div>`;
+      })
+      .join('');
+    const heroesSection = `<p class="camp-level-meta">Escolha antes da partida. Um herói padrão já vem liberado; os demais liberam pelo total histórico de abates, sem gastar o saldo de personagens. Em batalha, arraste ou toque na carta do herói e coloque em campo.</p><div class="camp-powers">${heroCards}</div>`;
     const bandoSection = `<p class="camp-level-meta">${TOWER_LIST.filter((d) => save.isTowerUnlocked(d)).length}/${TOWER_LIST.length} liberados. Libere com abates ou créditos, ou grátis pela conquista.</p><div class="camp-heroes">${heroChips}</div>`;
 
     const claimable =
@@ -156,6 +179,7 @@ export class CampMenu {
     const fnBtn = (panel, icon, label, badge) =>
       `<button type="button" class="cordel-btn camp-fn-btn" data-camp-panel="${panel}" aria-haspopup="dialog" aria-expanded="${this.openPanel === panel}"><span class="camp-fn-icon" aria-hidden="true">${icon}</span><span>${label}</span>${badge ? `<span class="camp-fn-badge">${badge}</span>` : ''}</button>`;
     const functionsNav = `<nav class="camp-functions" aria-label="Funções do acampamento">
+          ${fnBtn('herois', selectedHero.icon, 'Heróis', selectedHero.shortName)}
           ${fnBtn('bando', '🤠', 'Bando', lockedHeroes ? `${lockedHeroes} 🔒` : '')}
           ${fnBtn('desafios', '📋', 'Desafios semanais', claimable ? `${claimable} 🎁` : '')}
           ${fnBtn('talentos', '🌳', 'Talentos', `${progression.talents.length}/${TALENTS.length}`)}
@@ -164,6 +188,7 @@ export class CampMenu {
         </nav>`;
 
     const PANELS = {
+      herois: { title: '👑 Heróis do Cangaço', body: heroesSection },
       bando: { title: '🤠 Bando — liberar personagens', body: bandoSection },
       desafios: { title: '📋 Desafios semanais', body: retentionSection },
       talentos: { title: '🌳 Árvore de Talentos', body: talentsSection },
@@ -242,6 +267,8 @@ export class CampMenu {
             </div>
             <button type="button" class="cordel-btn" data-camp-next ${level >= unlocked ? 'disabled' : ''} aria-label="Próximo nível liberado">▶</button>
           </div>
+          ${mapPreviewHtml(level, { compact: true })}
+          <div class="camp-level-meta camp-selected-hero">${selectedHero.icon} Herói da partida: <strong>${selectedHero.name}</strong> · ${selectedHero.ability.icon} ${selectedHero.ability.name} · colocar por 🪙 ${selectedHero.deployCost} Réis</div>
           <div class="camp-actions">
             <button type="button" class="cordel-btn primary camp-start" data-camp-start aria-label="Jogar nível ${level}">▶ JOGAR · Nível ${level}</button>
             <button type="button" class="cordel-btn gold" data-camp-daily>📅 Desafio do Dia</button>
@@ -258,8 +285,7 @@ export class CampMenu {
           <button type="button" class="cordel-btn camp-round-btn" data-camp-account><span class="camp-round-icon" aria-hidden="true">👤</span><span>Conta</span></button>
           <button type="button" class="cordel-btn camp-round-btn" data-camp-help><span class="camp-round-icon" aria-hidden="true">❓</span><span>Como jogar</span></button>
           <button type="button" class="cordel-btn camp-round-btn" data-camp-photo><span class="camp-round-icon" aria-hidden="true">📸</span><span>Foto</span></button>
-          <button type="button" class="cordel-btn camp-round-btn" data-camp-music aria-pressed="${save.data.settings.music !== false}"><span class="camp-round-icon" aria-hidden="true">🪗</span><span>Música</span></button>
-          <button type="button" class="cordel-btn camp-round-btn" data-camp-mute aria-pressed="${save.data.settings.muted === true}"><span class="camp-round-icon" aria-hidden="true">${save.data.settings.muted ? '🔇' : '🔊'}</span><span>Som</span></button>
+          <button type="button" class="cordel-btn camp-round-btn" data-camp-settings aria-haspopup="dialog"><span class="camp-round-icon" aria-hidden="true">⚙️</span><span>Configurações</span></button>
         </nav>
       </div>
       ${panelOverlay}
@@ -303,14 +329,12 @@ export class CampMenu {
       this.render();
     });
     on('[data-photo-share]', () => this.shareCampPhoto());
-    on('[data-camp-music]', () => {
-      this.callbacks.onToggleMusic?.();
-      this.render();
-    });
-    on('[data-camp-mute]', () => {
-      this.callbacks.onToggleMute?.();
-      this.render();
-    });
+    on('[data-camp-settings]', () => this.callbacks.onOpenSettings?.());
+    this.el.querySelectorAll('[data-select-hero]').forEach((btn) =>
+      btn.addEventListener('click', () => {
+        if (this.callbacks.onSelectHero?.(btn.dataset.selectHero)?.ok) this.render();
+      })
+    );
     this.el.querySelectorAll('[data-buy-character]').forEach((btn) => {
       btn.addEventListener('click', () => {
         if (this.callbacks.onBuyCharacter?.(btn.dataset.buyCharacter)?.ok) this.render();

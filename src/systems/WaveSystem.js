@@ -3,6 +3,7 @@ import { GAME_PHASE } from '../core/GameState.js';
 import { computeStars } from '../campaign/BalanceCurves.js';
 import { generateEndlessWave } from '../core/EndlessMode.js';
 import { waveEventFor, waveEventExtraEnemies } from '../core/Expansion.js';
+import { earlyCallBonus } from '../core/Gameplay.js';
 
 /**
  * Gerenciador das 10 ondas de um nível:
@@ -24,7 +25,8 @@ export class WaveSystem {
     this.enemies = [];
 
     this.currentWaveIndex = -1; // 0..9
-    this.waveActive = false;
+    this.activeWaves = new Set();
+    this.completedWaves = new Set();
     this.spawnQueue = [];
     this.spawnTimer = 0;
     this.autoCallTimer = 0;
@@ -45,7 +47,8 @@ export class WaveSystem {
     this.levelConfig = levelConfig;
     this.waves = waves;
     this.currentWaveIndex = -1;
-    this.waveActive = false;
+    this.activeWaves = new Set();
+    this.completedWaves = new Set();
     this.autoCallTimer = 0;
     this.levelKills = 0;
     this.levelBossKills = 0;
@@ -67,6 +70,21 @@ export class WaveSystem {
     if (this.gameState.autoCall) this.autoCallTimer = this.autoCallDelay;
   }
 
+  get waveActive() {
+    return this.activeWaves.size > 0;
+  }
+
+  /** Bônus visível se chamar a próxima onda agora (0 sem risco/contagem). */
+  previewEarlyCallBonus() {
+    if (!this.hasNextWave() || this.currentWaveIndex < 0) return 0;
+    return earlyCallBonus({
+      level: this.levelConfig?.level || 1,
+      activeEnemies: this.enemies.filter((e) => e.alive).length,
+      queuedEnemies: this.spawnQueue.length,
+      autoCallTimer: this.autoCallTimer,
+    });
+  }
+
   hasNextWave() {
     return this.endless || this.currentWaveIndex + 1 < this.waves.length;
   }
@@ -75,22 +93,27 @@ export class WaveSystem {
     if (!this.hasNextWave()) return false;
     if (this.gameState.phase === GAME_PHASE.VICTORY || this.gameState.phase === GAME_PHASE.DEFEAT)
       return false;
-    // Permite chamar próxima onda quando a atual acabou de spawnar ou não está ativa
-    return !this.waveActive || this.spawnQueue.length === 0;
+    // Onda antecipada de verdade: até duas ondas sobrepostas em campo.
+    return this.activeWaves.size < 2;
   }
 
   startNextWave(isManual = true) {
     if (!this.canStartNextWave()) return false;
 
-    // Bônus por chamar onda antecipadamente se ainda havia contagem de auto-call ou inimigos em campo
-    if (
-      isManual &&
-      this.currentWaveIndex >= 0 &&
-      (this.autoCallTimer > 0.5 || this.enemies.length > 0)
-    ) {
-      const earlySec = this.autoCallTimer > 0 ? this.autoCallTimer : 2.5;
-      const bonus = this.economySystem.rewardEarlyCall(this.levelConfig.level, earlySec);
-      this.eventBus.emit('ui:toast', { message: `Chamada antecipada! +${bonus} Réis` });
+    // Bônus por chamar com horda em campo/fila ou contagem de auto-call.
+    if (isManual && this.currentWaveIndex >= 0) {
+      const preview = this.previewEarlyCallBonus();
+      if (preview > 0) {
+        const bonus = this.economySystem.rewardEarlyCall(
+          this.levelConfig.level,
+          this.autoCallTimer,
+          preview
+        );
+        if (bonus > 0)
+          this.eventBus.emit('ui:toast', {
+            message: `⏩ Onda antecipada! +${bonus} Réis de bônus`,
+          });
+      }
     }
 
     this.autoCallTimer = 0;
@@ -104,7 +127,7 @@ export class WaveSystem {
       );
     }
     const waveDef = this.waves[this.currentWaveIndex];
-    this.waveActive = true;
+    this.activeWaves.add(waveDef.wave);
 
     this.gameState.setWave(waveDef.wave);
     if (this.gameState.phase === GAME_PHASE.PREPARING) {
@@ -117,6 +140,7 @@ export class WaveSystem {
       for (let i = 0; i < group.count; i++) {
         queue.push({
           coopUid: `w${waveDef.wave}s${this._spawnSeq++}`,
+          waveNumber: waveDef.wave,
           delay: i === 0 ? group.delayBefore || 0 : group.interval,
           typeId: group.typeId,
           stats: group.stats,
@@ -139,6 +163,7 @@ export class WaveSystem {
       for (let i = 0; i < waveEventExtraEnemies(waveEvent); i++) {
         queue.push({
           coopUid: `w${waveDef.wave}s${this._spawnSeq++}`,
+          waveNumber: waveDef.wave,
           delay: 0.45,
           typeId: 'cabra',
           stats: base.stats,
@@ -203,6 +228,7 @@ export class WaveSystem {
     enemy.mesh.position.set(start.x, 0, start.z);
     enemy.mesh.rotation.y = start.yaw;
 
+    enemy.waveNumber = item.waveNumber || this.currentWaveIndex + 1;
     this.scene.add(enemy.mesh);
     this.enemies.push(enemy);
   }
@@ -219,6 +245,7 @@ export class WaveSystem {
         coopUid: cart.coopUid ? `${cart.coopUid}r${i}` : null,
       });
       const routeLen = this.pathSystem.getLength(cart.routeIndex);
+      rider.waveNumber = cart.waveNumber || this.currentWaveIndex + 1;
       rider.progress = Math.max(0, cart.progress - (i * 0.55) / routeLen);
       const sample = this.pathSystem.sample(cart.routeIndex, rider.progress);
       rider.mesh.position.set(sample.x, 0, sample.z);
@@ -279,7 +306,7 @@ export class WaveSystem {
     // volta para a batalha ainda durante a onda.
     if (
       this.waveActive &&
-      this.spawnQueue.length === 0 &&
+      !this.spawnQueue.some((item) => item.stats?.isBoss) &&
       this.waves[this.currentWaveIndex]?.hasBoss &&
       !this.getActiveBoss() &&
       this.soundManager?.musicScene === 'boss'
@@ -287,44 +314,43 @@ export class WaveSystem {
       this.soundManager.setMusicScene('battle', { intensity: 0.8 });
     }
 
-    // 3. Verifica conclusão da onda atual
-    if (this.waveActive && this.spawnQueue.length === 0 && this.enemies.length === 0) {
-      this.waveActive = false;
-      const finishedWave = this.waves[this.currentWaveIndex];
-      if (finishedWave && this.gameState.lives > 0) {
-        const bonus = this.economySystem.rewardWaveCompletion(finishedWave.completionBonus);
-        this.eventBus.emit('wave:completed', {
-          wave: finishedWave.wave,
-          bonus,
+    // 3. Conclusão por onda: com sobreposição, a onda anterior pode
+    // terminar enquanto a próxima ainda está em campo.
+    for (const waveNumber of [...this.activeWaves].sort((a, b) => a - b)) {
+      const stillQueued = this.spawnQueue.some((item) => item.waveNumber === waveNumber);
+      const stillAlive = this.enemies.some((e) => e.waveNumber === waveNumber);
+      if (stillQueued || stillAlive) continue;
+      this.activeWaves.delete(waveNumber);
+      this.completedWaves.add(waveNumber);
+      const finishedWave = this.waves.find((w) => w.wave === waveNumber);
+      if (!finishedWave || this.gameState.lives <= 0) continue;
+      const bonus = this.economySystem.rewardWaveCompletion(finishedWave.completionBonus);
+      this.eventBus.emit('wave:completed', { wave: finishedWave.wave, bonus });
+      if (this.endless && finishedWave.endlessWave) {
+        this.endlessWavesSurvived = finishedWave.endlessWave;
+        this.eventBus.emit('endless:waveCompleted', {
+          endlessWaves: this.endlessWavesSurvived,
+          level: this.levelConfig.level,
         });
-        if (this.endless && finishedWave.endlessWave) {
-          this.endlessWavesSurvived = finishedWave.endlessWave;
-          this.eventBus.emit('endless:waveCompleted', {
-            endlessWaves: this.endlessWavesSurvived,
-            level: this.levelConfig.level,
-          });
-        }
-
-        if (this.coopMode) {
-          // Vitória/derrota e bônus são decididos pelo servidor da sala.
-        } else if (!this.endless && !this.hasNextWave()) {
-          // Vitória do nível!
-          const levelBonus = this.economySystem.rewardLevelCompletion(this.levelConfig.level);
-          const stars = computeStars(this.gameState.lives, this.gameState.maxLives);
-          this.gameState.setPhase(GAME_PHASE.VICTORY);
-          this.soundManager?.playVictory();
-          this.eventBus.emit('level:victory', {
-            level: this.levelConfig.level,
-            stars,
-            levelBonus,
-            kills: this.levelKills,
-            bossKills: this.levelBossKills,
-            livesRemaining: this.gameState.lives,
-            maxLives: this.gameState.maxLives,
-          });
-        } else if (this.gameState.autoCall) {
-          this.autoCallTimer = this.autoCallDelay;
-        }
+      }
+      if (this.coopMode) {
+        // Vitória/derrota e bônus são decididos pelo servidor da sala.
+      } else if (!this.endless && !this.hasNextWave() && this.activeWaves.size === 0) {
+        const levelBonus = this.economySystem.rewardLevelCompletion(this.levelConfig.level);
+        const stars = computeStars(this.gameState.lives, this.gameState.maxLives);
+        this.gameState.setPhase(GAME_PHASE.VICTORY);
+        this.soundManager?.playVictory();
+        this.eventBus.emit('level:victory', {
+          level: this.levelConfig.level,
+          stars,
+          levelBonus,
+          kills: this.levelKills,
+          bossKills: this.levelBossKills,
+          livesRemaining: this.gameState.lives,
+          maxLives: this.gameState.maxLives,
+        });
+      } else if (this.gameState.autoCall && this.activeWaves.size === 0 && this.hasNextWave()) {
+        this.autoCallTimer = this.autoCallDelay;
       }
     }
 
@@ -363,7 +389,8 @@ export class WaveSystem {
     }
     this.enemies = [];
     this.spawnQueue = [];
-    this.waveActive = false;
+    this.activeWaves = new Set();
+    this.completedWaves = new Set();
     this.autoCallTimer = 0;
   }
 }

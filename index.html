@@ -22,7 +22,7 @@
       <header class="hud-top">
         <div class="cordel-panel hud-stats">
           <div class="level-badge">
-            <span class="lvl-main" id="hud-level">Nível 1/100</span>
+            <span class="lvl-main" id="hud-level">Nível 1/120</span>
             <span class="lvl-biome" id="hud-biome">Caatinga Seca</span>
           </div>
           <span class="stat-chip lives" id="hud-lives">❤️ 20/20</span>
@@ -64,6 +64,14 @@
           </button>
           <button
             class="cordel-btn"
+            id="btn-speed-6"
+            aria-label="Velocidade seis vezes"
+            title="Velocidade 6x"
+          >
+            6x
+          </button>
+          <button
+            class="cordel-btn"
             id="btn-pause"
             aria-label="Pausar ou retomar o jogo"
             title="Atalho: Espaço"
@@ -90,7 +98,7 @@
             class="cordel-btn gold"
             id="btn-levels"
             aria-label="Selecionar nível"
-            title="Selecionar nível (1–100)"
+            title="Selecionar nível (1–120) e ver o mapa"
           >
             🗺️ Níveis
           </button>
@@ -136,20 +144,12 @@
           </button>
           <button
             class="cordel-btn"
-            id="btn-music"
-            aria-label="Ligar ou desligar a música de cangaço"
-            aria-pressed="true"
-            title="Música de cangaço (baião)"
+            id="btn-settings"
+            aria-label="Abrir configurações"
+            aria-haspopup="dialog"
+            title="Configurações: música, som, acessibilidade e gráficos"
           >
-            🪗
-          </button>
-          <button
-            class="cordel-btn"
-            id="btn-mute"
-            aria-label="Ativar ou silenciar áudio"
-            title="Ativar/Silenciar áudio"
-          >
-            🔊
+            ⚙️ Configurações
           </button>
         </div>
       </header>
@@ -255,7 +255,7 @@
         <div class="cordel-panel modal-box">
           <div class="modal-header">
             <div>
-              <div class="modal-title">Campanha do Sertão (100 Níveis)</div>
+              <div class="modal-title">Campanha do Sertão (120 Níveis)</div>
               <div
                 id="levels-total-stars"
                 style="font-size: 12px; font-weight: 800; color: #8f5c00"
@@ -272,7 +272,7 @@
           <div class="modal-footer-row">
             <label class="autocall-row">
               <input type="checkbox" id="chk-freeplay" />
-              <span>Modo Livre (desbloquear todos os 100 níveis e patentes)</span>
+              <span>Modo Livre (desbloquear todos os 120 níveis e patentes)</span>
             </label>
             <button
               class="cordel-btn danger"
