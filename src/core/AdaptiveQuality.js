@@ -68,6 +68,17 @@ export class AdaptiveQuality {
     this._badStreak = 0;
     this._goodStreak = 0;
     this._cooldown = 0;
+    this.mode = 'auto';
+  }
+
+  /** Fixa um degrau manual ou volta ao automático. Retorna o nível ativo. */
+  setMode(mode) {
+    this.mode = ['auto', ...QUALITY_LEVELS].includes(mode) ? mode : 'auto';
+    this._badStreak = 0;
+    this._goodStreak = 0;
+    this._cooldown = 0;
+    if (this.mode !== 'auto') this.level = this.mode;
+    return this.level;
   }
 
   get preset() {
@@ -79,6 +90,7 @@ export class AdaptiveQuality {
    * Retorna o novo nível se mudou nesta amostra, senão null.
    */
   sample(fps) {
+    if (this.mode !== 'auto') return null;
     if (!Number.isFinite(fps) || fps <= 0) return null;
     if (this._cooldown > 0) {
       this._cooldown -= 1;
