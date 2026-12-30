@@ -48,7 +48,12 @@ import {
 import { generateEndlessWave } from './core/EndlessMode.js';
 import { buildVictoryShareText } from './core/Polish.js';
 import { ABILITY_DEFS, COSMETICS, heroDef } from './core/Expansion.js';
-import { registerPwa, shareBaseUrl, syncSteamAchievements } from './platform/Platform.js';
+import {
+  installDesktopUpdateNotifications,
+  registerPwa,
+  shareBaseUrl,
+  syncSteamAchievements,
+} from './platform/Platform.js';
 import { installGamepadSupport } from './platform/Gamepad.js';
 
 /**
@@ -2109,5 +2114,6 @@ class VolanteDoSertaoApp {
 registerPwa();
 const app = new VolanteDoSertaoApp();
 installGamepadSupport();
+installDesktopUpdateNotifications((message) => app.hud.showToast(message));
 syncSteamAchievements(Object.keys(app.saveManager.data.achievements.unlocked || {}));
 window.addEventListener('lampiao:pwa-installable', () => app.campMenu?.render());
