@@ -12,7 +12,7 @@ import { POWER_LIST, POWER_STOCK_CAP } from './Powers.js';
 export const ENDLESS_MILESTONE_WAVES = 25;
 export const ENDLESS_RECORD_CAPS = Object.freeze({
   bestWaves: 2000,
-  bestLevel: 100,
+  bestLevel: 120,
   runs: 100_000,
   totalWaves: 1_000_000,
 });
@@ -51,7 +51,7 @@ function scaledStats(typeId, level, wave, scaling, modifier) {
  * `wave` exibida = 10 + n.
  */
 export function generateEndlessWave(level, n, routeCount = 1) {
-  const L = Math.max(1, Math.min(100, Math.round(level)));
+  const L = Math.max(1, Math.min(120, Math.round(level)));
   const scaling = endlessScaling(n);
   const wave = scaling.wave;
   const modifier = getModifierForLevel(L);
@@ -123,7 +123,7 @@ export function generateEndlessWave(level, n, routeCount = 1) {
  * cada vez menos por onda, e o teto corta o infinito).
  */
 export function endlessCreditsEntitlement(level, wavesSurvived) {
-  const L = Math.max(1, Math.min(100, Math.round(level)));
+  const L = Math.max(1, Math.min(120, Math.round(level)));
   const waves = Math.max(0, Math.round(wavesSurvived));
   if (waves === 0) return 0;
   const raw = (Math.sqrt(waves) * 8 + waves * 0.6) * (0.6 + L / 100);
