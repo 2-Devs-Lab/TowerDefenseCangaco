@@ -15,7 +15,7 @@ export const TUTORIAL_STEPS = [
   {
     id: 'construir',
     title: '🤠 Posicione seu primeiro personagem',
-    text: 'Toque num personagem no painel e depois numa casa livre perto da trilha. Perto das curvas ele acerta por mais tempo.',
+    text: 'Arraste um personagem do painel até uma casa livre perto da trilha (ou toque na carta e depois no mapa). Perto das curvas ele acerta por mais tempo.',
     target: 'tower-dock',
     advanceOn: 'tower_placed',
   },
@@ -29,7 +29,7 @@ export const TUTORIAL_STEPS = [
   {
     id: 'ritmo',
     title: '⏩ Controle o ritmo',
-    text: 'Use 1x/2x/4x para acelerar e Pausar para pensar com calma e construir no meio da onda. Boa defesa, volante!',
+    text: 'Use 1x/2x/4x/6x para acelerar, antecipe a onda com bônus quando estiver forte e Pause para pensar com calma. Boa defesa, volante!',
     target: 'hud-controls',
     advanceOn: 'next',
   },
