@@ -35,10 +35,108 @@ export class TowerMenu {
     this._bindEvents();
   }
 
+  refreshDock() {
+    this._renderDock();
+  }
+
+  _attachDrag(btn, startPlacing, canDrag = () => true) {
+    let drag = null;
+    btn.addEventListener('pointerdown', (e) => {
+      if (e.button !== undefined && e.button !== 0) return;
+      if (!canDrag()) return;
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, active: false, ghost: null };
+    });
+    btn.addEventListener('pointermove', (e) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      if (!drag.active && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 12) return;
+      if (!drag.active) {
+        drag.active = true;
+        btn.setPointerCapture?.(e.pointerId);
+        startPlacing();
+        drag.ghost = btn.cloneNode(true);
+        drag.ghost.className = 'tower-card drag-ghost';
+        document.body.appendChild(drag.ghost);
+      }
+      e.preventDefault();
+      drag.ghost.style.left = `${e.clientX}px`;
+      drag.ghost.style.top = `${e.clientY}px`;
+      this.placementSystem.previewAtClient(e.clientX, e.clientY);
+    });
+    const finish = (e, cancelled = false) => {
+      if (!drag || e.pointerId !== drag.id) return;
+      const wasActive = drag.active;
+      drag.ghost?.remove();
+      drag = null;
+      if (!wasActive) return;
+      btn.dataset.draggedAt = String(Date.now());
+      const rect = this.canvas.getBoundingClientRect();
+      const overCanvas =
+        e.clientX >= rect.left &&
+        e.clientX <= rect.right &&
+        e.clientY >= rect.top &&
+        e.clientY <= rect.bottom;
+      if (!cancelled && overCanvas) this.placementSystem.dropAtClient(e.clientX, e.clientY);
+      else this.placementSystem.cancelPlacing();
+      this.refreshDock();
+    };
+    btn.addEventListener('pointerup', (e) => finish(e));
+    btn.addEventListener('pointercancel', (e) => finish(e, true));
+  }
+
+  _wasDragged(btn) {
+    return Date.now() - Number(btn.dataset.draggedAt || 0) < 350;
+  }
+
   _renderDock() {
     if (!this.dockEl) return;
     this.dockEl.innerHTML = '';
     this._cards = new Map();
+
+    // Carta do herói escolhido no acampamento: única por partida/jogador.
+    const heroState = this.callbacks.getHeroState?.();
+    if (heroState?.hero) {
+      const hero = heroState.hero;
+      const deployed = Boolean(heroState.deployed);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `tower-card hero-card ${deployed ? 'deployed' : ''}`;
+      btn.title = deployed
+        ? `${hero.name} já está em campo`
+        : `${hero.name} — ${hero.description} Arraste ou toque e coloque no mapa.`;
+      btn.setAttribute(
+        'aria-label',
+        deployed
+          ? `${hero.name}, herói já em campo`
+          : `Posicionar herói ${hero.name}, ${hero.deployCost} Réis`
+      );
+      btn.innerHTML = `
+        <span class="hero-portrait" style="background:${hero.cssColor}" aria-hidden="true">${hero.icon}</span>
+        <span class="hero-card-body">
+          <span class="tower-name">👑 ${hero.shortName}</span>
+          <span class="tower-cost">${deployed ? '✅ Em campo' : `🪙 ${hero.deployCost} Réis`}</span>
+        </span>
+        <span class="tower-shortcut">G</span>`;
+      btn.addEventListener('click', () => {
+        if (this._wasDragged(btn)) return;
+        if (deployed) {
+          this.callbacks.onHeroUnavailable?.(hero);
+          return;
+        }
+        if (this.placementSystem.activeHeroDef?.id === hero.id) {
+          this.placementSystem.cancelPlacing();
+        } else {
+          this.placementSystem.startPlacingHero(hero);
+        }
+      });
+      this._attachDrag(
+        btn,
+        () => this.placementSystem.startPlacingHero(hero),
+        () => !deployed
+      );
+      this.dockEl.appendChild(btn);
+      this._heroCard = btn;
+      this._heroDef = hero;
+    }
 
     for (const def of TOWER_LIST) {
       const locked = this.saveManager && !this.saveManager.isTowerUnlocked(def);
@@ -60,6 +158,7 @@ export class TowerMenu {
         <span class="tower-shortcut">${def.shortcut}</span>
       `;
       btn.addEventListener('click', () => {
+        if (this._wasDragged(btn)) return;
         if (this.saveManager && !this.saveManager.isTowerUnlocked(def)) {
           this.callbacks.onOpenAchievements?.();
           return;
@@ -70,6 +169,11 @@ export class TowerMenu {
           this.placementSystem.startPlacing(def.id);
         }
       });
+      this._attachDrag(
+        btn,
+        () => this.placementSystem.startPlacing(def.id),
+        () => !locked
+      );
       this.dockEl.appendChild(btn);
       this._cards.set(def.id, btn);
     }
@@ -88,12 +192,13 @@ export class TowerMenu {
       if (this.selectedTower) this._renderInspector();
     });
 
-    this.eventBus.on('placement:mode', ({ typeId }) => {
-      this.activePlacingType = typeId;
+    this.eventBus.on('placement:mode', ({ typeId, heroId }) => {
+      this.activePlacingType = heroId ? null : typeId;
       this.canvas.classList.toggle('placing', Boolean(typeId));
       for (const [id, card] of this._cards.entries()) {
-        card.classList.toggle('selected', id === typeId);
+        card.classList.toggle('selected', !heroId && id === typeId);
       }
+      this._heroCard?.classList.toggle('selected', Boolean(heroId));
     });
   }
 
@@ -104,6 +209,12 @@ export class TowerMenu {
       if (card) {
         card.classList.toggle('cant-afford', this.gameState.reis < def.cost);
       }
+    }
+    if (this._heroCard && this._heroDef) {
+      this._heroCard.classList.toggle(
+        'cant-afford',
+        this.gameState.reis < this._heroDef.deployCost
+      );
     }
   }
 
@@ -196,6 +307,8 @@ export class TowerMenu {
           </button>
         `;
       }
+    } else if (t.isHero) {
+      actionHtml = `<div class="stat-chip" style="justify-content:center;">👑 Herói único — sem evolução nem venda</div>`;
     } else {
       actionHtml = `<div class="stat-chip" style="justify-content:center;">🏆 Patente Máxima Alcançada</div>`;
     }
@@ -203,7 +316,7 @@ export class TowerMenu {
     this.inspectorEl.innerHTML = `
       <div class="inspector-header">
         <div>
-          <div class="inspector-title">${t.def.icon} ${t.def.name}</div>
+          <div class="inspector-title">${t.heroDef?.icon || t.def.icon} ${t.displayName || t.def.name}</div>
           <div class="inspector-rank">${t.getRankLabel()} · ${t.kills} abates</div>
         </div>
         <button class="inspector-close" id="ins-close" title="Fechar">✕</button>
@@ -214,20 +327,28 @@ export class TowerMenu {
         <div>⚡ Tiro/s<br><b>${t.stats.fireRate.toFixed(2)}</b></div>
         ${t.stats.buffFireRate > 0 ? `<div>🪗 Cadência aliados<br><b>+${Math.round(t.stats.buffFireRate * 100)}%</b></div>` : ''}
         ${t.stats.healPerSec > 0 ? `<div>🌿 Cura da vila<br><b>+${t.stats.healPerSec.toFixed(2)} ❤️/s</b></div>` : ''}
-        ${t.def.maxPerMatch ? `<div>👑 Herói<br><b>único na partida</b></div>` : ''}
+        ${t.isHero || t.def.maxPerMatch ? `<div>👑 Herói<br><b>único na partida</b></div>` : ''}
       </div>
       <div class="inspector-actions">
         ${(() => {
-          const a = ABILITY_DEFS[t.typeId];
+          const a = t.heroDef?.ability || ABILITY_DEFS[t.typeId];
           const cd = this.callbacks.getAbilityCooldown?.(t) || 0;
           return a
             ? `<button class="cordel-btn gold" id="ins-ability" ${cd > 0 ? 'disabled' : ''} title="${a.description}">${a.icon} ${a.name}${cd > 0 ? ` (${Math.ceil(cd)}s)` : ' — usar!'}</button><small>${a.description}</small>`
             : '';
         })()}
         ${actionHtml}
+        <div class="inspector-manual">
+          ${
+            t.manualTarget?.alive
+              ? `<span>🎯 Mira manual: <b>${t.manualTarget.name}</b></span>
+                 <button class="cordel-btn" id="ins-clear-manual">Limpar mira</button>`
+              : '<span>🎯 Mira manual: toque num inimigo em campo</span>'
+          }
+        </div>
         <div class="inspector-footer">
-          <button class="cordel-btn" id="ins-target">${TARGET_LABELS[t.targetMode]}</button>
-          <button class="cordel-btn danger" id="ins-sell">Vender (+🪙 ${sellVal})</button>
+          <button class="cordel-btn" id="ins-target">${t.manualTarget?.alive ? '🎯 Alvo: Manual' : TARGET_LABELS[t.targetMode]}</button>
+          ${t.isHero ? '' : `<button class="cordel-btn danger" id="ins-sell">Vender (+🪙 ${sellVal})</button>`}
         </div>
       </div>
     `;
@@ -257,8 +378,14 @@ export class TowerMenu {
       this._renderInspector();
     });
     this.inspectorEl.querySelector('#ins-target')?.addEventListener('click', () => {
+      if (t.manualTarget?.alive) this.callbacks.onClearManualTarget?.(t);
       const idx = TARGET_ORDER.indexOf(t.targetMode);
       t.targetMode = TARGET_ORDER[(idx + 1) % TARGET_ORDER.length];
+      this.callbacks.onTargetModeChange?.(t);
+      this._renderInspector();
+    });
+    this.inspectorEl.querySelector('#ins-clear-manual')?.addEventListener('click', () => {
+      this.callbacks.onClearManualTarget?.(t);
       this._renderInspector();
     });
     this.inspectorEl.querySelector('#ins-sell')?.addEventListener('click', () => {
