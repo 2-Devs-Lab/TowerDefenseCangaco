@@ -62,6 +62,7 @@ export class Enemy {
     this.villageDamage = stats.villageDamage || 1;
 
     this.routeIndex = routeIndex;
+    this.waveNumber = 0;
     this.progress = 0;
     this.alive = true;
     this.reachedVillage = false;
@@ -91,6 +92,11 @@ export class Enemy {
     this.mesh = this._buildModel();
     trimSmallMeshShadows(this.mesh);
     this._buildHealthBar();
+    this._buildManualTargetMarker();
+    // Mira manual: qualquer parte do boneco resolve para este inimigo.
+    this.mesh.traverse((node) => {
+      node.userData.enemy = this;
+    });
   }
 
   _buildModel() {
@@ -887,6 +893,30 @@ export class Enemy {
     this._hpFill = fill;
     this._hpBarWidth = width;
     this._hpBarGroup.visible = this.isBoss || this.typeId === 'carro_boi';
+  }
+
+  _buildManualTargetMarker() {
+    const radius = this.isBoss || this.typeId === 'carro_boi' ? 0.95 : 0.62;
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(radius, radius + 0.09, 40),
+      new THREE.MeshBasicMaterial({
+        color: 0xff2e63,
+        transparent: true,
+        opacity: 0.95,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.045;
+    ring.visible = false;
+    ring.renderOrder = 20;
+    this.mesh.add(ring);
+    this._manualTargetMarker = ring;
+  }
+
+  setManualTargetVisual(on) {
+    if (this._manualTargetMarker) this._manualTargetMarker.visible = Boolean(on);
   }
 
   updateHealthBarVisual(camera) {
