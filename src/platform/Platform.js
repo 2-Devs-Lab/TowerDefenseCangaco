@@ -75,7 +75,11 @@ export function syncSteamAchievements(achievementIds = [], bridge = browserWindo
 }
 
 let deferredInstallPrompt = null;
-export function registerPwa({ navigatorLike, locationLike, windowLike } = {}) {
+let pwaUpdateReloading = false;
+// A query versionada força o navegador a enxergar um service worker novo
+// mesmo quando uma versão antiga ficou presa no cache do celular.
+export const SERVICE_WORKER_URL = '/sw.js?v=2';
+export function registerPwa({ navigatorLike, locationLike, windowLike, reload } = {}) {
   const nav = navigatorLike || (typeof navigator !== 'undefined' ? navigator : undefined);
   const loc = locationLike || browserWindow?.location;
   const win = windowLike || browserWindow;
@@ -88,7 +92,38 @@ export function registerPwa({ navigatorLike, locationLike, windowLike } = {}) {
   win?.addEventListener?.('appinstalled', () => {
     deferredInstallPrompt = null;
   });
-  nav.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
+
+  const hadController = Boolean(nav.serviceWorker.controller);
+  const reloadDeadline = Date.now() + 15000;
+  if (hadController) {
+    nav.serviceWorker.addEventListener?.('controllerchange', () => {
+      // Recarrega uma única vez se a troca acontecer logo na abertura:
+      // é o caso do celular preso na versão antiga. Se o update só
+      // aparecer no meio de uma partida longa, ele entra na próxima
+      // abertura, sem interromper o jogador.
+      if (pwaUpdateReloading || Date.now() > reloadDeadline) return;
+      pwaUpdateReloading = true;
+      if (typeof reload === 'function') reload();
+      else win?.location?.reload?.();
+    });
+  }
+
+  Promise.resolve(
+    nav.serviceWorker.register(SERVICE_WORKER_URL, {
+      scope: '/',
+      updateViaCache: 'none',
+    })
+  )
+    .then((registration) => {
+      const checkForUpdate = () => registration?.update?.().catch?.(() => {});
+      checkForUpdate();
+      win?.addEventListener?.('focus', checkForUpdate);
+      win?.addEventListener?.('pageshow', checkForUpdate);
+      win?.document?.addEventListener?.('visibilitychange', () => {
+        if (win.document.visibilityState === 'visible') checkForUpdate();
+      });
+    })
+    .catch(() => {});
   return true;
 }
 
