@@ -135,12 +135,13 @@ const HP_AT_40 = Math.pow(1.085, 39); // ~24.1x
  * Crescimento exponencial controlado até o nível 40 e curva suave após o nível 40.
  */
 export function getLevelHpMultiplier(level) {
-  const L = Math.max(1, Math.min(100, level));
+  const L = Math.max(1, Math.min(120, level));
   if (L <= 40) {
     return Math.pow(1.085, L - 1);
   }
   const d = L - 40;
-  return HP_AT_40 * (1 + 0.015 * d + 0.00016 * d * d);
+  const base = HP_AT_40 * (1 + 0.015 * d + 0.00016 * d * d);
+  return L > 100 ? base * (1 + (L - 100) * 0.004) : base;
 }
 
 /**
@@ -172,7 +173,7 @@ export function getSpeedMultiplier(level, wave) {
  * Multiplicador anti-inflação de recompensas em Réis.
  */
 export function getRewardMultiplier(level) {
-  const L = Math.max(1, Math.min(100, level));
+  const L = Math.max(1, Math.min(120, level));
   return Math.pow(1 + 0.07 * (L - 1), 0.85);
 }
 
@@ -180,9 +181,9 @@ export function getRewardMultiplier(level) {
  * Orçamento inicial em Réis ao iniciar o nível L.
  */
 export function getStartingReis(level) {
-  const L = Math.max(1, Math.min(100, level));
+  const L = Math.max(1, Math.min(120, level));
   const biomeTier = Math.floor((L - 1) / 20);
-  return Math.round(185 + (L - 1) * 20 + biomeTier * 120);
+  return Math.round(185 + (L - 1) * 20 + Math.min(5, biomeTier) * 120 + Math.max(0, L - 100) * 35);
 }
 
 /**
