@@ -144,3 +144,11 @@ O **menu de início/acampamento** ficou cartunesco: banner em vídeo cartoon dos
 **Retenção:** recompensa diária no acampamento com sequência de dias (15 a 90 créditos, quebra ao pular um dia), 5 missões semanais (vencer níveis, abates, poderes, chefes e desafios do dia) e **ranking semanal** ao lado do global, zerando toda segunda-feira. Estado persiste local e na nuvem (`retention_json`, migration `009`), com validação anti-cheat no servidor: sem data futura, semana atual e tetos de pontos/métricas.
 
 **Profundidade:** cada bioma tem identidade jogável — Caatinga favorece balístico, Pedra do Seridó ecoa explosivo/perfuração, Encosta do Riacho tem lama e controle mais forte, Serra Queimada potencializa queimadura e Fortaleza dá alcance/perfuração. Novos inimigos forçam estratégia: **Couraceiro Blindado** resiste a balístico e cai para explosivo/perfuração, **Corredor de Pólvora** é velocista frágil que pede controle e **Meizinheiro do Bando** cura aliados próximos e vira prioridade de alvo. Sinergias por proximidade premiam posicionamento: Sanfona+Curandeira curam mais, Luneta+Sanfona e Bacamarte+Vaqueiro batem mais forte, Beato+Cisterna seguram melhor e Volante perto do Lampião atira mais rápido.
+
+## Polimento, Ranking Semanal e Mapa no Modo Limpo
+
+O **ranking semanal** mostra posição, pontos da semana e estado vazio claro quando ninguém pontuou; abrir o ranking sincroniza o progresso antes de ler, para pontos recém-ganhos aparecerem. Os **chips de valores do bando** (vidas, Réis, créditos e onda) têm fundo que acompanha o texto inteiro, sem cortar números grandes.
+
+**Polimento:** a tela de vitória traz estatísticas completas da partida (ondas, vidas, abates, chefes, tempo, créditos, estrelas e pontos da semana) e botão **Compartilhar em cordel** em qualquer modo; o celular vibra leve ao perder vida e na vitória; e o acampamento ganhou **modo foto** (botão Foto), que limpa a cena e gera imagem com estatísticas para compartilhar ou baixar.
+
+No **mobile**, esconder os menus amplia um pouco o enquadramento do mapa aproveitando o espaço liberado — em retrato e paisagem, com limite calculado para não cortar caminho, vila nem spawns — e mostrar os menus volta ao enquadramento normal, sem apagar o zoom de pinça do jogador.
