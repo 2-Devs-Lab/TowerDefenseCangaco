@@ -166,10 +166,12 @@ export function isSecureRequest(req) {
 
 export function buildSessionCookie(token, maxAgeSec = 60 * 60 * 24 * 30, options = {}) {
   const secure = options.secure ?? process.env.NODE_ENV === 'production';
-  return `${COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=Lax; Max-Age=${maxAgeSec}${secure ? '; Secure' : ''}`;
+  const sameSite = options.crossSite && secure ? 'None' : 'Lax';
+  return `${COOKIE_NAME}=${encodeURIComponent(token)}; HttpOnly; Path=/; SameSite=${sameSite}; Max-Age=${maxAgeSec}${secure ? '; Secure' : ''}`;
 }
 
 export function buildClearSessionCookie(options = {}) {
   const secure = options.secure ?? process.env.NODE_ENV === 'production';
-  return `${COOKIE_NAME}=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0${secure ? '; Secure' : ''}`;
+  const sameSite = options.crossSite && secure ? 'None' : 'Lax';
+  return `${COOKIE_NAME}=; HttpOnly; Path=/; SameSite=${sameSite}; Max-Age=0${secure ? '; Secure' : ''}`;
 }
