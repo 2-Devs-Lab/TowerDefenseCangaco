@@ -46,9 +46,10 @@ import {
 } from './core/Coop.js';
 import { generateEndlessWave } from './core/EndlessMode.js';
 import { buildVictoryShareText } from './core/Polish.js';
+import { ABILITY_DEFS, COSMETICS } from './core/Expansion.js';
 
 /**
- * Orquestrador principal do jogo Lampião Defense (100 Níveis × 10 Ondas).
+ * Orquestrador principal do jogo Lampião Defense (120 Níveis × 10 Ondas, Capítulo 2 desenhado à mão).
  * Inclui áudio balístico realista, visual cel-shaded artesanal, Armaria permanente
  * com Créditos por nível e sincronização com conta/histórico/ranking no PostgreSQL.
  */
@@ -123,6 +124,9 @@ class VolanteDoSertaoApp {
     this.dailyMode = null; // { date, challenge } quando jogando o Desafio do Dia
     this.screen = 'camp'; // 'camp' (acampamento) | 'battle' (batalha limpa)
     this._powerCooldowns = {};
+    this._abilityCooldowns = new Map();
+    this._waveEventRangeMultiplier = 1;
+    this._coopPingKind = 'defender';
     this._powerTargetingId = null;
     this.endlessRun = null; // {level, wavesSurvived, creditsAwarded, finalized, summary}
     this.coop = null; // {code, room, meId, battleLoaded, resultRecorded}
@@ -188,6 +192,8 @@ class VolanteDoSertaoApp {
         onSpecializeTower: (t, specId) => this.specializeTower(t, specId),
         onOverchargeTower: (t) => this.overchargeTower(t),
         onSellTower: (t) => this.sellTower(t),
+        onUseAbility: (t) => this.useAbility(t),
+        getAbilityCooldown: (t) => this._abilityCooldownRemaining(t),
         onOpenShop: (tabId) => this.shopModal.open(tabId),
         onOpenAchievements: () => this.achievementsModal.open(),
       },
@@ -325,6 +331,28 @@ class VolanteDoSertaoApp {
           }
           return claimed;
         },
+        onBuyTalent: (talentId) => {
+          const result = this.saveManager.buyTalent(talentId);
+          if (result.ok) {
+            this.soundManager.playShopBuy?.();
+            this.hud.showToast(`${result.talent.icon} Talento ${result.talent.name} aprendido!`);
+            this.hud.showAchievementToasts(this.saveManager.takePendingAchievementToasts());
+            this.hud.syncAll();
+            this._syncCloudProgress();
+          } else if (result.reason === 'insufficient-credits')
+            this.hud.showToast(`🎖️ Faltam ${result.missing} créditos para esse talento.`);
+          return result;
+        },
+        onEquipCosmetic: (cosmeticId) => {
+          const result = this.saveManager.equipCosmetic(cosmeticId);
+          if (result.ok) {
+            this.hud.showToast(
+              `${result.cosmetic.icon} ${result.cosmetic.name} equipado em todo o bando!`
+            );
+            this._syncCloudProgress();
+          }
+          return result;
+        },
         onBuyPower: (powerId) => {
           const bought = this.saveManager.buyPower(powerId);
           if (bought) {
@@ -340,13 +368,20 @@ class VolanteDoSertaoApp {
 
     this.coopPanel = new CoopPanel({
       callbacks: {
-        onCreate: () => this._coopCreate(),
+        onCreate: (isPublic) => this._coopCreate(isPublic),
         onJoin: (code) => this._coopJoin(code),
         onReady: () => this._coopAct({ type: 'ready', ready: true }),
         onStart: () => this._coopAct({ type: 'start' }),
         onLeave: () => this._coopConfirmLeave(),
         onSetLevel: (level) => this._coopAct({ type: 'set_level', level }),
         onChat: (phraseId) => this._coopAct({ type: 'chat', phraseId }),
+        onRefreshLobby: () => this._coopRefreshLobby(),
+        onSetPublic: (isPublic) => this._coopAct({ type: 'set_public', isPublic }),
+        onEmote: (emoteId) => this._coopAct({ type: 'emote', emoteId }),
+        onPingKind: (kind) => {
+          this._coopPingKind = kind;
+          this.hud.showToast('📍 Toque no mapa para marcar para o bando.');
+        },
         onCopyLink: () => this._coopCopyLink(),
       },
     });
@@ -355,6 +390,11 @@ class VolanteDoSertaoApp {
       onSnapshot: (room) => this._onCoopSnapshot(room),
     });
     this._bindCoopReports();
+    this.eventBus.on('wave:event', ({ event }) => this._applyWaveEvent(event));
+    this.eventBus.on('wave:completed', () => {
+      this._waveEventRangeMultiplier = 1;
+      this._refreshRangeMultiplier();
+    });
 
     // Clicar no badge de Créditos também abre a Armaria
     document.getElementById('hud-credits')?.addEventListener('click', () => this.shopModal.open());
@@ -551,7 +591,17 @@ class VolanteDoSertaoApp {
     this.canvas.addEventListener(
       'pointerdown',
       (e) => {
-        if (!this._powerTargetingId || this.screen !== 'battle') return;
+        if (this.screen !== 'battle') return;
+        if (!this._powerTargetingId && this.coop && e.altKey) {
+          const point = this.placementSystem.groundPointFromEvent(e);
+          if (point) {
+            e.preventDefault();
+            e.stopPropagation();
+            this._coopAct({ type: 'map_ping', kind: this._coopPingKind, x: point.x, z: point.z });
+          }
+          return;
+        }
+        if (!this._powerTargetingId) return;
         const point = this.placementSystem.groundPointFromEvent(e);
         if (!point) return;
         e.preventDefault();
@@ -653,6 +703,7 @@ class VolanteDoSertaoApp {
     this._applyLevelConfig(cfg, waves);
     this.saveManager.setCurrentLevel(cfg.level);
     this._powerCooldowns = {};
+    this._abilityCooldowns.clear();
     this._powerTargetingId = null;
     this.endlessRun = null;
     this.hud?.renderPowerBar(this._powerCooldowns, null);
@@ -689,6 +740,7 @@ class VolanteDoSertaoApp {
     this._telemetry = null;
     this._applyLevelConfig(cfg, waves);
     this._powerCooldowns = {};
+    this._abilityCooldowns.clear();
     this._powerTargetingId = null;
     this.hud?.renderPowerBar(this._powerCooldowns, null);
     this.dailyCard?.setActiveDate(date);
@@ -809,6 +861,11 @@ class VolanteDoSertaoApp {
 
   _tickPowerCooldowns(dt) {
     if (this.screen !== 'battle') return;
+    for (const [key, remaining] of this._abilityCooldowns) {
+      const next = Math.max(0, remaining - dt);
+      if (next <= 0) this._abilityCooldowns.delete(key);
+      else this._abilityCooldowns.set(key, next);
+    }
     let changed = false;
     for (const [id, remaining] of Object.entries(this._powerCooldowns)) {
       if (remaining <= 0) continue;
@@ -866,7 +923,8 @@ class VolanteDoSertaoApp {
     if (!this.saveManager.consumePower(def.id)) return false;
     const level = this.dailyMode ? this.dailyMode.challenge.equivalentLevel : this.gameState.level;
     const hit = this.combatSystem.applyPower(def, this.waveSystem.enemies, level, point);
-    this._powerCooldowns[def.id] = def.cooldownSec;
+    this._powerCooldowns[def.id] =
+      def.cooldownSec * this.saveManager.getTalentBonuses().cooldownMultiplier;
     this._powerTargetingId = null;
     this.hud.showAchievementToasts(this.saveManager.takePendingAchievementToasts());
     this.hud.showToast(`${def.icon} ${def.name}!${hit ? ` ${hit} inimigo(s) atingido(s).` : ''}`);
@@ -874,6 +932,75 @@ class VolanteDoSertaoApp {
     this.hud.syncAll();
     this._syncCloudProgress();
     return true;
+  }
+
+  _abilityKey(tower) {
+    return tower.coopKey || `local-${tower.id}`;
+  }
+  _abilityCooldownRemaining(tower) {
+    return this._abilityCooldowns.get(this._abilityKey(tower)) || 0;
+  }
+  useAbility(tower) {
+    const def = ABILITY_DEFS[tower?.typeId];
+    if (!def || this.screen !== 'battle') return false;
+    if (this._abilityCooldownRemaining(tower) > 0) return false;
+    if (this.coop) {
+      if (tower.ownerId !== this.coop.meId) {
+        this.hud.showToast('👥 Só o dono usa a habilidade deste personagem.');
+        return false;
+      }
+      this._coopAct({ type: 'use_ability', key: tower.coopKey });
+      return true;
+    }
+    const level = this.dailyMode ? this.dailyMode.challenge.equivalentLevel : this.gameState.level;
+    const hit = this.combatSystem.applyAbility(tower, this.waveSystem.enemies, level);
+    this._abilityCooldowns.set(
+      this._abilityKey(tower),
+      def.cooldownSec * this.saveManager.getTalentBonuses().cooldownMultiplier
+    );
+    this.hud.showToast(`${def.icon} ${def.name}!${hit ? ` ${hit} atingido(s).` : ''}`);
+    return true;
+  }
+  _refreshRangeMultiplier() {
+    const cfg = this.currentLevelConfig;
+    if (!cfg) return;
+    this.rangeMultiplier =
+      (cfg.modifier?.towerRangeMultiplier ?? 1) *
+      (cfg.biomeGameplay?.rangeMultiplier ?? 1) *
+      this._waveEventRangeMultiplier;
+    this.combatSystem.setRangeMultiplier(this.rangeMultiplier);
+    this.placementSystem.setRangeMultiplier(this.rangeMultiplier);
+  }
+  _applyWaveEvent(event) {
+    if (!event) return;
+    this.hud.showToast(
+      `${event.icon} Evento da onda: ${event.name} — ${event.description}`,
+      'achievement'
+    );
+    if (event.id === 'poeira') {
+      this._waveEventRangeMultiplier = event.rangeMultiplier;
+      this._refreshRangeMultiplier();
+    }
+    if (event.id === 'feira' && !this.coop) {
+      const bonus = event.reisBonusPerLevel * this.gameState.level;
+      this.gameState.reis += bonus;
+      this.hud.showToast(`🪙 Feira: +${bonus} Réis!`);
+      this.hud.syncAll();
+    }
+    if (event.id === 'chuva_benta') {
+      if (!this.coop) {
+        const healed = this.gameState.healVillage(event.heal);
+        if (healed) this.hud.showToast(`🌧️ Chuva benta curou ${healed} vida(s).`);
+      }
+      for (const e of this.waveSystem.enemies)
+        if (e.alive) e.applySlow(event.slowFactor, event.slowDuration);
+    }
+  }
+  _equippedCosmetic() {
+    const state = this.saveManager.getProgression();
+    const hat = COSMETICS.find((c) => c.id === state.cosmetics.equippedHat);
+    const skin = COSMETICS.find((c) => c.id === state.cosmetics.equippedSkin);
+    return { hatColor: hat?.color || null, skinColor: skin?.color || null };
   }
 
   async _openRanking() {
@@ -951,9 +1078,20 @@ class VolanteDoSertaoApp {
     const built = this.mapBuilder.build(cfg);
     this.pathSystem.configure(built.curves, cfg.terrainZones);
 
+    this._waveEventRangeMultiplier = 1;
     this.rangeMultiplier =
       (cfg.modifier?.towerRangeMultiplier ?? 1.0) * (cfg.biomeGameplay?.rangeMultiplier ?? 1.0);
     this.combatSystem.setRangeMultiplier(this.rangeMultiplier);
+    this.combatSystem.setTalentBonuses(
+      cfg.coopCode
+        ? {
+            damageMultiplier: 1,
+            fireRateMultiplier: 1,
+            rangeMultiplier: 1,
+            abilityDamageMultiplier: 1,
+          }
+        : this.saveManager.getTalentBonuses()
+    );
     this.combatSystem.setBiome(cfg.biome.id);
     this.placementSystem.setRangeMultiplier(this.rangeMultiplier);
 
@@ -1040,7 +1178,7 @@ class VolanteDoSertaoApp {
     }
     if (!this.economySystem.purchase(def.cost, 'build_tower')) return false;
 
-    const tower = new Tower({ typeId, cell });
+    const tower = new Tower({ typeId, cell, cosmetic: this._equippedCosmetic() });
     cell.tower = tower;
     this.towers.push(tower);
     this.sceneManager.scene.add(tower.mesh);
@@ -1215,14 +1353,26 @@ class VolanteDoSertaoApp {
     this.coopPanel.show();
   }
 
-  async _coopCreate() {
+  async _coopCreate(isPublic = true) {
     const level = this.campMenu.selectedLevel || 1;
-    const r = await this.coopClient.createRoom(level);
+    const r = await this.coopClient.createRoom(level, isPublic);
     if (!r.ok) {
       this.coopPanel.showError(r.data.error || 'Não deu para criar a sala.');
       return;
     }
     this._coopEnterRoom(r.data.room);
+  }
+
+  async _coopRefreshLobby() {
+    if (!this.apiClient.user) return;
+    const [rooms, ranking] = await Promise.all([
+      this.coopClient.listPublicRooms(),
+      this.coopClient.weeklyRanking(),
+    ]);
+    this.coopPanel.setLobbyData({
+      rooms: rooms.ok ? rooms.data.rooms || [] : [],
+      ranking: ranking.ok ? ranking.data.ranking || [] : [],
+    });
   }
 
   async _coopJoin(code) {
@@ -1501,7 +1651,13 @@ class VolanteDoSertaoApp {
       if (!tower) {
         const cell = this.mapBuilder.grid[data.row]?.[data.col];
         if (!cell) continue;
-        tower = new Tower({ typeId: data.typeId, cell, ownerId: data.ownerId, coopKey: data.key });
+        tower = new Tower({
+          typeId: data.typeId,
+          cell,
+          ownerId: data.ownerId,
+          coopKey: data.key,
+          cosmetic: data.ownerId === this.coop.meId ? this._equippedCosmetic() : null,
+        });
         cell.tower = tower;
         this.towers.push(tower);
         this.sceneManager.scene.add(tower.mesh);
@@ -1532,6 +1688,44 @@ class VolanteDoSertaoApp {
         if (this.screen === 'battle') {
           this.hud.showToast(`${event.username}: ${event.text}`);
         }
+        break;
+      case 'emote':
+        this.coopPanel.pushChat({ username: event.username, text: `${event.icon} ${event.text}` });
+        this.hud.showToast(`${event.icon} ${event.username}: ${event.text}`);
+        break;
+      case 'map_ping':
+        this.vfxSystem.spawnRing(event.x, event.z, 2.4, 0xffd54f, 1.2);
+        this.eventBus.emit('vfx:floatText', {
+          x: event.x,
+          y: 2,
+          z: event.z,
+          text: `${event.icon} ${event.text}`,
+          kind: 'coin',
+        });
+        this.hud.showToast(`${event.icon} ${event.username} marcou: ${event.text}`);
+        break;
+      case 'ability_used': {
+        const tower = this.towers.find((t) => t.coopKey === event.key);
+        const def = ABILITY_DEFS[event.typeId];
+        if (tower && def) {
+          const hit = this.combatSystem.applyAbility(
+            tower,
+            this.waveSystem.enemies,
+            this.gameState.level,
+            event.playerId
+          );
+          if (event.playerId === this.coop.meId)
+            this._abilityCooldowns.set(event.key, def.cooldownSec);
+          this.hud.showToast(
+            `${def.icon} ${event.username} usou ${def.name}!${hit ? ` ${hit} atingido(s).` : ''}`
+          );
+        }
+        break;
+      }
+      case 'visibility_changed':
+        this.hud.showToast(
+          event.isPublic ? '🌐 Sala pública no lobby.' : '🔒 Sala privada, só por código/link.'
+        );
         break;
       case 'player_joined':
         this.hud.showToast(`👥 ${event.username} entrou na sala!`);
