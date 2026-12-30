@@ -680,20 +680,34 @@ async function handleApi(req, res, pathname) {
 const STATIC_ASSETS = {
   '/banner-cangaceiros-fogueira.mp4': {
     contentType: 'video/mp4',
-    filePath: path.join(__dirname, 'dist', 'banner-cangaceiros-fogueira.mp4'),
+    filePaths: [
+      path.join(__dirname, 'dist', 'banner-cangaceiros-fogueira.mp4'),
+      path.join(__dirname, 'public', 'banner-cangaceiros-fogueira.mp4'),
+    ],
   },
   '/banner-cangaceiros-fogueira.jpg': {
     contentType: 'image/jpeg',
-    filePath: path.join(__dirname, 'dist', 'banner-cangaceiros-fogueira.jpg'),
+    filePaths: [
+      path.join(__dirname, 'dist', 'banner-cangaceiros-fogueira.jpg'),
+      path.join(__dirname, 'public', 'banner-cangaceiros-fogueira.jpg'),
+    ],
   },
 };
 
 function serveStaticAsset(req, res, pathname) {
-  const { contentType, filePath } = STATIC_ASSETS[pathname];
+  const { contentType, filePaths } = STATIC_ASSETS[pathname];
   let stat;
-  try {
-    stat = fs.statSync(filePath);
-  } catch {
+  let filePath;
+  for (const candidate of filePaths) {
+    try {
+      stat = fs.statSync(candidate);
+      filePath = candidate;
+      break;
+    } catch {
+      // tenta o próximo caminho conhecido
+    }
+  }
+  if (!stat) {
     return sendJson(res, 404, { error: 'Arquivo não encontrado.' });
   }
   const headers = {
