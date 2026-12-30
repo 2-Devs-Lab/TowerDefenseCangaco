@@ -10,6 +10,8 @@ import { CoopRoom, COOP_TOWER_CATALOG, generateRoomCode, parseRoomCode } from '.
 import { getStartingReis, getWaveCompletionBonus } from '../src/campaign/BalanceCurves.js';
 import { normalizePowerStock } from '../src/core/Powers.js';
 import { sanitizeAchievements, sanitizeShopUnlocks } from './security.mjs';
+import { publicRoomSummary } from '../src/core/Expansion.js';
+import { currentWeekKey } from '../src/core/Retention.js';
 
 export class CoopService {
   /**
@@ -76,7 +78,7 @@ export class CoopService {
     return res.rows[0] || null;
   }
 
-  createRoom(user, { level } = {}, ipKey) {
+  createRoom(user, { level, isPublic } = {}, ipKey) {
     const limit = this.createLimiter.check(`${ipKey}:${user.id}`);
     if (!limit.allowed) return { status: 429, error: 'Muitas salas criadas. Aguarde um pouco.' };
     // Um jogador, uma sala por vez: sai das salas em espera e não
@@ -94,12 +96,22 @@ export class CoopService {
       code,
       host: { id: user.id, username: user.username },
       level,
+      isPublic,
       startingReisForLevel: getStartingReis,
       waveBonusFor: getWaveCompletionBonus,
     });
     const entry = { room, clients: new Set() };
     this.rooms.set(code, entry);
     return { status: 201, room: room.snapshot(user.id) };
+  }
+
+  listPublicRooms() {
+    this.sweep();
+    return [...this.rooms.values()]
+      .map((e) => publicRoomSummary(e.room))
+      .filter(Boolean)
+      .sort((a, b) => b.createdAt - a.createdAt)
+      .slice(0, 30);
   }
 
   joinRoom(user, code, ipKey) {
@@ -183,6 +195,28 @@ export class CoopService {
   /** Paga créditos da vitória coop uma única vez por jogador/sala. */
   async _grantVictoryCredits(entry, event) {
     if (!entry.room.claimReward()) return;
+    try {
+      const host = entry.room.players.get(entry.room.hostId);
+      await this.query(
+        `INSERT INTO coop_weekly_results (week_key, room_code, host_user_id, host_username, players, player_count, level, stars, kills, score)
+         VALUES ($1,$2,$3,$4,$5::jsonb,$6,$7,$8,$9,$10)
+         ON CONFLICT (week_key, room_code) DO NOTHING`,
+        [
+          currentWeekKey(),
+          entry.room.code,
+          entry.room.hostId,
+          host?.username || 'Bando',
+          JSON.stringify([...entry.room.players.values()].map((p) => p.username)),
+          entry.room.playerCount,
+          entry.room.level,
+          event.stars || 1,
+          event.kills || 0,
+          event.weeklyScore || 0,
+        ]
+      );
+    } catch {
+      /* ranking semanal é best-effort */
+    }
     const amount = Math.max(0, Math.min(320, Math.round(event.creditsEach) || 0));
     if (amount <= 0) return;
     for (const player of entry.room.players.values()) {
@@ -293,6 +327,18 @@ export class CoopService {
       case 'chat':
         result = room.chat(user.id, action);
         break;
+      case 'set_public':
+        result = room.setPublic(user.id, action.isPublic);
+        break;
+      case 'use_ability':
+        result = room.useAbility(user.id, action);
+        break;
+      case 'emote':
+        result = room.emote(user.id, action);
+        break;
+      case 'map_ping':
+        result = room.ping(user.id, action);
+        break;
       default:
         return { status: 400, error: 'Ação coop inválida.' };
     }
@@ -304,9 +350,15 @@ export class CoopService {
     this._broadcast(entry, result.event);
     // Relatos frequentes (abate/vazamento/cura) não precisam de snapshot
     // completo: o próprio evento carrega Réis/vidas atualizados.
-    const lightReport = ['kill_credited', 'kill_duplicate', 'leak_duplicate', 'heal_noop'].includes(
-      result.event.type
-    );
+    const lightReport = [
+      'kill_credited',
+      'kill_duplicate',
+      'leak_duplicate',
+      'heal_noop',
+      'emote',
+      'map_ping',
+      'chat',
+    ].includes(result.event.type);
     if (!lightReport) this._broadcastSnapshot(entry);
     return { status: 200, event: result.event, room: room.snapshot(user.id) };
   }
