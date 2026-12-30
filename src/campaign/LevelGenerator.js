@@ -3,6 +3,7 @@ import { getBiomeForLevel } from '../scene/BiomeConfig.js';
 import { getStartingReis } from './BalanceCurves.js';
 import { getBiomeGameplay } from '../core/Depth.js';
 import { MODIFIERS, getModifierForLevel, getRegionalBossConfig } from './Modifiers.js';
+import { chapterTwoMap } from '../core/Expansion.js';
 
 const PLACE_PREFIXES = [
   'Trilha',
@@ -145,7 +146,7 @@ function jitterWaypoints(points, prng, flipZ) {
  * equivalente de balanceamento; modifierId força o modificador do dia.
  */
 export function generateLevelConfig(level, options = {}) {
-  const L = Math.max(1, Math.min(100, Math.round(level)));
+  const L = Math.max(1, Math.min(120, Math.round(level)));
   const seed = Number.isInteger(options.seed) ? options.seed >>> 0 : levelSeed(L, 0);
   const prng = new PRNG(seed);
   const biome = getBiomeForLevel(L);
@@ -158,7 +159,10 @@ export function generateLevelConfig(level, options = {}) {
   const flipZ = prng.chance(0.5);
 
   let routes;
-  if (isBifurcated) {
+  const authored = chapterTwoMap(L);
+  if (authored) {
+    routes = authored.routes;
+  } else if (isBifurcated) {
     const tpl =
       BIFURCATED_TEMPLATES[(Math.floor(L / 10) + prng.int(0, 1)) % BIFURCATED_TEMPLATES.length];
     routes = [jitterWaypoints(tpl.branchA, prng, flipZ), jitterWaypoints(tpl.branchB, prng, flipZ)];
@@ -189,12 +193,15 @@ export function generateLevelConfig(level, options = {}) {
       ? 'Trilha do Mandacaru'
       : L === 100
         ? 'Cerco Final da Fortaleza'
-        : `${prng.pick(PLACE_PREFIXES)} ${prng.pick(PLACE_SUFFIXES)}`);
+        : authored
+          ? authored.name
+          : `${prng.pick(PLACE_PREFIXES)} ${prng.pick(PLACE_SUFFIXES)}`);
 
   return {
     level: L,
     seed,
     title,
+    chapter: L > 100 ? 2 : 1,
     biome,
     biomeGameplay,
     modifier,
