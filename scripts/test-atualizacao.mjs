@@ -151,7 +151,21 @@ for (const script of ['desktop:mac', 'desktop:steam:mac', 'desktop:publish:mac']
   assert.match(pkg.scripts[script], /--mac --arm64/);
   assert.doesNotMatch(pkg.scripts[script], /--x64/);
 }
+// macOS sem Apple Developer: assinatura ad-hoc explícita do bundle inteiro
+// ("-") + entitlements de JIT/library-validation. Sem isso o electron-builder
+// pula a assinatura, o selo do bundle não bate e o app arm64 quebra ao abrir
+// (EXC_BREAKPOINT no V8) mesmo depois do xattr.
+assert.equal(pkg.build.mac.identity, '-');
+assert.equal(pkg.build.mac.hardenedRuntime, true);
+for (const key of ['entitlements', 'entitlementsInherit']) {
+  const plist = read(pkg.build.mac[key]);
+  assert.match(plist, /com\.apple\.security\.cs\.allow-jit/);
+  assert.match(plist, /com\.apple\.security\.cs\.allow-unsigned-executable-memory/);
+  assert.match(plist, /com\.apple\.security\.cs\.disable-library-validation/);
+}
 const desktopWorkflow = read('.github/workflows/desktop-builds.yml');
+assert.match(desktopWorkflow, /codesign --verify --deep --strict/);
+assert.match(desktopWorkflow, /Signature=adhoc/);
 assert.match(desktopWorkflow, /contents: write/);
 assert.match(desktopWorkflow, /latest-mac\.yml/);
 assert.match(desktopWorkflow, /action-gh-release/);
