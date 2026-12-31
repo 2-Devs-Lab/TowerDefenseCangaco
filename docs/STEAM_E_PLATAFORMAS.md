@@ -75,14 +75,26 @@ Limites importantes:
 - Web/PWA não usam este caminho; continuam atualizando pelo servidor/cache.
 - No Linux, só o AppImage se atualiza sozinho; o `tar.gz` é manual.
 - **macOS só Apple Silicon:** a build é arm64 para Macs com chip M1 ou superior; Mac Intel (x64) não instala esta build.
-- **macOS sem assinatura/notarização:** o download pode acontecer, mas o
-  Squirrel.Mac pode recusar instalar build não assinada ou com assinatura
-  diferente da instalada, e o Gatekeeper pode bloquear a abertura. Nesta
-  etapa não exigimos certificado: se a instalação automática falhar, o jogo
-  avisa para baixar manualmente na GitHub Release. Para o Mac atualizar sem
-  atrito, o passo seguinte é assinar e notarizar com conta Apple Developer
-  e guardar os secrets na CI. Windows sem assinatura também pode mostrar
-  alerta do SmartScreen na instalação manual.
+- **macOS sem Apple Developer (assinatura ad-hoc):** a build arm64 é
+  assinada de forma ad-hoc (`build.mac.identity: "-"`) com hardened runtime
+  e os entitlements `assets/entitlements.mac.plist` /
+  `entitlements.mac.inherit.plist` (`allow-jit`,
+  `allow-unsigned-executable-memory` e `disable-library-validation`, que o
+  Electron/V8 exige sem Team ID). Isso é obrigatório: sem assinatura
+  explícita o electron-builder pula a assinatura, o selo do bundle não bate
+  e o macOS diz que o app "está danificado" ou ele quebra ao abrir
+  (`EXC_BREAKPOINT` no V8), mesmo depois do `xattr`. A CI confere com
+  `codesign --verify --deep --strict` e exige `Signature=adhoc`.
+  Limite que continua: ad-hoc **não** é Developer ID nem notarização, então
+  o Gatekeeper ainda pode bloquear o primeiro download; o jogador precisa
+  liberar uma vez (botão direito → Abrir, ou
+  `xattr -cr "/Applications/Lampião Defense.app"`). O Squirrel.Mac também
+  pode recusar a instalação automática entre builds ad-hoc; nesse caso o
+  jogo avisa para baixar manualmente na GitHub Release. Para o Mac abrir e
+  atualizar sem atrito, o passo seguinte é conta Apple Developer: trocar
+  `identity: "-"` pelo certificado Developer ID, notarizar e guardar os
+  secrets na CI. Windows sem assinatura também pode mostrar alerta do
+  SmartScreen na instalação manual.
 - Desligar para teste: `LAMPIAO_DISABLE_AUTO_UPDATE=true`. Pré-releases só
   com `LAMPIAO_UPDATE_PRERELEASE=true`.
 
