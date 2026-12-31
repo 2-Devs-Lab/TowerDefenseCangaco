@@ -26,4 +26,9 @@ export {
   parseCoopRoomParam,
   coopRoomUrl,
 } from './Coop.js';
-export { AdaptiveQuality, QUALITY_LEVELS, QUALITY_PRESETS } from './AdaptiveQuality.js';
+export {
+  AdaptiveQuality,
+  QUALITY_LEVELS,
+  QUALITY_PRESETS,
+  initialQualityLevel,
+} from './AdaptiveQuality.js';

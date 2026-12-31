@@ -47,6 +47,7 @@ export class SoundManager {
     // camadas opcionais (cauda de eco, detalhes) cedem lugar ao estampido.
     this._activeVoices = 0;
     this._maxVoices = 30;
+    this._gameSpeed = 1;
     // Registro de tudo que está soando/agendado. Sem desconectar os nós
     // ao fim de cada nota/tiro, o grafo de áudio só cresce (a sanfona
     // cria várias palhetas por nota) e o som começa a picotar/chiado
@@ -268,8 +269,20 @@ export class SoundManager {
    * Antes só o opcional respeitava o teto e dezenas de tiros simultâneos
    * saturavam o compressor e a CPU do celular.
    */
+  /**
+   * Em 4x/6x a mesma onda gera muito mais tiros por segundo real.
+   * Reduzir vozes/camadas opcionais mantém o estampido principal sem
+   * saturar compressor nem CPU do celular.
+   */
+  setGameSpeed(speed) {
+    this._gameSpeed = [1, 2, 4, 6].includes(speed) ? speed : 1;
+    this._maxVoices = this._gameSpeed >= 6 ? 16 : this._gameSpeed >= 4 ? 20 : 30;
+    return this._maxVoices;
+  }
+
   _claimVoice(optional) {
     const priority = optional ? 0 : 1;
+    if (optional && this._gameSpeed >= 4 && this._voices.size >= 10) return -1;
     if (this._voices.size < this._maxVoices) return priority;
     if (optional) return -1;
     let victim = null;
@@ -846,7 +859,7 @@ export class SoundManager {
    */
   playShoot(towerType) {
     const now = performance.now();
-    const minInterval =
+    const baseInterval =
       {
         volante: 45,
         bacamarte: 60,
@@ -856,6 +869,7 @@ export class SoundManager {
         sanfoneiro: 120,
         curandeira: 120,
       }[towerType] ?? 0;
+    const minInterval = baseInterval * (1 + Math.max(0, this._gameSpeed - 1) * 0.42);
     this._lastShotByType = this._lastShotByType || {};
     if (now - (this._lastShotByType[towerType] || 0) < minInterval) return;
     this._lastShotByType[towerType] = now;

@@ -415,6 +415,7 @@ export class CoopRoom {
     this.code = code;
     this.createdAt = now;
     this.lastActivityAt = now;
+    this.revision = 0;
     this.level = Math.max(1, Math.min(120, Math.round(level) || 1));
     this.phase = 'waiting'; // waiting | playing | victory | defeat
     this.isPublic = isPublic !== false;
@@ -460,6 +461,7 @@ export class CoopRoom {
 
   _touch(now = Date.now()) {
     this.lastActivityAt = now;
+    this.revision += 1;
   }
 
   addPlayer(user, now = Date.now()) {
@@ -504,7 +506,10 @@ export class CoopRoom {
 
   setConnected(userId, connected) {
     const player = this.players.get(userId);
-    if (player) player.connected = Boolean(connected);
+    if (player && player.connected !== Boolean(connected)) {
+      player.connected = Boolean(connected);
+      this.revision += 1;
+    }
   }
 
   setReady(userId, ready, now = Date.now()) {
@@ -848,10 +853,12 @@ export class CoopRoom {
     const player = this._player(userId);
     if (!player) return err('Jogador não está na sala.');
     if (!ALLOWED_SPEEDS.includes(speed)) return err('Velocidade inválida.');
+    const changed = this.speed !== speed;
     this.speed = speed;
     this._touch(now);
     return ok({
       type: 'speed_changed',
+      changed,
       speed,
       playerId: userId,
       username: player.username,
@@ -867,11 +874,13 @@ export class CoopRoom {
     const player = this._player(userId);
     if (!player) return err('Jogador não está na sala.');
     if (this.phase !== 'playing') return err('A partida não está em andamento.');
+    const changed = this.paused !== Boolean(paused);
     this.paused = Boolean(paused);
     this.pausedBy = this.paused ? { id: userId, username: player.username } : null;
     this._touch(now);
     return ok({
       type: 'pause_changed',
+      changed,
       paused: this.paused,
       pausedBy: this.pausedBy,
       playerId: userId,
@@ -1153,6 +1162,7 @@ export class CoopRoom {
       maxLives: this.maxLives,
       spec: this.spec,
       createdAt: this.createdAt,
+      revision: this.revision,
     };
   }
 }

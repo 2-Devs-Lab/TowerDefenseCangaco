@@ -416,7 +416,7 @@ export const TOWER_DEFS = Object.freeze({
       aoeRadius: 0,
       slowFactor: 0,
       slowDuration: 0,
-      buffFireRate: 0.18,
+      buffFireRate: 0.2,
     },
     specs: {
       forro_pesado: {
@@ -468,7 +468,7 @@ export const TOWER_DEFS = Object.freeze({
       aoeRadius: 1.2,
       slowFactor: 0.15,
       slowDuration: 1.2,
-      healPerSec: 0.07,
+      healPerSec: 0.08,
     },
     specs: {
       reza_forte: {
@@ -516,7 +516,7 @@ export const TOWER_DEFS = Object.freeze({
     specCost: 800,
     overchargeBaseCost: 700,
     baseStats: {
-      damage: 130,
+      damage: 112,
       range: 5.0,
       fireRate: 0.95,
       armorPierce: 0.5,
@@ -531,8 +531,8 @@ export const TOWER_DEFS = Object.freeze({
       rei_do_sertao: {
         id: 'rei_do_sertao',
         name: 'Rei do Sertão',
-        desc: '+70% dano, 40% de Crítico (3×) e terror dos chefes.',
-        damageMult: 1.7,
+        desc: '+55% dano, 40% de Crítico (3×) e terror dos chefes.',
+        damageMult: 1.55,
         rangeMult: 1.12,
         fireRateMult: 1.05,
         critChance: 0.4,
@@ -546,7 +546,7 @@ export const TOWER_DEFS = Object.freeze({
         desc: 'Tiro em área com cadência de guerra: o bando todo atira junto.',
         damageMult: 1.35,
         rangeMult: 1.1,
-        fireRateMult: 1.6,
+        fireRateMult: 1.45,
         aoeRadius: 1.8,
         critChance: 0.22,
         critMult: 2.2,

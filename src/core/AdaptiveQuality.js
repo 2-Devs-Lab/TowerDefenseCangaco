@@ -41,6 +41,22 @@ export const QUALITY_PRESETS = Object.freeze({
   }),
 });
 
+/**
+ * Degrau inicial: celular começa em medium e sobe se sobrar FPS, em vez
+ * de começar em high, travar na primeira onda cheia e só então descer.
+ */
+export function initialQualityLevel({
+  coarsePointer = false,
+  viewportWidth = 1280,
+  hardwareConcurrency = 8,
+  deviceMemory = 8,
+} = {}) {
+  const mobile = coarsePointer || viewportWidth <= 960;
+  if (mobile && (hardwareConcurrency <= 4 || deviceMemory <= 4)) return 'low';
+  if (mobile) return 'medium';
+  return 'high';
+}
+
 export class AdaptiveQuality {
   /**
    * @param {object} [options]

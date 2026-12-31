@@ -55,8 +55,13 @@ export class CoopService {
     return entry;
   }
 
+  _payload(entry, event) {
+    entry.seq = (entry.seq || 0) + 1;
+    return `event: coop\ndata: ${JSON.stringify({ ...event, seq: entry.seq })}\n\n`;
+  }
+
   _broadcast(entry, event) {
-    const payload = `event: coop\ndata: ${JSON.stringify(event)}\n\n`;
+    const payload = this._payload(entry, event);
     for (const res of entry.clients) {
       try {
         res.write(payload);
@@ -100,7 +105,7 @@ export class CoopService {
       startingReisForLevel: getStartingReis,
       waveBonusFor: getWaveCompletionBonus,
     });
-    const entry = { room, clients: new Set() };
+    const entry = { room, clients: new Set(), seq: 0 };
     this.rooms.set(code, entry);
     return { status: 201, room: room.snapshot(user.id) };
   }
@@ -144,9 +149,7 @@ export class CoopService {
     if (!entry || !entry.room.players.has(user.id)) return false;
     entry.clients.add(res);
     entry.room.setConnected(user.id, true);
-    res.write(
-      `event: coop\ndata: ${JSON.stringify({ type: 'snapshot', room: entry.room.snapshot(user.id) })}\n\n`
-    );
+    res.write(this._payload(entry, { type: 'snapshot', room: entry.room.snapshot(user.id) }));
     const heartbeat = setInterval(() => {
       try {
         res.write(': ping\n\n');

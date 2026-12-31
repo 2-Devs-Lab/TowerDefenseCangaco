@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { PRNG } from '../utils/PRNG.js';
 import { buildPlacementGrid } from '../core/Coop.js';
 import { createCartoonMesh } from './ToonMaterials.js';
+import { prefersReducedMotion } from '../utils/Juice.js';
 import {
   createMandacaru,
   createXiqueXique,
@@ -33,12 +34,14 @@ export class MapBuilder {
     this._groundTexture = null;
     this._disposables = [];
     this.villageController = null;
+    this._animatedDecor = [];
     this.curves = [];
     this.grid = [];
     this.gridCols = GRID_COLS;
     this.gridRows = GRID_ROWS;
     this.cellSize = CELL_SIZE;
     this.mapSize = 22;
+    this._decorTime = 0;
   }
 
   build(levelConfig) {
@@ -452,6 +455,7 @@ export class MapBuilder {
       prop.rotation.y = prng.range(0, Math.PI * 2);
       prop.scale.setScalar(prng.range(0.95, 1.28));
       this.root.add(prop);
+      this._trackAnimatedDecor(prop, prng);
     }
 
     // Alguns tufos/xique-xiques/pedras esparsos em cantos interiores distantes (marcados como decorados)
@@ -491,6 +495,7 @@ export class MapBuilder {
       prop.rotation.y = prng.range(0, Math.PI * 2);
       prop.scale.setScalar(prng.range(0.8, 1.05));
       this.root.add(prop);
+      this._trackAnimatedDecor(prop, prng);
     }
   }
 
@@ -503,8 +508,24 @@ export class MapBuilder {
     return this.grid[row][col];
   }
 
+  _trackAnimatedDecor(prop, prng) {
+    // Teto baixo: mapa vivo sem custo relevante no celular.
+    if (!prop.userData?.sway || this._animatedDecor.length >= 42) return;
+    this._animatedDecor.push({
+      prop,
+      phase: prng.range(0, Math.PI * 2),
+      amount: prop.userData.sway,
+    });
+  }
+
   update(dt) {
     this.villageController?.update(dt);
+    if (prefersReducedMotion()) return;
+    this._decorTime += Math.min(0.05, Math.max(0, dt || 0));
+    for (const item of this._animatedDecor) {
+      item.prop.rotation.z = Math.sin(this._decorTime * 1.35 + item.phase) * item.amount;
+      item.prop.rotation.x = Math.cos(this._decorTime * 1.05 + item.phase) * item.amount * 0.55;
+    }
   }
 
   dispose() {
@@ -521,6 +542,7 @@ export class MapBuilder {
     }
     this._disposables = [];
     this.villageController = null;
+    this._animatedDecor = [];
     this.curves = [];
     this.grid = [];
     this.gridCols = GRID_COLS;
