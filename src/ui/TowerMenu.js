@@ -103,6 +103,9 @@ export class TowerMenu {
       if (preview.rangeDiameter) {
         drag.ghost.style.setProperty('--drag-range-size', `${preview.rangeDiameter}px`);
       }
+      if (preview.characterSize) {
+        drag.ghost.style.setProperty('--drag-size', `${preview.characterSize}px`);
+      }
     };
 
     const finish = (e, cancelled = false) => {
