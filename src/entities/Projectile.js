@@ -85,14 +85,14 @@ export class Projectile {
       return createCartoonMesh(
         cachedGeom('proj_mortar', () => new THREE.SphereGeometry(0.22, 8, 6)),
         0x363030,
-        { thickness: 0.035, emissive: 0xff5a22, emissiveIntensity: 0.45, castShadow: false }
+        { thickness: 0, emissive: 0xff5a22, emissiveIntensity: 0.45, castShadow: false }
       );
     }
     if (this.mode === 'pierceLine') {
       const m = createCartoonMesh(
         cachedGeom('proj_rocket', () => new THREE.ConeGeometry(0.16, 0.56, 7)),
         0xd966ff,
-        { thickness: 0.03, emissive: 0xb44cff, emissiveIntensity: 0.6, castShadow: false }
+        { thickness: 0, emissive: 0xb44cff, emissiveIntensity: 0.6, castShadow: false }
       );
       m.rotation.x = Math.PI / 2;
       return m;
@@ -101,7 +101,7 @@ export class Projectile {
       return createCartoonMesh(
         cachedGeom('proj_thorn', () => new THREE.OctahedronGeometry(0.17, 0)),
         0x5be3d4,
-        { thickness: 0.028, emissive: 0x26b5a5, emissiveIntensity: 0.5, castShadow: false }
+        { thickness: 0, emissive: 0x26b5a5, emissiveIntensity: 0.5, castShadow: false }
       );
     }
     // Bala rápida de Volante / Canhão Quebra-Couro
@@ -109,7 +109,7 @@ export class Projectile {
     return createCartoonMesh(
       cachedGeom(`proj_ball_${r}`, () => new THREE.SphereGeometry(r, 7, 6)),
       this.isCrit ? 0xff4040 : this.color,
-      { thickness: 0.025, emissive: this.color, emissiveIntensity: 0.65, castShadow: false }
+      { thickness: 0, emissive: this.color, emissiveIntensity: 0.65, castShadow: false }
     );
   }
 
@@ -139,7 +139,10 @@ export class Projectile {
 
       for (const enemy of enemies) {
         if (!enemy.alive || this.hitIds.has(enemy.id)) continue;
-        const d = Math.hypot(enemy.mesh.position.x - this.pos.x, enemy.mesh.position.z - this.pos.z);
+        const d = Math.hypot(
+          enemy.mesh.position.x - this.pos.x,
+          enemy.mesh.position.z - this.pos.z
+        );
         if (d <= 0.75) {
           this.hitIds.add(enemy.id);
           onImpact(this, enemy.mesh.position, enemy, this.hitIds.size >= this.pierceCount);
