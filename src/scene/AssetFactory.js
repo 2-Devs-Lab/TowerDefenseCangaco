@@ -16,6 +16,7 @@ function cachedGeom(key, factory) {
 
 export function createMandacaru(biome, prng) {
   const g = new THREE.Group();
+  g.userData.sway = 0.018;
   const color = biome?.cactusColor ?? 0x4f9333;
   const lightColor = new THREE.Color(color).offsetHSL(0.01, 0.04, 0.06).getHex();
 
@@ -63,6 +64,7 @@ export function createMandacaru(biome, prng) {
 
 export function createXiqueXique(biome, prng) {
   const g = new THREE.Group();
+  g.userData.sway = 0.028;
   const color = biome?.cactusColor ?? 0x4f9333;
   g.add(createContactShadow(0.58, 0.5, 0.28));
 
@@ -99,6 +101,7 @@ export function createXiqueXique(biome, prng) {
 
 export function createDryShrub(biome) {
   const g = new THREE.Group();
+  g.userData.sway = 0.04;
   const color = biome?.shrubColor ?? 0x7c8e35;
   g.add(createContactShadow(0.48, 0.42, 0.26));
 
