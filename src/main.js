@@ -1298,6 +1298,7 @@ class VolanteDoSertaoApp {
   }
 
   placeTower(typeId, cell) {
+    if (!cell || !cell.buildable || cell.tower) return false;
     if (this.coop) {
       this._coopAct({ type: 'place_tower', typeId, row: cell.row, col: cell.col });
       return true; // confirmação chega pelo evento do servidor
