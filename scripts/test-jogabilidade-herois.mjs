@@ -26,7 +26,9 @@ import { sanitizeProgressInput, sanitizeSettings } from '../server/security.mjs'
 import { WaveSystem } from '../src/systems/WaveSystem.js';
 import { EconomySystem } from '../src/systems/EconomySystem.js';
 import { CombatSystem } from '../src/systems/CombatSystem.js';
-import { Tower } from '../src/entities/Tower.js';
+import * as THREE from 'three';
+import { TOWER_LIST, Tower } from '../src/entities/Tower.js';
+import { GridPlacementSystem } from '../src/systems/GridPlacementSystem.js';
 import { SoundManager } from '../src/audio/SoundManager.js';
 
 const ctxStub = new Proxy(
@@ -279,6 +281,73 @@ assert.equal(
   assert.ok(tower.stats.damage > 18 * 2.9, 'multiplicador de herói aplicado');
 }
 
+// Prévia de posicionamento: exatamente o Tower de campo, reutilizado em
+// pool para todos os personagens e heróis, sem fantasma DOM/CSS.
+{
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(45, 4 / 3, 0.1, 100);
+  camera.position.set(0, 20, 20);
+  camera.lookAt(0, 0, 0);
+  camera.updateMatrixWorld();
+  const cell = { x: 0, z: 0, buildable: true, tower: null };
+  const cosmetic = { hatColor: 0x123456, skinColor: 0x654321 };
+  const placement = new GridPlacementSystem({
+    canvas: {
+      addEventListener() {},
+      removeEventListener() {},
+      getBoundingClientRect: () => ({
+        left: 0,
+        top: 0,
+        right: 800,
+        bottom: 600,
+        width: 800,
+        height: 600,
+      }),
+    },
+    scene,
+    camera,
+    mapBuilder: { cellSize: 1.36, getCellAtWorld: () => cell },
+    gameState: { reis: 9999 },
+    eventBus: { emit() {} },
+    onPlaceTower: () => true,
+    onPlaceHero: () => true,
+    onSelectTower: () => {},
+    getCosmetic: () => cosmetic,
+  });
+  for (const def of TOWER_LIST) {
+    placement.startPlacing(def.id);
+    assert.equal(placement.previewAtClient(400, 300), true, `${def.id} prévia válida`);
+    assert.equal(placement.previewTower.typeId, def.id);
+    assert.equal(placement.previewTower.level, 1, `${def.id} prévia no nível de entrada`);
+    assert.deepEqual(placement.previewTower.cosmetic, cosmetic);
+    assert.equal(placement.previewTower.mesh.parent, placement.previewGroup);
+    assert.equal(placement.previewGroup.visible, true);
+    placement.cancelPlacing();
+    assert.equal(placement.previewTower, null, `${def.id} prévia desanexa ao cancelar`);
+  }
+  for (const hero of HERO_DEFS) {
+    placement.startPlacingHero(hero);
+    assert.equal(placement.previewAtClient(400, 300), true, `${hero.id} prévia válida`);
+    assert.equal(placement.previewTower.heroId, hero.id);
+    assert.equal(placement.previewTower.typeId, hero.typeId);
+    assert.equal(placement.previewTower.level, 3, `${hero.id} prévia como herói em campo`);
+    assert.equal(placement.previewTower.mesh.scale.x, 1.14, `${hero.id} escala exata de campo`);
+    placement.cancelPlacing();
+  }
+  placement.startPlacing('volante');
+  const firstPreview = placement.previewTower;
+  placement.cancelPlacing();
+  placement.startPlacing('volante');
+  assert.equal(placement.previewTower, firstPreview, 'pool reutiliza o mesmo boneco');
+  placement.gameState.reis = 0;
+  assert.equal(placement.previewAtClient(400, 300), false, 'sem Réis é inválido');
+  assert.equal(placement.previewGroup.visible, true, 'boneco continua visível inválido');
+  assert.equal(placement.rangeMat.color.getHex(), 0xe53935, 'anel vermelho inválido');
+  assert.equal(placement.previewAtClient(-10, 300), false, 'fora do mapa não posiciona');
+  assert.equal(placement.previewGroup.visible, false, 'fora do mapa a prévia some');
+  placement.dispose();
+}
+
 // Coop autoritativo: herói validado, mira, velocidade 6x e onda antecipada.
 {
   const room = new CoopRoom({
@@ -356,8 +425,8 @@ assert.match(main, /set_target/);
 assert.match(css, /html\.high-contrast/);
 assert.match(css, /html\.colorblind/);
 assert.match(css, /html\.reduce-motion/);
-assert.match(css, /\.character-drag-ghost/);
-assert.match(towerMenu, /character-drag-ghost/);
+assert.doesNotMatch(css, /character-drag/);
+assert.doesNotMatch(towerMenu, /character-drag|drag\.ghost/);
 assert.doesNotMatch(towerMenu, /cloneNode/);
 
 console.log('✓ Jogabilidade, mapa, configurações e heróis validados!');
