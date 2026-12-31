@@ -416,16 +416,47 @@ export class TowerMenu {
   updatePosition() {
     if (!this.selectedTower || !this.inspectorEl || this.inspectorEl.classList.contains('hidden'))
       return;
+    const viewportWidth = this.canvas.clientWidth || window.innerWidth;
+    const viewportHeight = this.canvas.clientHeight || window.innerHeight;
     const worldPos = new THREE.Vector3(this.selectedTower.x, 1.8, this.selectedTower.z);
-    const screen = projectWorldToScreen(
-      worldPos,
-      this.camera,
-      this.canvas.clientWidth || window.innerWidth,
-      this.canvas.clientHeight || window.innerHeight
+    const screen = projectWorldToScreen(worldPos, this.camera, viewportWidth, viewportHeight);
+
+    // Mede o painel real (conteúdo muda com habilidade/evolução/texto grande)
+    // e prende o canto superior esquerdo dentro da área útil: nunca sobre o
+    // HUD superior, nunca sob a coluna de personagens e nunca fora da tela.
+    const panelWidth = this.inspectorEl.offsetWidth || 320;
+    const panelHeight = this.inspectorEl.offsetHeight || 320;
+    const margin = 8;
+    const hudRect = document.querySelector('.hud-top')?.getBoundingClientRect();
+    const hudBottom =
+      hudRect &&
+      hudRect.height > 0 &&
+      getComputedStyle(document.querySelector('.hud-top')).display !== 'none'
+        ? hudRect.bottom
+        : 0;
+    const dockRect = document.querySelector('.hud-bottom')?.getBoundingClientRect();
+    const dockOnRight =
+      dockRect && dockRect.width > 0 && dockRect.left > viewportWidth / 2
+        ? viewportWidth - dockRect.left + margin
+        : 0;
+
+    const minX = margin;
+    const maxX = Math.max(minX, viewportWidth - dockOnRight - panelWidth - margin);
+    const minY = Math.min(
+      hudBottom + margin,
+      Math.max(margin, viewportHeight - panelHeight - margin)
     );
-    const x = clamp(screen.x, 148, (this.canvas.clientWidth || window.innerWidth) - 148);
-    const y = clamp(screen.y, 240, (this.canvas.clientHeight || window.innerHeight) - 100);
-    this.inspectorEl.style.left = `${x}px`;
-    this.inspectorEl.style.top = `${y}px`;
+    const maxY = Math.max(minY, viewportHeight - panelHeight - margin);
+
+    // Preferência: acima do boneco. Se não couber sem cobrir o HUD, abre
+    // abaixo dele; o clamp final garante contenção em qualquer câmera/zoom.
+    let top = screen.y - panelHeight - 18;
+    if (top < minY) top = screen.y + 18;
+    const left = clamp(screen.x - panelWidth / 2, minX, maxX);
+    top = clamp(top, minY, maxY);
+
+    this.inspectorEl.style.transform = 'none';
+    this.inspectorEl.style.left = `${left}px`;
+    this.inspectorEl.style.top = `${top}px`;
   }
 }

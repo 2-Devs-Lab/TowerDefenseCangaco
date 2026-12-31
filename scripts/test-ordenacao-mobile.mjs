@@ -92,12 +92,12 @@ const auditCss = css.slice(css.indexOf('Auditoria geral desktop/mobile'));
 assert.ok(auditCss.length > 1000, 'camada final de auditoria presente');
 assert.match(
   auditCss,
-  /@media \(min-width: 901px\)[\s\S]*\.hud-bottom \{\s*width: 212px;/,
+  /@media \(min-width: 901px\)[\s\S]*\.hud-bottom \{\s*width: 248px;/,
   'desktop'
 );
 assert.match(
   auditCss,
-  /@media \(max-width: 720px\) and \(orientation: portrait\)[\s\S]*flex: 0 0 132px;/,
+  /@media \(max-width: 720px\) and \(orientation: portrait\)[\s\S]*flex: 0 0 144px;/,
   'carta mobile com espaço para nome e preço'
 );
 assert.match(auditCss, /\.wave-cta-panel \{[\s\S]*display: grid;/, 'painel da onda em grade');
@@ -171,9 +171,34 @@ assert.match(placement, /clientX < rect\.left/, 'fora do mapa a prévia some');
 const indexHtml = read('index.html');
 assert.match(
   indexHtml,
-  /build-marker[^>]*>\s*v0\.3\.2 · boneco em campo\s*</,
+  /build-marker[^>]*>\s*v0\.3\.3 · sem cortes · fora da estrada\s*</,
   'marcador de build visível'
 );
 assert.match(css, /\.build-marker \{/, 'marcador de build estilizado');
 
 console.log('✓ Ordenação por valor e layout desktop/mobile OK');
+
+// Cortes do print desktop: HUD contido, cartas em colunas próprias e
+// painel do personagem posicionado pela medida real, sem cobrir o HUD.
+const cortesCss = css.slice(css.indexOf('Correção de cortes do print desktop'));
+assert.ok(cortesCss.length > 1000, 'camada final sem cortes presente');
+assert.match(cortesCss, /\.hud-top \{[\s\S]*?max-width: calc\(100dvw - 24px\);/, 'HUD contido');
+assert.match(cortesCss, /right: calc\(272px/, 'HUD não entra na coluna de cartas');
+assert.match(
+  cortesCss,
+  /\.camera-hint \{[\s\S]*?white-space: normal;/,
+  'rodapé de atalhos quebra dentro da tela'
+);
+assert.match(
+  cortesCss,
+  /grid-template-columns: auto minmax\(0, 1fr\) auto;/,
+  'carta com coluna própria para o atalho'
+);
+assert.match(cortesCss, /\.tower-cost \{[\s\S]*?max-width: 100%;/, 'preço contido na carta');
+assert.match(cortesCss, /\.lock-badge \{[\s\S]*?right: -4px;/, 'cadeado não sai da carta');
+assert.match(cortesCss, /\.tower-inspector \{[\s\S]*?overflow-y: auto;/, 'painel rola por dentro');
+assert.match(towerMenu, /this\.inspectorEl\.offsetWidth/, 'painel medido de verdade');
+assert.match(towerMenu, /hudRect\.bottom/, 'painel não cobre o HUD');
+assert.match(towerMenu, /dockOnRight/, 'painel não entra na coluna de cartas');
+assert.doesNotMatch(towerMenu, /clamp\(screen\.x, 148/, 'sem clamp fixo antigo do painel');
+console.log('✓ Sem cortes de HUD, painel, rodapé e cartas OK');
