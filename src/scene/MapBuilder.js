@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { PRNG } from '../utils/PRNG.js';
-import { buildPlacementGrid } from '../core/Coop.js';
-import { createCartoonMesh } from './ToonMaterials.js';
+import { buildPlacementGrid, ROAD_PLACEMENT_CLEARANCE } from '../core/Coop.js';
+import { createCartoonMesh, getToonMaterial } from './ToonMaterials.js';
+import { getRoadTexture } from './ProceduralTextures.js';
 import { prefersReducedMotion } from '../utils/Juice.js';
 import {
   createMandacaru,
@@ -9,7 +10,6 @@ import {
   createDryShrub,
   createRockCluster,
   createCanyonMesa,
-  createPauAPiqueFence,
   createSpawnPost,
   createVillageAndWell,
 } from './AssetFactory.js';
@@ -17,6 +17,11 @@ import {
 export const GRID_COLS = 15;
 export const GRID_ROWS = 15;
 export const CELL_SIZE = 1.36;
+// Estrada visual mais estreita que a margem de colocação: centro da
+// célula construível fica a >=1.92 e a base do boneco (raio ~0.87)
+// termina a >=1.05 do centro; a fita termina a 0.98. Boneco fora.
+export const ROAD_VISUAL_HALF_WIDTH = 0.98;
+export const ROAD_INK_HALF_WIDTH = 1.08;
 
 /**
  * Constrói o mapa 3D completo de um nível (1..100) a partir da LevelConfig:
@@ -74,12 +79,12 @@ export class MapBuilder {
         )
     );
 
-    // 1. Terreno + trilha desenhada estilo referência
-    this._buildPaintedGround(mapSize, biome, this.curves, terrainZones, prng);
-
-    // 2. Grid lógico de construção (15 × 15 solo; maior no coop)
+    // Grid primeiro: margens da estrada respeitam células construíveis.
     this._routesForGrid = routes;
     this.grid = this._buildPlacementGrid(this.curves, villagePos, spawnPositions);
+
+    // 1. Terreno pintado + estrada em geometria (fita nítida do mockup)
+    this._buildPaintedGround(mapSize, biome, this.curves, terrainZones, prng);
 
     // 3. Vila Sertaneja + Poço Artesiano no destino
     this.villageController = createVillageAndWell();
@@ -201,159 +206,6 @@ export class MapBuilder {
       ctx.fill();
     }
 
-    const toCanvas = (v) => ({
-      x: ((v.x + mapSize / 2) / mapSize) * 1024,
-      y: ((v.z + mapSize / 2) / mapSize) * 1024,
-    });
-
-    const sampledRoutes = curves.map((c) => c.getPoints(160).map(toCanvas));
-
-    const strokeAllRoutes = (style, width) => {
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.strokeStyle = style;
-      ctx.lineWidth = width;
-      for (const pts of sampledRoutes) {
-        ctx.beginPath();
-        ctx.moveTo(pts[0].x, pts[0].y);
-        for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i].x, pts[i].y);
-        ctx.stroke();
-      }
-    };
-
-    // Caminho de pedra desenhado: borda grossa em nanquim, pedra clara
-    // larga e miolo luminoso. A largura escala com o tamanho do mapa
-    // para o coop maior não afinar a trilha (o canvas é sempre 1024²).
-    const roadScale = 22 / mapSize; // largura da estrada constante em mundo, também no coop maior
-    strokeAllRoutes('rgba(36, 17, 5, 0.25)', 126 * roadScale);
-    strokeAllRoutes('#241105', 114 * roadScale);
-    strokeAllRoutes(biome.roadOuter, 100 * roadScale);
-    strokeAllRoutes(biome.roadInner, 82 * roadScale);
-    // Brilho central sutil: guia o olho pelo trajeto da horda.
-    strokeAllRoutes('rgba(255, 252, 240, 0.4)', 30 * roadScale);
-
-    // Calçamento desenhado: lajes de pedra com contorno ao longo do
-    // caminho, alternando lados — leitura de estrada de desenho.
-    for (const pts of sampledRoutes) {
-      for (let i = 2; i < pts.length - 2; i += 3) {
-        const p = pts[i];
-        const next = pts[i + 1];
-        const dx = next.x - p.x;
-        const dy = next.y - p.y;
-        const len = Math.hypot(dx, dy) || 1;
-        const nx = -dy / len;
-        const ny = dx / len;
-        for (const side of [-1, 0, 1]) {
-          if (side !== 0 && prng.chance(0.35)) continue;
-          const bx = p.x + nx * side * 26 * roadScale + prng.range(-4, 4);
-          const by = p.y + ny * side * 26 * roadScale + prng.range(-4, 4);
-          ctx.fillStyle = prng.chance(0.5)
-            ? 'rgba(196, 178, 140, 0.55)'
-            : 'rgba(255, 248, 226, 0.6)';
-          ctx.strokeStyle = 'rgba(36, 17, 5, 0.35)';
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.ellipse(
-            bx,
-            by,
-            prng.range(11, 17) * roadScale,
-            prng.range(7, 11) * roadScale,
-            Math.atan2(dy, dx),
-            0,
-            Math.PI * 2
-          );
-          ctx.fill();
-          ctx.stroke();
-        }
-      }
-    }
-
-    // Trechos de Lama e Cascalho sobre a trilha (modificador ou Encosta do Riacho)
-    for (const zone of terrainZones || []) {
-      const curve = curves[zone.routeIndex] || curves[0];
-      const subPts = [];
-      const steps = 28;
-      for (let i = 0; i <= steps; i++) {
-        const t = zone.tStart + (zone.tEnd - zone.tStart) * (i / steps);
-        subPts.push(toCanvas(curve.getPointAt(Math.max(0, Math.min(1, t)))));
-      }
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.beginPath();
-      ctx.moveTo(subPts[0].x, subPts[0].y);
-      for (let i = 1; i < subPts.length; i++) ctx.lineTo(subPts[i].x, subPts[i].y);
-
-      if (zone.type === 'mud') {
-        ctx.strokeStyle = 'rgba(104, 68, 36, 0.72)';
-        ctx.lineWidth = 64 * roadScale;
-        ctx.stroke();
-        ctx.strokeStyle = 'rgba(78, 48, 24, 0.55)';
-        ctx.lineWidth = 42 * roadScale;
-        ctx.stroke();
-      } else {
-        ctx.strokeStyle = 'rgba(138, 134, 122, 0.65)';
-        ctx.lineWidth = 60 * roadScale;
-        ctx.stroke();
-        for (const sp of subPts) {
-          for (let k = 0; k < 3; k++) {
-            ctx.fillStyle = k % 2 === 0 ? '#5c5852' : '#d6d0c4';
-            ctx.beginPath();
-            ctx.arc(
-              sp.x + prng.range(-22, 22),
-              sp.y + prng.range(-22, 22),
-              prng.range(2.2, 4.5),
-              0,
-              Math.PI * 2
-            );
-            ctx.fill();
-          }
-        }
-      }
-    }
-
-    // Pedrinhas sutis na estrada
-    for (const pts of sampledRoutes) {
-      for (let i = 0; i < 30; i++) {
-        const p = pts[prng.int(0, pts.length - 1)];
-        ctx.fillStyle = prng.chance(0.5) ? 'rgba(148, 112, 68, 0.42)' : 'rgba(255, 245, 220, 0.35)';
-        ctx.beginPath();
-        ctx.ellipse(
-          p.x + prng.range(-24, 24),
-          p.y + prng.range(-24, 24),
-          prng.range(2, 4.5),
-          prng.range(1.5, 3),
-          prng.range(0, 3),
-          0,
-          Math.PI * 2
-        );
-        ctx.fill();
-      }
-    }
-
-    // Tufos recortados desenhados nas margens da trilha (assinatura visual estilo Kingdom Rush)
-    for (const pts of sampledRoutes) {
-      for (let i = 3; i < pts.length - 3; i += 6) {
-        const p = pts[i];
-        const next = pts[i + 1];
-        const dx = next.x - p.x;
-        const dy = next.y - p.y;
-        const len = Math.hypot(dx, dy) || 1;
-        const nx = -dy / len;
-        const ny = dx / len;
-        for (const side of [-1, 1]) {
-          const bx = p.x + nx * side * 58 * roadScale;
-          const by = p.y + ny * side * 58 * roadScale;
-          ctx.fillStyle = biome.tuftColor;
-          ctx.strokeStyle = '#241105';
-          ctx.lineWidth = 2.8;
-          ctx.beginPath();
-          ctx.arc(bx, by, prng.range(6, 11) * roadScale, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-        }
-      }
-    }
-
     // Vinheta quente nas bordas: tabuleiro com cara de diorama (BTD6).
     const vignette = ctx.createRadialGradient(512, 512, 430, 512, 512, 760);
     vignette.addColorStop(0, 'rgba(60,32,14,0)');
@@ -384,6 +236,155 @@ export class MapBuilder {
     slab.position.y = -0.76;
     this.root.add(slab);
     this._disposables.push(slabGeom);
+    this._buildRoadRibbons(biome, curves, terrainZones, prng);
+  }
+
+  _ribbonGeometry(curve, halfWidth, y, tStart = 0, tEnd = 1, segments = 180) {
+    const positions = [];
+    const uvs = [];
+    const indices = [];
+    const length = curve.getLength() * (tEnd - tStart);
+    for (let i = 0; i <= segments; i++) {
+      const t = tStart + (tEnd - tStart) * (i / segments);
+      const point = curve.getPointAt(Math.max(0, Math.min(1, t)));
+      const tangent = curve.getTangentAt(Math.max(0, Math.min(1, t)));
+      const nx = -tangent.z;
+      const nz = tangent.x;
+      const nl = Math.hypot(nx, nz) || 1;
+      positions.push(
+        point.x + (nx / nl) * halfWidth,
+        y,
+        point.z + (nz / nl) * halfWidth,
+        point.x - (nx / nl) * halfWidth,
+        y,
+        point.z - (nz / nl) * halfWidth
+      );
+      const v = (length * i) / segments / 2.1;
+      uvs.push(0, v, 1, v);
+      if (i < segments) {
+        const a = i * 2;
+        indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
+      }
+    }
+    const geom = new THREE.BufferGeometry();
+    geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    geom.setIndex(indices);
+    geom.computeVertexNormals();
+    return geom;
+  }
+
+  _buildRoadRibbons(biome, curves, terrainZones, prng) {
+    const inkMat = new THREE.MeshBasicMaterial({ color: 0x241105 });
+    const roadMat = new THREE.MeshLambertMaterial({
+      map: getRoadTexture(biome.roadOuter, biome.roadInner),
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    });
+    this._disposables.push(inkMat, roadMat);
+    const stoneMatrices = [];
+    const tuftMatrices = [];
+    const dummy = new THREE.Object3D();
+    const buildable = (this.grid || []).flat().filter((cell) => cell.buildable);
+    for (const curve of curves) {
+      for (const [halfWidth, y, material, name] of [
+        [ROAD_INK_HALF_WIDTH, 0.014, inkMat, 'road_ink_ribbon'],
+        [ROAD_VISUAL_HALF_WIDTH, 0.028, roadMat, 'road_ribbon'],
+      ]) {
+        const geom = this._ribbonGeometry(curve, halfWidth, y);
+        const mesh = new THREE.Mesh(geom, material);
+        mesh.name = name;
+        mesh.receiveShadow = true;
+        mesh.renderOrder = 1;
+        this.root.add(mesh);
+        this._disposables.push(geom);
+      }
+      // Margens instanciadas: pedrinhas na borda do nanquim e tufos só
+      // onde não encostam numa célula construível.
+      const steps = Math.max(24, Math.floor(curve.getLength() / 0.85));
+      for (let i = 1; i < steps; i++) {
+        const t = i / steps;
+        const point = curve.getPointAt(t);
+        const tangent = curve.getTangentAt(t);
+        const nx = -tangent.z;
+        const nz = tangent.x;
+        const nl = Math.hypot(nx, nz) || 1;
+        for (const side of [-1, 1]) {
+          if (prng.chance(0.72)) {
+            dummy.position.set(
+              point.x + (nx / nl) * side * 1.1,
+              0.045,
+              point.z + (nz / nl) * side * 1.1
+            );
+            dummy.rotation.set(0, prng.range(0, Math.PI * 2), 0);
+            const sc = prng.range(0.65, 1.15);
+            dummy.scale.set(sc * 1.25, sc * 0.55, sc);
+            dummy.updateMatrix();
+            stoneMatrices.push(dummy.matrix.clone());
+          }
+          const tx = point.x + (nx / nl) * side * 1.34;
+          const tz = point.z + (nz / nl) * side * 1.34;
+          const clearOfBuildable = buildable.every(
+            (cell) => Math.hypot(cell.x - tx, cell.z - tz) > 1.18
+          );
+          if (clearOfBuildable && prng.chance(0.5)) {
+            dummy.position.set(tx, 0.12, tz);
+            dummy.rotation.set(prng.range(-0.12, 0.12), prng.range(0, Math.PI * 2), 0);
+            dummy.scale.setScalar(prng.range(0.75, 1.25));
+            dummy.updateMatrix();
+            tuftMatrices.push(dummy.matrix.clone());
+          }
+        }
+      }
+    }
+    for (const zone of terrainZones || []) {
+      const curve = curves[zone.routeIndex] || curves[0];
+      if (!curve) continue;
+      const geom = this._ribbonGeometry(
+        curve,
+        ROAD_VISUAL_HALF_WIDTH * 0.86,
+        0.042,
+        zone.tStart,
+        zone.tEnd,
+        36
+      );
+      const mat = new THREE.MeshBasicMaterial({
+        color: zone.type === 'mud' ? 0x6b4423 : 0x8a867a,
+        transparent: true,
+        opacity: zone.type === 'mud' ? 0.58 : 0.5,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(geom, mat);
+      mesh.name = `road_zone_${zone.type}`;
+      mesh.renderOrder = 2;
+      this.root.add(mesh);
+      this._disposables.push(geom, mat);
+    }
+    const addInstanced = (geometry, material, matrices, name) => {
+      if (!matrices.length) return;
+      const instanced = new THREE.InstancedMesh(geometry, material, matrices.length);
+      matrices.forEach((matrix, i) => instanced.setMatrixAt(i, matrix));
+      instanced.instanceMatrix.needsUpdate = true;
+      instanced.name = name;
+      instanced.castShadow = false;
+      instanced.receiveShadow = true;
+      this.root.add(instanced);
+      this._disposables.push(geometry);
+    };
+    addInstanced(
+      new THREE.DodecahedronGeometry(0.11, 0),
+      getToonMaterial(0xb8a888),
+      stoneMatrices,
+      'road_margin_stones_instanced'
+    );
+    addInstanced(
+      new THREE.ConeGeometry(0.17, 0.34, 7),
+      getToonMaterial(biome.cactusColor ?? 0x4f9333),
+      tuftMatrices,
+      'road_margin_tufts_instanced'
+    );
+    void ROAD_PLACEMENT_CLEARANCE;
   }
 
   _buildPlacementGrid(curves, villagePos, spawnPositions) {
@@ -423,14 +424,69 @@ export class MapBuilder {
     const nearRoad = (x, z, dist = 1.85) =>
       roadSamples.some((p) => Math.hypot(x - p.x, z - p.z) < dist);
 
-    // Cercas de pau-a-pique na borda inferior (referência visual!)
+    // Cercas instanciadas na borda inferior: 3 draw calls no total.
+    const fenceXs = [];
     for (let fx = -(half - 2.8); fx <= half - 2.8; fx += 3.2) {
-      const fz = half - 0.25;
-      if (!nearRoad(fx, fz, 2.0)) {
-        const fence = createPauAPiqueFence(prng);
-        fence.position.set(fx, 0, fz);
-        this.root.add(fence);
+      if (!nearRoad(fx, half - 0.25, 2.0)) fenceXs.push(fx);
+    }
+    if (fenceXs.length) {
+      const dummy = new THREE.Object3D();
+      const addFencePart = (geometry, color, transforms, name) => {
+        const instanced = new THREE.InstancedMesh(
+          geometry,
+          getToonMaterial(color),
+          transforms.length
+        );
+        transforms.forEach((transform, i) => {
+          dummy.position.set(...transform.position);
+          dummy.rotation.set(...(transform.rotation || [0, 0, 0]));
+          dummy.scale.setScalar(1);
+          dummy.updateMatrix();
+          instanced.setMatrixAt(i, dummy.matrix);
+        });
+        instanced.instanceMatrix.needsUpdate = true;
+        instanced.name = name;
+        instanced.castShadow = false;
+        instanced.receiveShadow = true;
+        this.root.add(instanced);
+        this._disposables.push(geometry);
+      };
+      const posts = [];
+      const ropes = [];
+      const rails = [];
+      for (const fx of fenceXs) {
+        for (const px of [-0.95, 0, 0.95]) {
+          posts.push({ position: [fx + px, 0.42, half - 0.25] });
+          ropes.push({
+            position: [fx + px, 0.6, half - 0.25],
+            rotation: [Math.PI / 2, 0, 0],
+          });
+        }
+        for (const ry of [0.32, 0.6]) {
+          rails.push({
+            position: [fx, ry, half - 0.23],
+            rotation: [0, 0, Math.PI / 2],
+          });
+        }
       }
+      addFencePart(
+        new THREE.CylinderGeometry(0.1, 0.12, 0.85, 7),
+        0x8a5430,
+        posts,
+        'fence_posts_instanced'
+      );
+      addFencePart(
+        new THREE.TorusGeometry(0.13, 0.04, 5, 9),
+        0xdcc79c,
+        ropes,
+        'fence_ropes_instanced'
+      );
+      addFencePart(
+        new THREE.CylinderGeometry(0.072, 0.072, 2.15, 7),
+        0x9b623b,
+        rails,
+        'fence_rails_instanced'
+      );
     }
 
     // Cânions / pedras / vegetação nas células de borda livres
