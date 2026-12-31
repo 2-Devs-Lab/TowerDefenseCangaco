@@ -39,7 +39,7 @@ export class TowerMenu {
     this._renderDock();
   }
 
-  _attachDrag(btn, startPlacing, canDrag = () => true, meta = {}) {
+  _attachDrag(btn, startPlacing, canDrag = () => true) {
     let drag = null;
 
     const move = (e) => {
@@ -53,59 +53,11 @@ export class TowerMenu {
           // Captura é só reforço: os listeners na janela concluem o arraste.
         }
         startPlacing();
-        // Ao puxar, o jogador carrega o bonequinho direto — sem carta,
-        // sem fundo retangular e sem etiqueta de nome/preço sobre o mapa.
-        // O rosto é sempre o cangaceiro; cor e ferramenta identificam quem é.
-        drag.ghost = document.createElement('div');
-        drag.ghost.className = `character-drag-ghost${meta.hero ? ' hero' : ''}${
-          this.gameState.reis < (meta.cost || 0) ? ' cant-afford' : ''
-        }`;
-        drag.ghost.setAttribute('aria-hidden', 'true');
-        drag.ghost.style.setProperty('--drag-color', meta.color || '#f2b33d');
-        const range = document.createElement('span');
-        range.className = 'character-drag-range';
-        const body = document.createElement('span');
-        body.className = 'character-drag-body';
-        const head = document.createElement('span');
-        head.className = 'character-drag-head';
-        head.textContent = '🤠';
-        const torso = document.createElement('span');
-        torso.className = 'character-drag-torso';
-        const tool = document.createElement('span');
-        tool.className = 'character-drag-tool';
-        tool.textContent = meta.icon || '🤠';
-        torso.appendChild(tool);
-        const legs = document.createElement('span');
-        legs.className = 'character-drag-legs';
-        body.append(head, torso, legs);
-        const shadow = document.createElement('span');
-        shadow.className = 'character-drag-shadow';
-        drag.ghost.append(range, body, shadow);
-        drag.ghost.style.left = `${e.clientX}px`;
-        drag.ghost.style.top = `${e.clientY}px`;
-        document.body.appendChild(drag.ghost);
       }
       e.preventDefault();
-      drag.ghost.style.left = `${e.clientX}px`;
-      drag.ghost.style.top = `${e.clientY}px`;
-      const rect = this.canvas.getBoundingClientRect();
-      const overCanvas =
-        e.clientX >= rect.left &&
-        e.clientX <= rect.right &&
-        e.clientY >= rect.top &&
-        e.clientY <= rect.bottom;
-      const preview = this.placementSystem.dragPreviewAtClient
-        ? this.placementSystem.dragPreviewAtClient(e.clientX, e.clientY)
-        : { valid: this.placementSystem.previewAtClient(e.clientX, e.clientY) };
-      drag.ghost.classList.toggle('over-map', overCanvas);
-      drag.ghost.classList.toggle('valid', overCanvas && preview.valid);
-      drag.ghost.classList.toggle('invalid', overCanvas && !preview.valid);
-      if (preview.rangeDiameter) {
-        drag.ghost.style.setProperty('--drag-range-size', `${preview.rangeDiameter}px`);
-      }
-      if (preview.characterSize) {
-        drag.ghost.style.setProperty('--drag-size', `${preview.characterSize}px`);
-      }
+      // Sem fantasma DOM: o GridPlacementSystem mostra o próprio boneco
+      // 3D de campo na célula do mapa, com anel de alcance válido/inválido.
+      this.placementSystem.previewAtClient(e.clientX, e.clientY);
     };
 
     const finish = (e, cancelled = false) => {
@@ -116,7 +68,6 @@ export class TowerMenu {
       window.removeEventListener('pointerup', finish);
       window.removeEventListener('pointercancel', cancel);
       window.removeEventListener('blur', cancel);
-      current.ghost?.remove();
       if (!current.active) return;
       btn.dataset.draggedAt = String(Date.now());
       const rect = this.canvas.getBoundingClientRect();
@@ -134,9 +85,9 @@ export class TowerMenu {
     btn.addEventListener('pointerdown', (e) => {
       if (e.button !== undefined && e.button !== 0) return;
       if (!canDrag()) return;
-      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, active: false, ghost: null };
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY, active: false };
       // Na janela, não só no botão: se o dock re-renderizar no meio do
-      // arraste (ex.: Réis mudando), o fantasma ainda é removido ao soltar.
+      // arraste (ex.: Réis mudando), o soltar/cancelar ainda conclui limpo.
       window.addEventListener('pointermove', move, { passive: false });
       window.addEventListener('pointerup', finish);
       window.addEventListener('pointercancel', cancel);
@@ -196,13 +147,7 @@ export class TowerMenu {
       this._attachDrag(
         btn,
         () => this.placementSystem.startPlacingHero(hero),
-        () => !deployed,
-        {
-          cost: hero.deployCost,
-          icon: hero.icon,
-          color: hero.cssColor,
-          hero: true,
-        }
+        () => !deployed
       );
       this.dockEl.appendChild(btn);
       this._heroCard = btn;
@@ -243,8 +188,7 @@ export class TowerMenu {
       this._attachDrag(
         btn,
         () => this.placementSystem.startPlacing(def.id),
-        () => !locked,
-        { cost: def.cost, icon: def.icon, color: def.cssColor }
+        () => !locked
       );
       this.dockEl.appendChild(btn);
       this._cards.set(def.id, btn);
