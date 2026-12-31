@@ -123,15 +123,17 @@ assert.match(
   'atalho não rouba espaço no retrato'
 );
 
-// Ao puxar, arrasta o bonequinho direto, não a carta: personagem grande
-// e transparente no body, sem clone do dock, sem fundo/etiqueta de card
-// e com anel de alcance sobre o mapa.
+// Ao puxar, arrasta o bonequinho direto, não a carta: personagem pequeno,
+// proporcional à célula do mapa, transparente no body, sem clone do dock,
+// sem fundo/etiqueta de card e com anel de alcance sobre o mapa.
 const dragCss = css.slice(css.indexOf('.character-drag-ghost {'));
 assert.ok(
   css.indexOf('.character-drag-ghost {') > css.indexOf('Auditoria geral desktop/mobile'),
   'regra do bonequinho depois da auditoria que põe width:100% nas cartas'
 );
-assert.match(dragCss, /\.character-drag-ghost \{[\s\S]*?width: 132px;/, 'bonequinho grande');
+assert.match(dragCss, /--drag-size: 40px;/, 'bonequinho pequeno por padrão');
+assert.match(dragCss, /width: calc\(var\(--drag-size\) \* 1\.2\);/, 'largura proporcional à célula');
+assert.doesNotMatch(dragCss, /width: 132px;/, 'sem fantasma gigante de 132px');
 assert.match(dragCss, /max-width: calc\(100vw - 24px\);/, 'bonequinho contido na tela');
 assert.match(dragCss, /pointer-events: none;/, 'bonequinho não intercepta o toque');
 assert.doesNotMatch(dragCss, /width: 100%;/, 'bonequinho sem largura total');
@@ -156,7 +158,8 @@ assert.match(
 assert.doesNotMatch(dragCss, /character-drag-label/, 'sem etiqueta nome/preço');
 assert.doesNotMatch(css, /^\.drag-ghost \{/m, 'classe antiga do card removida');
 assert.match(dragCss, /\.character-drag-head \{/, 'cabeça/retrato do bonequinho');
-assert.match(dragCss, /\.character-drag-head \{[\s\S]*?width: 86px;/, 'cabeça grande');
+assert.match(dragCss, /\.character-drag-head \{[\s\S]*?width: calc\(var\(--drag-size\) \* 0\.62\);/, 'cabeça proporcional');
+assert.doesNotMatch(dragCss, /width: 86px;/, 'sem cabeça gigante de 86px');
 assert.match(dragCss, /\.character-drag-torso \{/, 'corpo do bonequinho');
 assert.match(dragCss, /\.character-drag-legs \{/, 'pernas do bonequinho');
 assert.match(dragCss, /\.character-drag-tool \{/, 'ferramenta do bonequinho');
@@ -186,5 +189,12 @@ assert.match(towerMenu, /dragstart/, 'sem imagem nativa de arraste');
 const placement = read('src/systems/GridPlacementSystem.js');
 assert.match(placement, /dragPreviewAtClient\(clientX, clientY\)/, 'alcance em pixels');
 assert.match(placement, /rangeDiameter/, 'diâmetro do alcance calculado');
+assert.match(placement, /characterSize/, 'tamanho do fantasma calculado');
+assert.match(placement, /cellSize \|\| 1\.36/, 'tamanho derivado da célula do mapa');
+assert.match(placement, /Math\.max\(cellPx \* 0\.95, 32\), 54/, 'fantasma entre 32 e 54px');
+assert.match(towerMenu, /--drag-size/, 'fantasma recebe o tamanho da célula');
+const indexHtml = read('index.html');
+assert.match(indexHtml, /build-marker[^>]*>v0\.3\.2 · boneco menor</, 'marcador de build visível');
+assert.match(dragCss, /\.build-marker \{/, 'marcador de build estilizado');
 
 console.log('✓ Ordenação por valor e layout desktop/mobile OK');
