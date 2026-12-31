@@ -14,8 +14,8 @@ export const TUTORIAL_STEPS = [
   },
   {
     id: 'construir',
-    title: '🤠 Posicione seu primeiro personagem',
-    text: 'Arraste um personagem do painel até uma casa livre perto da trilha (ou toque na carta e depois no mapa). Perto das curvas ele acerta por mais tempo.',
+    title: '👆 Puxe o boneco para o mapa',
+    text: 'Segure um boneco embaixo e puxe até uma casa livre perto da curva. Solte para plantar. Também dá para tocar na carta e depois no mapa.',
     target: 'tower-dock',
     advanceOn: 'tower_placed',
   },
@@ -100,6 +100,11 @@ export class TutorialOverlay {
     this.el.setAttribute('aria-label', 'Tutorial do jogo');
     this.el.innerHTML = `
       <div class="tutorial-step" id="tutorial-step"></div>
+      <div class="tutorial-gesture" id="tutorial-gesture" aria-hidden="true">
+        <span class="tutorial-gesture-boneco">🤠</span>
+        <span class="tutorial-gesture-track"></span>
+        <span class="tutorial-gesture-hand">👆</span>
+      </div>
       <div class="tutorial-title" id="tutorial-title"></div>
       <p class="tutorial-text" id="tutorial-text"></p>
       <div class="tutorial-actions">
@@ -152,6 +157,8 @@ export class TutorialOverlay {
     this.el.querySelector('#tutorial-title').textContent = step.title;
     this.el.querySelector('#tutorial-text').textContent = step.text;
     this.el.querySelector('#tutorial-next').classList.toggle('hidden', step.advanceOn !== 'next');
+    this.el.dataset.step = step.id;
+    this.el.querySelector('#tutorial-gesture')?.classList.toggle('hidden', step.id !== 'construir');
     this._clearHighlight();
     if (step.target) {
       const target =
