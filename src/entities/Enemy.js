@@ -120,7 +120,7 @@ export class Enemy {
     const body = new THREE.Group();
     body.name = 'body';
     // Mob redondo de desenho: largo, compacto e colorido por tipo.
-    body.scale.set(s * 1.14, s * 0.94, s * 1.14);
+    body.scale.set(s * 1.28, s * 1.04, s * 1.28);
     root.add(body);
 
     // Cores bem distintas por tipo (issue #81): dá para ler a horda de longe.
