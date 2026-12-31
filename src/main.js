@@ -162,6 +162,7 @@ class VolanteDoSertaoApp {
       onSelectTower: (tower) => this.towerMenu.selectTower(tower, this.rangeMultiplier),
       onEnemyPick: (enemy) => this._pickManualTarget(enemy),
       getEnemies: () => this.waveSystem.enemies,
+      getCosmetic: () => this._equippedCosmetic(),
     });
 
     this.levelModal = new LevelSelectModal({
@@ -585,6 +586,7 @@ class VolanteDoSertaoApp {
     this.engine.addRealtimeUpdater((rawDt) => {
       this.isoCamera.update(rawDt);
       this.towerMenu.updatePosition();
+      this.placementSystem.updatePreview(rawDt);
       this.floatingText.update(rawDt);
       this.hud.updateRealtime();
       this._tickPowerCooldowns(rawDt);
