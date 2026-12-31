@@ -3728,11 +3728,12 @@ html.reduce-motion *::after {
 }
 
 /* Arrastar o bonequinho direto, não a carta.
-   Personagem grande e transparente anexado ao body: cabeça, tronco,
-   braços, pernas, ferramenta e sombra nos pés. Sem fundo retangular,
-   sem borda/sombra de card e sem etiqueta de nome/preço. Sobre o mapa,
-   um anel elíptico mostra o alcance aproximado (verde válido, vermelho
-   inválido); o anel 3D da célula segue como referência exata. */
+   Fantasma pequeno, proporcional à célula projetada do mapa
+   (--drag-size, 32–54px, calculado no GridPlacementSystem): perto do
+   boneco já colocado, sem cobrir o mapa, igual para personagens e
+   heróis, no celular e no desktop. Sem fundo/borda/sombra de card e
+   sem etiqueta. Sobre o mapa, anel elíptico legível mostra o alcance;
+   o anel 3D da célula segue como referência exata. */
 .tower-card {
   -webkit-touch-callout: none;
   user-select: none;
@@ -3740,11 +3741,12 @@ html.reduce-motion *::after {
 }
 .character-drag-ghost {
   --drag-color: #f2b33d;
+  --drag-size: 40px;
   --drag-range-size: 180px;
   position: fixed;
   inset: auto;
   z-index: 120;
-  width: 132px;
+  width: calc(var(--drag-size) * 1.2);
   max-width: calc(100vw - 24px);
   margin: 0;
   padding: 0;
@@ -3758,17 +3760,17 @@ html.reduce-motion *::after {
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
-  transform: translate(-50%, calc(-100% + 18px));
+  transform: translate(-50%, calc(-100% + 10px));
   transition: none;
 }
 .character-drag-range {
   position: absolute;
   left: 50%;
-  bottom: 5px;
+  bottom: 3px;
   width: var(--drag-range-size);
   max-width: calc(100vw - 16px);
   aspect-ratio: 1;
-  border: 3px solid rgba(61, 220, 100, 0.9);
+  border: 3px solid rgba(61, 220, 100, 0.95);
   border-radius: 50%;
   background: rgba(61, 220, 100, 0.14);
   opacity: 0;
@@ -3779,11 +3781,11 @@ html.reduce-motion *::after {
   opacity: 1;
 }
 .character-drag-ghost.invalid .character-drag-range {
-  border-color: rgba(229, 57, 53, 0.92);
+  border-color: rgba(229, 57, 53, 0.95);
   background: rgba(229, 57, 53, 0.16);
 }
 html.colorblind .character-drag-ghost.valid .character-drag-range {
-  border-color: rgba(30, 136, 229, 0.92);
+  border-color: rgba(30, 136, 229, 0.95);
   background: rgba(30, 136, 229, 0.16);
 }
 html.colorblind .character-drag-ghost.invalid .character-drag-range {
@@ -3797,122 +3799,122 @@ html.colorblind .character-drag-ghost.invalid .character-drag-range {
   flex-direction: column;
   align-items: center;
   background: transparent;
-  filter: drop-shadow(0 10px 10px rgba(0, 0, 0, 0.32));
+  filter: drop-shadow(0 4px 4px rgba(0, 0, 0, 0.32));
   animation: character-drag-bob 520ms ease-in-out infinite alternate;
 }
 .character-drag-head {
   position: relative;
   z-index: 2;
-  width: 86px;
-  height: 86px;
+  width: calc(var(--drag-size) * 0.62);
+  height: calc(var(--drag-size) * 0.62);
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 54px;
+  font-size: calc(var(--drag-size) * 0.4);
   line-height: 1;
   background: var(--drag-color);
-  border: 4px solid var(--ink);
+  border: 2.5px solid var(--ink);
   border-radius: 50%;
-  box-shadow: inset 0 -9px 0 rgba(36, 17, 5, 0.25);
+  box-shadow: inset 0 -4px 0 rgba(36, 17, 5, 0.25);
 }
 .character-drag-ghost.hero .character-drag-head {
-  outline: 4px solid #ffe95e;
-  outline-offset: 2px;
+  outline: 2.5px solid #ffe95e;
+  outline-offset: 1px;
 }
 .character-drag-ghost.hero .character-drag-head::before {
   content: '👑';
   position: absolute;
-  top: -27px;
+  top: calc(var(--drag-size) * -0.34);
   left: 50%;
-  font-size: 30px;
+  font-size: calc(var(--drag-size) * 0.34);
   transform: translateX(-50%) rotate(-6deg);
 }
 .character-drag-torso {
   position: relative;
-  width: 64px;
-  height: 54px;
-  margin-top: -9px;
+  width: calc(var(--drag-size) * 0.48);
+  height: calc(var(--drag-size) * 0.4);
+  margin-top: calc(var(--drag-size) * -0.08);
   background: linear-gradient(180deg, var(--drag-color), rgba(36, 22, 16, 0.28)), var(--drag-color);
-  border: 4px solid var(--ink);
-  border-radius: 20px 20px 13px 13px;
-  box-shadow: inset 0 -10px 0 rgba(36, 17, 5, 0.22);
+  border: 2.5px solid var(--ink);
+  border-radius: 10px 10px 7px 7px;
+  box-shadow: inset 0 -4px 0 rgba(36, 17, 5, 0.22);
 }
 .character-drag-torso::before,
 .character-drag-torso::after {
   content: '';
   position: absolute;
-  top: 8px;
-  width: 17px;
-  height: 42px;
+  top: 3px;
+  width: calc(var(--drag-size) * 0.16);
+  height: calc(var(--drag-size) * 0.34);
   background: var(--drag-color);
-  border: 3.5px solid var(--ink);
+  border: 2px solid var(--ink);
   border-radius: 999px;
 }
 .character-drag-torso::before {
-  left: -22px;
+  left: calc(var(--drag-size) * -0.2);
   transform: rotate(24deg);
 }
 .character-drag-torso::after {
-  right: -22px;
+  right: calc(var(--drag-size) * -0.2);
   transform: rotate(-24deg);
 }
 .character-drag-tool {
   position: absolute;
-  right: -34px;
-  bottom: -3px;
+  right: calc(var(--drag-size) * -0.32);
+  bottom: -2px;
   z-index: 2;
-  font-size: 34px;
+  font-size: calc(var(--drag-size) * 0.3);
   line-height: 1;
   background: transparent;
-  filter: drop-shadow(0 3px 2px rgba(36, 22, 16, 0.45));
+  filter: drop-shadow(0 2px 1px rgba(36, 22, 16, 0.45));
 }
 .character-drag-legs {
   position: relative;
-  width: 52px;
-  height: 30px;
-  margin-top: -3px;
+  width: calc(var(--drag-size) * 0.42);
+  height: calc(var(--drag-size) * 0.24);
+  margin-top: -2px;
 }
 .character-drag-legs::before,
 .character-drag-legs::after {
   content: '';
   position: absolute;
   top: 0;
-  width: 17px;
-  height: 30px;
+  width: calc(var(--drag-size) * 0.16);
+  height: calc(var(--drag-size) * 0.24);
   background: #5b3a22;
-  border: 3.5px solid var(--ink);
-  border-radius: 7px 7px 10px 10px;
+  border: 2px solid var(--ink);
+  border-radius: 4px 4px 6px 6px;
 }
 .character-drag-legs::before {
-  left: 4px;
+  left: 2px;
   transform: rotate(5deg);
 }
 .character-drag-legs::after {
-  right: 4px;
+  right: 2px;
   transform: rotate(-5deg);
 }
 .character-drag-shadow {
-  width: 78px;
-  height: 17px;
-  margin-top: -6px;
+  width: calc(var(--drag-size) * 0.72);
+  height: calc(var(--drag-size) * 0.16);
+  margin-top: -3px;
   background: rgba(36, 22, 16, 0.34);
   border-radius: 50%;
   filter: blur(1px);
 }
 .character-drag-ghost.cant-afford .character-drag-body {
-  filter: grayscale(0.55) drop-shadow(0 10px 10px rgba(0, 0, 0, 0.32));
+  filter: grayscale(0.55) drop-shadow(0 4px 4px rgba(0, 0, 0, 0.32));
   opacity: 0.82;
 }
 .character-drag-ghost.cant-afford .character-drag-head {
-  outline: 4px solid rgba(229, 57, 53, 0.9);
-  outline-offset: 2px;
+  outline: 2.5px solid rgba(229, 57, 53, 0.9);
+  outline-offset: 1px;
 }
 @keyframes character-drag-bob {
   from {
     transform: translateY(0) rotate(-2deg);
   }
   to {
-    transform: translateY(-5px) rotate(2deg);
+    transform: translateY(-3px) rotate(2deg);
   }
 }
 html.reduce-motion .character-drag-body {
@@ -3922,4 +3924,23 @@ html.reduce-motion .character-drag-body {
   .character-drag-body {
     animation: none;
   }
+}
+
+/* Marcador visível de versão/build: prova na tela qual build carregou,
+   para não confundir cache antigo com correção não entregue. */
+.build-marker {
+  position: fixed;
+  left: calc(8px + env(safe-area-inset-left));
+  bottom: calc(8px + env(safe-area-inset-bottom));
+  z-index: 130;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(36, 22, 16, 0.72);
+  color: #fff7e6;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
 }
