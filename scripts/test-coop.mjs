@@ -7,8 +7,11 @@ const {
   COOP_QUICK_CHAT,
   COOP_TOWER_CATALOG,
   CoopRoom,
+  ROAD_PLACEMENT_CLEARANCE,
   buildCoopRoutes,
   buildPlacementGrid,
+  distanceToRoutes,
+  sampleRoutePoints,
   coopCreditsReward,
   coopMapSpec,
   coopRoomUrl,
@@ -395,6 +398,126 @@ assert.ok(camera.includes('setMapSize'), 'câmera enquadra mapa maior');
   assert.ok(html.includes('Continuar jogando'), 'cancelar mantém na partida');
   const client = read('src/network/CoopClient.js');
   assert.ok(client.includes('resync()'), 'cliente ressincroniza via snapshot');
+}
+
+// Estrada: nenhuma célula construível sobre a curva real (Catmull-Rom do
+// Three), em todos os 120 níveis/biomas/capítulo 2 e nos tamanhos de coop.
+{
+  const THREE = await import('three');
+  const { generateLevelConfig } = await import('../src/campaign/LevelGenerator.js');
+  const threePoints = (routes) =>
+    routes.map((route) =>
+      new THREE.CatmullRomCurve3(
+        route.map((p) => new THREE.Vector3(p.x, 0, p.z)),
+        false,
+        'catmullrom',
+        0.42
+      )
+        .getPoints(240)
+        .map((p) => ({ x: p.x, z: p.z }))
+    );
+  const auditGrid = (routes, grid, label) => {
+    const sampled = threePoints(routes);
+    const buildableCells = grid.flat().filter((c) => c.buildable);
+    assert.ok(
+      buildableCells.length >= 35,
+      `${label}: espaço para construir (${buildableCells.length})`
+    );
+    for (const cell of buildableCells) {
+      assert.ok(
+        distanceToRoutes(cell.x, cell.z, sampled) >= ROAD_PLACEMENT_CLEARANCE - 0.02,
+        `${label}: célula ${cell.row},${cell.col} fora da estrada`
+      );
+      assert.equal(cell.blockedReason, null, `${label}: construível sem motivo de bloqueio`);
+    }
+    for (const reason of ['border', 'road', 'village', 'spawn']) {
+      assert.ok(
+        grid.flat().some((c) => c.blockedReason === reason && !c.buildable),
+        `${label}: ${reason} bloqueado`
+      );
+    }
+  };
+  // Amostragem pura bate com a curva do Three.
+  const probe = generateLevelConfig(10).routes[0];
+  const pure = sampleRoutePoints(probe, 24);
+  const three = threePoints([probe])[0];
+  assert.ok(pure.length > 100 && three.length > 100, 'curva amostrada');
+  assert.ok(
+    Math.abs(pure[Math.floor(pure.length / 2)].x - three[Math.floor(three.length / 2)].x) < 0.05,
+    'amostragem pura acompanha o Three'
+  );
+  for (let level = 1; level <= 120; level++) {
+    const cfg = generateLevelConfig(level);
+    auditGrid(
+      cfg.routes,
+      buildPlacementGrid({
+        routes: cfg.routes,
+        villagePos: cfg.villagePos,
+        spawnPositions: cfg.spawnPositions,
+        gridCols: 15,
+        gridRows: 15,
+        cellSize: 1.36,
+      }),
+      `nível ${level} ${cfg.biome.id}`
+    );
+  }
+  for (const players of [1, 2, 4, 7, 10]) {
+    for (const level of [1, 50, 101, 120]) {
+      const coop = buildCoopRoutes(level, players);
+      auditGrid(
+        coop.routes,
+        buildPlacementGrid({
+          routes: coop.routes,
+          villagePos: coop.villagePos,
+          spawnPositions: coop.spawnPositions,
+          gridCols: coop.spec.gridCols,
+          gridRows: coop.spec.gridRows,
+          cellSize: coop.spec.cellSize,
+        }),
+        `coop ${players} nível ${level}`
+      );
+    }
+  }
+  // Servidor recusa estrada/vila/entrada/borda, não só a prévia do cliente.
+  const roadRoom = new CoopRoom({
+    code: 'SERTAO-ROAD',
+    host: { id: 1, username: 'dono' },
+    level: 10,
+  });
+  roadRoom.start(1);
+  roadRoom.players.get(1).reis = 100000;
+  for (const reason of ['road', 'village', 'spawn', 'border']) {
+    const blocked = roadRoom.grid.flat().find((c) => c.blockedReason === reason);
+    assert.equal(
+      roadRoom.placeTower(1, { typeId: 'volante', row: blocked.row, col: blocked.col }).ok,
+      false,
+      `servidor recusa ${reason}`
+    );
+    assert.equal(
+      roadRoom.placeHero(1, { heroId: 'ze_do_rifle', row: blocked.row, col: blocked.col }).ok,
+      false,
+      `servidor recusa herói em ${reason}`
+    );
+  }
+  const mapBuilder = read('src/scene/MapBuilder.js');
+  assert.match(
+    mapBuilder,
+    /const roadScale = 22 \/ mapSize;/,
+    'estrada com largura constante no coop'
+  );
+  assert.match(
+    mapBuilder,
+    /isCoop[\s\S]*?\? 0[\s\S]*?: Math\.min\(/,
+    'decoração interior não diverge do servidor coop'
+  );
+  assert.match(mapBuilder, /cell\.blockedReason = 'decor';/, 'decoração solo bloqueia a célula');
+  const placement = read('src/systems/GridPlacementSystem.js');
+  assert.match(
+    placement,
+    /_isValidPlacement\(cell\)[\s\S]*?!cell\.buildable \|\| cell\.tower/,
+    'prévia usa a mesma validade'
+  );
+  console.log('✓ Estrada: 120 níveis, capítulo 2 e coop sem personagem sobre a trilha');
 }
 
 console.log(
