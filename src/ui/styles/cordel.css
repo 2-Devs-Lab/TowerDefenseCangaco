@@ -969,6 +969,57 @@ input:focus-visible,
   font-weight: 700;
   line-height: 1.4;
 }
+.tutorial-gesture {
+  position: relative;
+  height: 46px;
+  margin: 4px 8px 2px;
+  pointer-events: none;
+}
+.tutorial-gesture.hidden {
+  display: none;
+}
+.tutorial-gesture-track {
+  position: absolute;
+  left: 34px;
+  right: 34px;
+  top: 24px;
+  border-top: 4px dotted var(--terracotta);
+  opacity: 0.75;
+}
+.tutorial-gesture-boneco,
+.tutorial-gesture-hand {
+  position: absolute;
+  top: 2px;
+  font-size: 30px;
+  line-height: 1;
+  filter: drop-shadow(0 3px 0 rgba(59, 35, 20, 0.25));
+  animation: tutorialDrag 1.8s ease-in-out infinite;
+}
+.tutorial-gesture-boneco {
+  left: 8px;
+}
+.tutorial-gesture-hand {
+  left: 18px;
+  top: 18px;
+  font-size: 24px;
+}
+@keyframes tutorialDrag {
+  0%,
+  18% {
+    transform: translateX(0) translateY(0) rotate(-4deg);
+  }
+  58%,
+  82% {
+    transform: translateX(min(250px, 52vw)) translateY(-8px) rotate(4deg);
+  }
+  100% {
+    transform: translateX(0) translateY(0) rotate(-4deg);
+  }
+}
+html.reduce-motion .tutorial-gesture-boneco,
+html.reduce-motion .tutorial-gesture-hand {
+  animation: none;
+}
 .tutorial-actions {
   display: flex;
   gap: 8px;
