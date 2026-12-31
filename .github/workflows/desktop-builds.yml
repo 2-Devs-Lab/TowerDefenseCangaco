@@ -52,9 +52,21 @@ jobs:
       - name: Empacotar desktop
         run: npm run ${{ matrix.script }}
         env:
-          # Assinatura/notarização entram pelos secrets da conta de
-          # desenvolvedor; sem eles a CI gera build de teste não assinada.
+          # Sem conta Apple Developer: o macOS usa assinatura ad-hoc
+          # explícita (build.mac.identity "-") com entitlements de
+          # JIT/library-validation. Auto-discovery desligado para a CI
+          # nunca pegar um certificado qualquer do runner.
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - name: Conferir assinatura ad-hoc do macOS
+        if: matrix.os == 'macos-latest'
+        shell: bash
+        run: |
+          app="$(find release -maxdepth 2 -name '*.app' -print -quit)"
+          test -n "$app"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          codesign -dv "$app" 2>&1 | grep -q 'Signature=adhoc'
+          codesign -d --entitlements :- "$app" 2>/dev/null | grep -q 'allow-jit'
+          codesign -d --entitlements :- "$app" 2>/dev/null | grep -q 'disable-library-validation'
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
