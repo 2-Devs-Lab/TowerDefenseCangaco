@@ -37,6 +37,9 @@ export const COOP_ROOM_TTL_MS = 2 * 60 * 60 * 1000; // sala expira em 2h
 export const COOP_IDLE_TTL_MS = 30 * 60 * 1000; // sem atividade: 30min
 export const COOP_SOLO_LIVES = 20;
 export const COOP_CELL_SIZE = 1.36;
+// Centro da célula precisa ficar fora da estrada pintada (raio ~1,22) com
+// folga para a base do boneco: abaixo disso ele nasce sobre a trilha.
+export const ROAD_PLACEMENT_CLEARANCE = 1.92;
 
 export const COOP_QUICK_CHAT = Object.freeze([
   { id: 'ola', text: '🤠 Bora defender a vila!' },
@@ -287,6 +290,59 @@ function distanceToSegment(px, pz, ax, az, bx, bz) {
 }
 
 /**
+ * Amostra a mesma curva Catmull-Rom (tensão 0,42) que o Three desenha e
+ * os inimigos seguem. Medir só os segmentos retos entre waypoints deixava
+ * células construíveis onde a curva real passa — boneco sobre a estrada.
+ * Lógica pura, sem Three, para cliente e servidor decidirem igual.
+ */
+export function sampleRoutePoints(route, samplesPerSpan = 24) {
+  if (!Array.isArray(route) || route.length < 2) return [...(route || [])];
+  const tension = 0.42;
+  const points = [];
+  const at = (i) => {
+    if (i < 0) return { x: 2 * route[0].x - route[1].x, z: 2 * route[0].z - route[1].z };
+    if (i >= route.length) {
+      const last = route[route.length - 1];
+      const prev = route[route.length - 2];
+      return { x: 2 * last.x - prev.x, z: 2 * last.z - prev.z };
+    }
+    return route[i];
+  };
+  for (let span = 0; span < route.length - 1; span++) {
+    const p0 = at(span - 1);
+    const p1 = at(span);
+    const p2 = at(span + 1);
+    const p3 = at(span + 2);
+    for (let i = 0; i < samplesPerSpan; i++) {
+      const t = i / samplesPerSpan;
+      const t2 = t * t;
+      const t3 = t2 * t;
+      const w0 = -tension * t3 + 2 * tension * t2 - tension * t;
+      const w1 = (2 - tension) * t3 + (tension - 3) * t2 + 1;
+      const w2 = (tension - 2) * t3 + (3 - 2 * tension) * t2 + tension * t;
+      const w3 = tension * t3 - tension * t2;
+      points.push({
+        x: w0 * p0.x + w1 * p1.x + w2 * p2.x + w3 * p3.x,
+        z: w0 * p0.z + w1 * p1.z + w2 * p2.z + w3 * p3.z,
+      });
+    }
+  }
+  points.push({ ...route[route.length - 1] });
+  return points;
+}
+
+export function distanceToRoutes(x, z, sampledRoutes) {
+  let min = Infinity;
+  for (const route of sampledRoutes) {
+    for (let i = 0; i < route.length - 1; i++) {
+      const d = distanceToSegment(x, z, route[i].x, route[i].z, route[i + 1].x, route[i + 1].z);
+      if (d < min) min = d;
+    }
+  }
+  return min;
+}
+
+/**
  * Grade de construção pura (mesma regra no cliente e no servidor):
  * borda reservada, distância mínima da trilha, da vila e das entradas.
  */
@@ -300,6 +356,7 @@ export function buildPlacementGrid({
 }) {
   const halfW = ((gridCols - 1) * cellSize) / 2;
   const halfH = ((gridRows - 1) * cellSize) / 2;
+  const sampledRoutes = (routes || []).map((route) => sampleRoutePoints(route));
   const grid = [];
   for (let r = 0; r < gridRows; r++) {
     const row = [];
@@ -307,23 +364,14 @@ export function buildPlacementGrid({
       const x = c * cellSize - halfW;
       const z = r * cellSize - halfH;
       let blockedReason = null;
-      if (r === 0 || r === gridRows - 1 || c === 0 || c === gridCols - 1) {
-        blockedReason = 'border';
-      } else if (Math.hypot(x - villagePos.x, z - villagePos.z) < 2.35) {
+      if (Math.hypot(x - villagePos.x, z - villagePos.z) < 2.35) {
         blockedReason = 'village';
       } else if (spawnPositions.some((sp) => Math.hypot(x - sp.x, z - sp.z) < 1.85)) {
         blockedReason = 'spawn';
-      } else {
-        outer: for (const route of routes) {
-          for (let i = 0; i < route.length - 1; i++) {
-            if (
-              distanceToSegment(x, z, route[i].x, route[i].z, route[i + 1].x, route[i + 1].z) < 1.48
-            ) {
-              blockedReason = 'road';
-              break outer;
-            }
-          }
-        }
+      } else if (distanceToRoutes(x, z, sampledRoutes) < ROAD_PLACEMENT_CLEARANCE) {
+        blockedReason = 'road';
+      } else if (r === 0 || r === gridRows - 1 || c === 0 || c === gridCols - 1) {
+        blockedReason = 'border';
       }
       row.push({
         row: r,
