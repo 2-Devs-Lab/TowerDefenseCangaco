@@ -296,27 +296,29 @@ export function getCharacterAtlasTexture(variant = 'volante', coatHex = '#b06a28
 
 /** Textura repetível da estrada em geometria: sulcos, pedras e pegadas. */
 export function getRoadTexture(outer = '#e6d3a3', inner = '#faf0d2') {
-  return cachedTexture(`road_ribbon_${outer}_${inner}`, 256, 256, (ctx, w, h) => {
+  return cachedTexture(`road_ribbon_v2_${outer}_${inner}`, 256, 256, (ctx, w, h) => {
     ctx.fillStyle = outer;
     ctx.fillRect(0, 0, w, h);
     const grad = ctx.createLinearGradient(0, 0, w, 0);
-    grad.addColorStop(0, 'rgba(120,82,40,0.28)');
-    grad.addColorStop(0.18, 'rgba(255,248,226,0.12)');
+    grad.addColorStop(0, '#3a2110');
+    grad.addColorStop(0.055, '#3a2110');
+    grad.addColorStop(0.1, outer);
     grad.addColorStop(0.5, inner);
-    grad.addColorStop(0.82, 'rgba(255,248,226,0.12)');
-    grad.addColorStop(1, 'rgba(120,82,40,0.3)');
+    grad.addColorStop(0.9, outer);
+    grad.addColorStop(0.945, '#3a2110');
+    grad.addColorStop(1, '#3a2110');
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, w, h);
     // Sulcos de roda ao longo do comprimento (eixo V da fita).
     for (const x of [w * 0.27, w * 0.73]) {
-      ctx.strokeStyle = 'rgba(112,76,38,0.5)';
-      ctx.lineWidth = 13;
+      ctx.strokeStyle = 'rgba(91,58,28,0.78)';
+      ctx.lineWidth = 17;
       ctx.beginPath();
       ctx.moveTo(x, -10);
       ctx.bezierCurveTo(x - 7, h * 0.3, x + 7, h * 0.65, x, h + 10);
       ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,250,232,0.42)';
-      ctx.lineWidth = 4;
+      ctx.strokeStyle = 'rgba(255,250,232,0.75)';
+      ctx.lineWidth = 5;
       ctx.beginPath();
       ctx.moveTo(x + 8, -10);
       ctx.lineTo(x + 8, h + 10);
@@ -328,26 +330,26 @@ export function getRoadTexture(outer = '#e6d3a3', inner = '#faf0d2') {
       seed = (seed * 1103515245 + 12345) % 2147483648;
       return seed / 2147483648;
     };
-    for (let i = 0; i < 42; i++) {
+    for (let i = 0; i < 54; i++) {
       const x = 18 + rand() * (w - 36);
       const y = rand() * h;
-      const rx = 9 + rand() * 17;
-      const ry = 6 + rand() * 10;
-      ctx.fillStyle = rand() > 0.5 ? 'rgba(196,178,140,0.62)' : 'rgba(255,248,226,0.66)';
-      ctx.strokeStyle = 'rgba(36,17,5,0.38)';
-      ctx.lineWidth = 2.5;
+      const rx = 12 + rand() * 20;
+      const ry = 8 + rand() * 12;
+      ctx.fillStyle = rand() > 0.5 ? 'rgba(205,184,142,0.92)' : 'rgba(255,248,226,0.95)';
+      ctx.strokeStyle = 'rgba(58,33,16,0.82)';
+      ctx.lineWidth = 4;
       ctx.beginPath();
       ctx.ellipse(x, y, rx, ry, rand() * 3, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
     // Pegadas alternadas no centro.
-    ctx.fillStyle = 'rgba(112,76,38,0.42)';
+    ctx.fillStyle = 'rgba(91,58,28,0.72)';
     for (let i = 0; i < 6; i++) {
       const x = w / 2 + (i % 2 ? 17 : -17);
       const y = 18 + i * 42;
       ctx.beginPath();
-      ctx.ellipse(x, y, 7, 12, i % 2 ? 0.18 : -0.18, 0, Math.PI * 2);
+      ctx.ellipse(x, y, 9, 15, i % 2 ? 0.18 : -0.18, 0, Math.PI * 2);
       ctx.fill();
     }
   });
