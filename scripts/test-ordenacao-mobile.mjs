@@ -123,68 +123,57 @@ assert.match(
   'atalho não rouba espaço no retrato'
 );
 
-// Ao puxar, arrasta o bonequinho direto, não a carta: personagem grande
-// e transparente no body, sem clone do dock, sem fundo/etiqueta de card
-// e com anel de alcance sobre o mapa.
-const dragCss = css.slice(css.indexOf('.character-drag-ghost {'));
-assert.ok(
-  css.indexOf('.character-drag-ghost {') > css.indexOf('Auditoria geral desktop/mobile'),
-  'regra do bonequinho depois da auditoria que põe width:100% nas cartas'
-);
-assert.match(dragCss, /\.character-drag-ghost \{[\s\S]*?width: 132px;/, 'bonequinho grande');
-assert.match(dragCss, /max-width: calc\(100vw - 24px\);/, 'bonequinho contido na tela');
-assert.match(dragCss, /pointer-events: none;/, 'bonequinho não intercepta o toque');
-assert.doesNotMatch(dragCss, /width: 100%;/, 'bonequinho sem largura total');
-assert.match(dragCss, /\.character-drag-range \{/, 'anel de alcance do arraste');
-assert.match(
-  dragCss,
-  /\.character-drag-ghost\.over-map \.character-drag-range \{[\s\S]*?opacity: 1;/,
-  'alcance só aparece sobre o mapa'
-);
-assert.match(dragCss, /\.character-drag-ghost\.invalid \.character-drag-range/, 'alcance inválido');
-assert.match(
-  dragCss,
-  /\.character-drag-ghost \{[\s\S]*?background: transparent;/,
-  'sem fundo de card'
-);
-assert.match(dragCss, /\.character-drag-ghost \{[\s\S]*?border: 0;/, 'sem borda de card');
-assert.match(
-  dragCss,
-  /\.character-drag-ghost \{[\s\S]*?box-shadow: none;/,
-  'sem sombra retangular'
-);
-assert.doesNotMatch(dragCss, /character-drag-label/, 'sem etiqueta nome/preço');
-assert.doesNotMatch(css, /^\.drag-ghost \{/m, 'classe antiga do card removida');
-assert.match(dragCss, /\.character-drag-head \{/, 'cabeça/retrato do bonequinho');
-assert.match(dragCss, /\.character-drag-head \{[\s\S]*?width: 86px;/, 'cabeça grande');
-assert.match(dragCss, /\.character-drag-torso \{/, 'corpo do bonequinho');
-assert.match(dragCss, /\.character-drag-legs \{/, 'pernas do bonequinho');
-assert.match(dragCss, /\.character-drag-tool \{/, 'ferramenta do bonequinho');
+// Ao puxar ou clicar para posicionar, quem aparece na célula é o próprio
+// boneco 3D de campo (Tower reutilizado em pool), sem fantasma DOM/CSS,
+// sem silhueta paralela e sem cálculo de tamanho em pixels a cada movimento.
 const towerMenu = read('src/ui/TowerMenu.js');
-assert.doesNotMatch(towerMenu, /cloneNode/, 'arraste não clona a carta');
-assert.match(towerMenu, /character-drag-ghost\$\{meta\.hero/, 'fantasma é só o bonequinho');
-assert.doesNotMatch(
+const placement = read('src/systems/GridPlacementSystem.js');
+const main = read('src/main.js');
+assert.doesNotMatch(css, /character-drag/, 'sem CSS de fantasma DOM do arraste');
+assert.doesNotMatch(towerMenu, /character-drag|drag\.ghost|cloneNode/, 'arraste sem elemento DOM');
+assert.match(
   towerMenu,
-  /character-drag-label|(?<!character-)drag-ghost/,
-  'sem etiqueta nem classe de card'
+  /placementSystem\.previewAtClient\(e\.clientX, e\.clientY\)/,
+  'arraste atualiza a prévia 3D'
 );
-assert.match(towerMenu, /head\.textContent = '🤠'/, 'rosto do cangaceiro no arraste');
-assert.match(towerMenu, /tool\.textContent = meta\.icon/, 'ferramenta identifica o personagem');
-assert.doesNotMatch(towerMenu, /meta\.name/, 'nome não vira etiqueta no arraste');
-assert.match(towerMenu, /hero: true/, 'herói arrasta como bonequinho');
-assert.match(towerMenu, /icon: def\.icon/, 'personagem arrasta como bonequinho');
-assert.match(towerMenu, /dragPreviewAtClient/, 'prévia com alcance durante o arraste');
-assert.match(towerMenu, /classList\.toggle\('over-map'/, 'anel ligado sobre o mapa');
 assert.match(towerMenu, /window\.addEventListener\('pointermove', move/, 'arraste na janela');
 assert.match(
   towerMenu,
   /window\.addEventListener\('pointercancel', cancel\)/,
   'cancelamento limpa'
 );
-assert.match(towerMenu, /current\.ghost\?\.remove\(\)/, 'bonequinho removido ao soltar/cancelar');
 assert.match(towerMenu, /dragstart/, 'sem imagem nativa de arraste');
-const placement = read('src/systems/GridPlacementSystem.js');
-assert.match(placement, /dragPreviewAtClient\(clientX, clientY\)/, 'alcance em pixels');
-assert.match(placement, /rangeDiameter/, 'diâmetro do alcance calculado');
+assert.match(towerMenu, /startPlacingHero\(hero\)/, 'herói usa a mesma prévia 3D');
+assert.match(towerMenu, /startPlacing\(def\.id\)/, 'personagem usa a mesma prévia 3D');
+assert.match(placement, /import \{ Tower, TOWER_DEFS \}/, 'prévia reutiliza o Tower de campo');
+assert.match(placement, /_previewPool = new Map\(\)/, 'pool de prévias por personagem/herói');
+assert.match(
+  placement,
+  /new Tower\(\{[\s\S]*?heroDef: this\.activeHeroDef \|\| null/,
+  'prévia é o Tower exato'
+);
+assert.match(placement, /previewGroup\.add\(preview\.mesh\)/, 'boneco 3D entra na célula do mapa');
+assert.match(placement, /getCosmetic/, 'prévia veste o cosmético equipado');
+assert.match(
+  main,
+  /getCosmetic: \(\) => this\._equippedCosmetic\(\)/,
+  'main passa o cosmético atual'
+);
+assert.match(main, /placementSystem\.updatePreview\(rawDt\)/, 'prévia anima no loop principal');
+assert.doesNotMatch(
+  placement,
+  /ghostMat|ghostMesh|CapsuleGeometry|dragPreviewAtClient|characterSize|rangeDiameter/,
+  'sem silhueta nem fantasma em pixels'
+);
+assert.match(placement, /this\.padMat\.color\.setHex\(color\)/, 'base indica válido/inválido');
+assert.match(placement, /this\.rangeMat\.color\.setHex\(color\)/, 'anel indica válido/inválido');
+assert.match(placement, /clientX < rect\.left/, 'fora do mapa a prévia some');
+const indexHtml = read('index.html');
+assert.match(
+  indexHtml,
+  /build-marker[^>]*>\s*v0\.3\.2 · boneco em campo\s*</,
+  'marcador de build visível'
+);
+assert.match(css, /\.build-marker \{/, 'marcador de build estilizado');
 
 console.log('✓ Ordenação por valor e layout desktop/mobile OK');

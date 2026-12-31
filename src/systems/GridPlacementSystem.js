@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { TOWER_DEFS } from '../entities/Tower.js';
+import { Tower, TOWER_DEFS } from '../entities/Tower.js';
 
 /**
  * Sistema de prévia de posicionamento e seleção de torres via raycasting:
@@ -20,6 +20,7 @@ export class GridPlacementSystem {
     onPlaceHero = null,
     onEnemyPick = null,
     getEnemies = null,
+    getCosmetic = null,
   }) {
     this.canvas = canvas;
     this.scene = scene;
@@ -32,6 +33,7 @@ export class GridPlacementSystem {
     this.onPlaceHero = onPlaceHero;
     this.onEnemyPick = onEnemyPick;
     this.getEnemies = getEnemies;
+    this.getCosmetic = getCosmetic;
     this.colorblind = false;
 
     this.raycaster = new THREE.Raycaster();
@@ -46,6 +48,12 @@ export class GridPlacementSystem {
     this._pointerDownPos = { x: 0, y: 0 };
     this._activeTouchIds = new Set();
     this._touchGesture = false;
+    // Um único boneco 3D reutilizado por personagem/herói: é exatamente o
+    // mesmo Tower que entra em campo, sem fantasma DOM/CSS nem silhueta
+    // paralela para manter. O pool evita reconstruir o modelo a cada arraste.
+    this._previewPool = new Map();
+    this.previewTower = null;
+    this._previewKey = null;
 
     this._buildPreviewMesh();
     this._bindEvents();
@@ -82,27 +90,6 @@ export class GridPlacementSystem {
     this.padMesh.position.y = 0.06;
     this.previewGroup.add(this.padMesh);
 
-    // Silhueta ghost do personagem: corpo + cabeça + chapéu.
-    const ghostGeom = new THREE.CapsuleGeometry(0.34, 0.72, 4, 10);
-    this.ghostMat = new THREE.MeshBasicMaterial({
-      color: 0x3ddc64,
-      transparent: true,
-      opacity: 0.48,
-      depthWrite: false,
-    });
-    this.ghostMesh = new THREE.Mesh(ghostGeom, this.ghostMat);
-    this.ghostMesh.position.y = 0.72;
-    this.previewGroup.add(this.ghostMesh);
-    const ghostHead = new THREE.Mesh(new THREE.SphereGeometry(0.25, 10, 8), this.ghostMat);
-    ghostHead.position.y = 1.42;
-    this.previewGroup.add(ghostHead);
-    const ghostHat = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.44, 0.46, 0.07, 11),
-      this.ghostMat
-    );
-    ghostHat.position.y = 1.6;
-    this.previewGroup.add(ghostHat);
-
     // Anel de alcance
     const ringGeom = new THREE.RingGeometry(0.96, 1.0, 48);
     ringGeom.rotateX(-Math.PI / 2);
@@ -130,6 +117,59 @@ export class GridPlacementSystem {
     this.previewGroup.add(this.rangeFill);
   }
 
+  _syncPreviewCharacter() {
+    const typeId = this.activeHeroDef?.typeId || this.activeTowerType;
+    if (!typeId || !TOWER_DEFS[typeId]) {
+      this._detachPreviewCharacter();
+      return null;
+    }
+    const key = this.activeHeroDef ? `hero:${this.activeHeroDef.id}` : `tower:${typeId}`;
+    const cosmetic = this.getCosmetic?.() || null;
+    let preview = this._previewPool.get(key);
+    if (!preview) {
+      preview = new Tower({
+        typeId,
+        cell: { x: 0, z: 0 },
+        cosmetic,
+        heroDef: this.activeHeroDef || null,
+      });
+      preview.mesh.position.set(0, 0, 0);
+      preview._popAge = 1;
+      this._previewPool.set(key, preview);
+    } else if (
+      preview.cosmetic?.hatColor !== cosmetic?.hatColor ||
+      preview.cosmetic?.skinColor !== cosmetic?.skinColor
+    ) {
+      preview.cosmetic = cosmetic;
+      preview._rebuildVisual();
+      preview._popAge = 1;
+    }
+    if (this.previewTower !== preview) {
+      this._detachPreviewCharacter();
+      this.previewTower = preview;
+      this._previewKey = key;
+      this.previewGroup.add(preview.mesh);
+    }
+    preview.mesh.visible = true;
+    preview.setSelected(false);
+    return preview;
+  }
+
+  _detachPreviewCharacter() {
+    if (this.previewTower?.mesh.parent === this.previewGroup) {
+      this.previewGroup.remove(this.previewTower.mesh);
+    }
+    this.previewTower = null;
+    this._previewKey = null;
+  }
+
+  /** Anima só o boneco de prévia visível; nenhum custo quando não posiciona. */
+  updatePreview(dt) {
+    if (this.previewGroup.visible && this.previewTower) {
+      this.previewTower.updateVisual(dt);
+    }
+  }
+
   _placingDef() {
     return this.activeHeroDef
       ? TOWER_DEFS[this.activeHeroDef.typeId]
@@ -155,6 +195,9 @@ export class GridPlacementSystem {
     if (!TOWER_DEFS[typeId]) return;
     this.activeTowerType = typeId;
     this.activeHeroDef = null;
+    this.previewGroup.visible = false;
+    this.hoveredCell = null;
+    this._syncPreviewCharacter();
     this._updateRangeRingRadius();
     this.onSelectTower?.(null);
     this.eventBus.emit('placement:mode', { typeId });
@@ -164,6 +207,9 @@ export class GridPlacementSystem {
     if (!heroDef || !TOWER_DEFS[heroDef.typeId]) return;
     this.activeTowerType = null;
     this.activeHeroDef = heroDef;
+    this.previewGroup.visible = false;
+    this.hoveredCell = null;
+    this._syncPreviewCharacter();
     this._updateRangeRingRadius();
     this.onSelectTower?.(null);
     this.eventBus.emit('placement:mode', { typeId: heroDef.typeId, heroId: heroDef.id });
@@ -174,50 +220,28 @@ export class GridPlacementSystem {
     this.activeTowerType = null;
     this.activeHeroDef = null;
     this.previewGroup.visible = false;
+    this.hoveredCell = null;
+    this._detachPreviewCharacter();
     this.eventBus.emit('placement:mode', { typeId: null });
   }
 
-  /** Prévia durante arrastar da carta até o mapa (coordenadas de tela). */
+  /** Prévia 3D durante arrastar/clique, só enquanto o ponteiro está no mapa. */
   previewAtClient(clientX, clientY) {
+    const rect = this.canvas.getBoundingClientRect();
+    if (
+      clientX < rect.left ||
+      clientX > rect.right ||
+      clientY < rect.top ||
+      clientY > rect.bottom
+    ) {
+      this.previewGroup.visible = false;
+      this.hoveredCell = null;
+      return false;
+    }
     this._updatePointerNDC({ clientX, clientY });
     const hit = this._raycastGround();
     this._refreshPreviewAt(hit);
     return Boolean(this.hoveredCell && this._isValidPlacement(this.hoveredCell));
-  }
-
-  /**
-   * Prévia do arrastar o bonequinho: validade + diâmetro aproximado do
-   * alcance em pixels de tela, para o anel acompanhar o personagem.
-   * O anel 3D no mapa continua sendo a referência exata da célula.
-   */
-  dragPreviewAtClient(clientX, clientY) {
-    const valid = this.previewAtClient(clientX, clientY);
-    const def = this._placingDef();
-    if (!def) return { valid, rangeDiameter: 0 };
-    const heroRange = this.activeHeroDef
-      ? 1.16 * (this.activeHeroDef.statMultipliers?.range || 1)
-      : 1;
-    const range = def.baseStats.range * heroRange * this.rangeMultiplier;
-    const center = this.hoveredCell
-      ? new THREE.Vector3(this.hoveredCell.x, 0, this.hoveredCell.z)
-      : this._raycastGround();
-    if (!center) return { valid, rangeDiameter: 0 };
-    const rect = this.canvas.getBoundingClientRect();
-    const project = (point) => {
-      const projected = point.clone().project(this.camera);
-      return {
-        x: rect.left + ((projected.x + 1) / 2) * rect.width,
-        y: rect.top + ((1 - projected.y) / 2) * rect.height,
-      };
-    };
-    const a = project(center);
-    const b = project(center.clone().add(new THREE.Vector3(range, 0, 0)));
-    const radiusPx = Math.hypot(b.x - a.x, b.y - a.y);
-    const maxDiameter = Math.max(120, Math.min(window.innerWidth, window.innerHeight) * 0.92);
-    return {
-      valid,
-      rangeDiameter: Math.round(Math.min(Math.max(radiusPx * 2, 96), maxDiameter)),
-    };
   }
 
   /** Soltar do arraste: posiciona se válido; inválido cancela sem cobrar. */
@@ -280,7 +304,6 @@ export class GridPlacementSystem {
     const valid = this._isValidPlacement(cell);
     const color = this.colorblind ? (valid ? 0x1e88e5 : 0xfb8c00) : valid ? 0x3ddc64 : 0xe53935;
     this.padMat.color.setHex(color);
-    this.ghostMat.color.setHex(color);
     this.rangeMat.color.setHex(color);
     this.rangeFillMat.color.setHex(color);
   }
@@ -292,6 +315,11 @@ export class GridPlacementSystem {
         const hit = this._raycastGround();
         this._refreshPreviewAt(hit);
       }
+    };
+
+    this._onPointerLeave = () => {
+      this.previewGroup.visible = false;
+      this.hoveredCell = null;
     };
 
     this._onPointerDown = (e) => {
@@ -370,6 +398,7 @@ export class GridPlacementSystem {
     };
 
     this.canvas.addEventListener('pointermove', this._onPointerMove);
+    this.canvas.addEventListener('pointerleave', this._onPointerLeave);
     this.canvas.addEventListener('pointerdown', this._onPointerDown);
     this.canvas.addEventListener('pointerup', this._onPointerUp);
     this.canvas.addEventListener('pointercancel', this._onPointerUp);
@@ -377,9 +406,12 @@ export class GridPlacementSystem {
 
   dispose() {
     this.canvas.removeEventListener('pointermove', this._onPointerMove);
+    this.canvas.removeEventListener('pointerleave', this._onPointerLeave);
     this.canvas.removeEventListener('pointerdown', this._onPointerDown);
     this.canvas.removeEventListener('pointerup', this._onPointerUp);
     this.canvas.removeEventListener('pointercancel', this._onPointerUp);
+    this._detachPreviewCharacter();
+    this._previewPool.clear();
     this.scene.remove(this.previewGroup);
   }
 }
