@@ -966,19 +966,19 @@ export class Tower {
 
     // Paleta por arquétipo: gibão, chapéu e lenço bem distintos no mapa.
     const look = {
-      volante: { coat: 0xb06a28, hat: 0x8a4e18, scarf: ARCHETYPE_COLORS.volante, pants: 0x6e4a26 },
+      volante: { coat: 0x7a7a3a, hat: 0x1d2f5e, scarf: ARCHETYPE_COLORS.volante, pants: 0x6e4a26 },
       bacamarte: {
         coat: 0xa83c1e,
-        hat: 0x6e3418,
+        hat: 0x2a1c4e,
         scarf: ARCHETYPE_COLORS.bacamarte,
         pants: 0x4a3826,
       },
-      lacador: { coat: 0xc98a2e, hat: 0x8a5a1e, scarf: ARCHETYPE_COLORS.lacador, pants: 0x7d5c2e },
+      lacador: { coat: 0x8a8a3a, hat: 0x24365e, scarf: ARCHETYPE_COLORS.lacador, pants: 0x7d5c2e },
       canhao: { coat: 0x6a4a9e, hat: 0x4a3270, scarf: ARCHETYPE_COLORS.canhao, pants: 0x4e3870 },
-      luneta: { coat: 0x2e6ea8, hat: 0xe8cc8a, scarf: ARCHETYPE_COLORS.luneta, pants: 0x2e4e6e },
+      luneta: { coat: 0x2e6ea8, hat: 0x1d2f5e, scarf: ARCHETYPE_COLORS.luneta, pants: 0x2e4e6e },
       cisterna: {
         coat: 0xfff2d8,
-        hat: 0xe8cc8a,
+        hat: 0x5e3a1d,
         scarf: ARCHETYPE_COLORS.cisterna,
         pants: 0x8a7a5c,
       },
@@ -990,13 +990,13 @@ export class Tower {
       },
       sanfoneiro: {
         coat: 0xd6336c,
-        hat: 0xf2e2bc,
+        hat: 0x4e1d3a,
         scarf: ARCHETYPE_COLORS.sanfoneiro,
         pants: 0x5a4632,
       },
       curandeira: {
         coat: 0x3d9e4d,
-        hat: 0xf2e2bc,
+        hat: 0x1d4e2e,
         scarf: ARCHETYPE_COLORS.curandeira,
         pants: 0x6e5638,
       },
@@ -1011,7 +1011,7 @@ export class Tower {
     const scaleBoost = 1 + (tier - 1) * 0.05 + this.overchargeRank * 0.016;
     // Proporção fofa de desenho: corpo compacto e largo, cabeça grande,
     // leitura instantânea visto de cima em 3/4.
-    this._heroBaseScale = { x: scaleBoost * 1.14, y: scaleBoost * 0.92, z: scaleBoost * 1.14 };
+    this._heroBaseScale = { x: scaleBoost * 1.3, y: scaleBoost * 1.04, z: scaleBoost * 1.3 };
     hero.scale.set(this._heroBaseScale.x, this._heroBaseScale.y, this._heroBaseScale.z);
     this._popAge = 0; // pop elástico ao colocar/evoluir (issue #95)
     this.mesh.add(hero);
@@ -1143,7 +1143,7 @@ export class Tower {
     headGroup.position.y = shoulderY + 0.3;
     body.add(headGroup);
     this._headGroup = headGroup;
-    const head = M('char_head_v3', new THREE.SphereGeometry(0.35, 12, 10), 0xffffff, {
+    const head = M('char_head_v3', new THREE.SphereGeometry(0.38, 12, 10), 0xffffff, {
       thickness: 0.034,
       map: getFaceTexture(this.typeId === 'curandeira' ? 'volante' : this.typeId),
     });
@@ -1156,21 +1156,21 @@ export class Tower {
     this._hatGroup = hatGroup;
     const hatBrim = M(
       'char_hat_brim_v4',
-      new THREE.CylinderGeometry(0.4, 0.42, 0.06, 11),
+      new THREE.CylinderGeometry(0.44, 0.46, 0.07, 11),
       look.hat,
       { thickness: 0.03 }
     );
     hatGroup.add(hatBrim);
-    const hatTop = M('char_hat_top_v4', new THREE.ConeGeometry(0.27, 0.3, 9), look.hat, {
+    const hatTop = M('char_hat_top_v4', new THREE.ConeGeometry(0.3, 0.34, 9), look.hat, {
       thickness: 0.03,
     });
     hatTop.position.y = 0.16;
     hatGroup.add(hatTop);
     const hatBand = M(
       'char_hat_band_v4',
-      new THREE.CylinderGeometry(0.285, 0.3, 0.09, 11),
+      new THREE.CylinderGeometry(0.315, 0.33, 0.13, 11),
       look.scarf,
-      { thickness: 0.018, emissive: look.scarf, emissiveIntensity: 0.18 }
+      { thickness: 0.018, emissive: look.scarf, emissiveIntensity: 0.45 }
     );
     hatBand.position.y = 0.035;
     hatGroup.add(hatBand);
@@ -1190,6 +1190,7 @@ export class Tower {
     this._shoulderY = shoulderY;
     // Arma/acessório nasce à frente do corpo; as mãos vão até as pegadas.
     const weapon = new THREE.Group();
+    weapon.scale.setScalar(1.2);
     weapon.position.set(...this._rig.weaponOrigin);
     hero.add(weapon);
     this._weapon = weapon;
