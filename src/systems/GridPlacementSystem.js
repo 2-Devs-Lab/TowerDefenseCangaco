@@ -193,7 +193,7 @@ export class GridPlacementSystem {
   dragPreviewAtClient(clientX, clientY) {
     const valid = this.previewAtClient(clientX, clientY);
     const def = this._placingDef();
-    if (!def) return { valid, rangeDiameter: 0 };
+    if (!def) return { valid, rangeDiameter: 0, characterSize: 40 };
     const heroRange = this.activeHeroDef
       ? 1.16 * (this.activeHeroDef.statMultipliers?.range || 1)
       : 1;
@@ -201,7 +201,7 @@ export class GridPlacementSystem {
     const center = this.hoveredCell
       ? new THREE.Vector3(this.hoveredCell.x, 0, this.hoveredCell.z)
       : this._raycastGround();
-    if (!center) return { valid, rangeDiameter: 0 };
+    if (!center) return { valid, rangeDiameter: 0, characterSize: 40 };
     const rect = this.canvas.getBoundingClientRect();
     const project = (point) => {
       const projected = point.clone().project(this.camera);
@@ -214,9 +214,18 @@ export class GridPlacementSystem {
     const b = project(center.clone().add(new THREE.Vector3(range, 0, 0)));
     const radiusPx = Math.hypot(b.x - a.x, b.y - a.y);
     const maxDiameter = Math.max(120, Math.min(window.innerWidth, window.innerHeight) * 0.92);
+    // Tamanho do fantasma derivado da célula projetada: perto do boneco
+    // já colocado, nunca um personagem gigante cobrindo o mapa. O teto
+    // pequeno vale igual para os 10 personagens e para os heróis.
+    const cellEnd = project(
+      center.clone().add(new THREE.Vector3(this.mapBuilder.cellSize || 1.36, 0, 0))
+    );
+    const cellPx = Math.hypot(cellEnd.x - a.x, cellEnd.y - a.y);
+    const characterSize = Math.round(Math.min(Math.max(cellPx * 0.95, 32), 54));
     return {
       valid,
       rangeDiameter: Math.round(Math.min(Math.max(radiusPx * 2, 96), maxDiameter)),
+      characterSize,
     };
   }
 
