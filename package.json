@@ -1,6 +1,6 @@
 {
   "name": "lampiao-defense",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "private": true,
   "description": "Lampião Defense — Tower Defense 3D isométrico cel-shaded ambientado no sertão nordestino e no universo do cangaço",
   "type": "module",
@@ -17,7 +17,7 @@
     "test:balance": "node scripts/validate-balance.mjs && node scripts/test-balance-scenarios.mjs",
     "test:sim": "node scripts/test-simulation.mjs",
     "test:phase2": "node scripts/test-phase2.mjs",
-    "test": "npm run test:core && npm run test:balance && npm run test:sim && npm run test:phase2 && npm run test:security && npm run test:tutorial && npm run test:telemetry && npm run test:achievements && npm run test:ranking && npm run test:daily && npm run test:audio && npm run test:hud-menus && npm run test:personagens && npm run test:menu && npm run test:sem-limites && npm run test:coop && npm run test:visual && npm run test:personagens-arma-compra && npm run test:desbloqueio-abates && npm run test:bonecos-por-preco && npm run test:banner-video && npm run test:retencao-profundidade && npm run test:polimento-ranking && npm run test:expansao && npm run test:acampamento-botoes && npm run test:jogabilidade-herois && npm run test:ordenacao-mobile && npm run test:plataformas && npm run test:atualizacao && npm run test:aperfeicoamento",
+    "test": "npm run test:core && npm run test:balance && npm run test:sim && npm run test:phase2 && npm run test:security && npm run test:tutorial && npm run test:telemetry && npm run test:achievements && npm run test:ranking && npm run test:daily && npm run test:audio && npm run test:hud-menus && npm run test:personagens && npm run test:menu && npm run test:sem-limites && npm run test:coop && npm run test:visual && npm run test:personagens-arma-compra && npm run test:desbloqueio-abates && npm run test:bonecos-por-preco && npm run test:banner-video && npm run test:retencao-profundidade && npm run test:polimento-ranking && npm run test:expansao && npm run test:acampamento-botoes && npm run test:jogabilidade-herois && npm run test:ordenacao-mobile && npm run test:plataformas && npm run test:atualizacao && npm run test:aperfeicoamento && npm run test:visual-mockup",
     "test:security": "node scripts/test-security.mjs",
     "lint": "eslint .",
     "format": "prettier --write \"src/**/*.{js,css}\" \"server/**/*.mjs\" server.mjs \"scripts/**/*.mjs\" \"desktop/**/*.cjs\" index.html eslint.config.js vite.config.js",
@@ -57,7 +57,8 @@
     "desktop:publish:win": "npm run build && electron-builder --win --x64 --publish always",
     "desktop:publish:mac": "npm run build && electron-builder --mac --arm64 --publish always",
     "desktop:publish:linux": "npm run build && electron-builder --linux --x64 --publish always",
-    "test:aperfeicoamento": "node scripts/test-aperfeicoamento.mjs"
+    "test:aperfeicoamento": "node scripts/test-aperfeicoamento.mjs",
+    "test:visual-mockup": "node scripts/test-visual-mockup.mjs"
   },
   "dependencies": {
     "electron-updater": "^6.8.11",

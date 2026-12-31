@@ -42,7 +42,12 @@ export function getStoneMasonryTexture(baseHex = '#a69680') {
 
         // Variação tonal sutil por bloco de pedra
         const shade = ((r * 7 + c * 13) % 5) - 2;
-        ctx.fillStyle = shade > 0 ? 'rgba(255,245,220,0.12)' : shade < 0 ? 'rgba(30,18,12,0.14)' : 'rgba(0,0,0,0)';
+        ctx.fillStyle =
+          shade > 0
+            ? 'rgba(255,245,220,0.12)'
+            : shade < 0
+              ? 'rgba(30,18,12,0.14)'
+              : 'rgba(0,0,0,0)';
         ctx.fillRect(x + 3, y + 3, cw - 6, rh - 6);
 
         // Chanfro superior iluminado
@@ -165,7 +170,7 @@ export function getFaceTexture(variant = 'cabra') {
 
     // Centro do rosto voltado para +Z (em SphereGeometry padrão, u=0.25 -> x = 64)
     const cx = w * 0.25;
-    const cy = h * 0.54;
+    const cy = h * 0.52;
 
     // Bochechas quentes
     ctx.fillStyle = 'rgba(205, 86, 60, 0.25)';
@@ -182,14 +187,14 @@ export function getFaceTexture(variant = 'cabra') {
       ctx.strokeStyle = '#241610';
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.ellipse(ex, ey, 7.5, 8.5, 0, 0, Math.PI * 2);
+      ctx.ellipse(ex, ey, 9.5, 10.5, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
       // Pupila + brilho
       ctx.fillStyle = variant === 'chefe_regiao' ? '#a81818' : '#241610';
       ctx.beginPath();
-      ctx.arc(ex + side * 1, ey + 1, 4.2, 0, Math.PI * 2);
+      ctx.arc(ex + side * 1, ey + 1, 5.2, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.fillStyle = '#ffffff';
@@ -247,6 +252,103 @@ export function getFaceTexture(variant = 'cabra') {
         ctx.fill();
         ctx.stroke();
       }
+    }
+  });
+}
+
+/** Atlas procedural 256: rosto maior, gibão xadrez/couro e palha. */
+export function getCharacterAtlasTexture(variant = 'volante', coatHex = '#b06a28') {
+  return cachedTexture(`character_atlas_${variant}_${coatHex}`, 256, 256, (ctx, w, h) => {
+    // Quadrante superior: rosto (também usado via getFaceTexture ampliado).
+    ctx.fillStyle = coatHex;
+    ctx.fillRect(0, 0, w, h);
+    for (let x = 0; x < w; x += 32) {
+      ctx.fillStyle = x % 64 ? 'rgba(255,240,200,0.16)' : 'rgba(40,20,8,0.16)';
+      ctx.fillRect(x, 128, 16, 128);
+    }
+    for (let y = 128; y < h; y += 32) {
+      ctx.fillStyle = y % 64 ? 'rgba(255,240,200,0.12)' : 'rgba(40,20,8,0.14)';
+      ctx.fillRect(0, y, w, 14);
+    }
+    ctx.strokeStyle = 'rgba(36,17,5,0.65)';
+    ctx.lineWidth = 3;
+    ctx.setLineDash([8, 6]);
+    ctx.strokeRect(14, 142, w - 28, h - 156);
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#f7cf47';
+    for (const y of [164, 196, 228]) {
+      ctx.beginPath();
+      ctx.arc(w / 2, y, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    // Palha/couro no topo para chapéus que usam o atlas.
+    ctx.fillStyle = 'rgba(255,226,150,0.35)';
+    for (let x = -40; x < w + 40; x += 18) {
+      ctx.save();
+      ctx.translate(x, 0);
+      ctx.rotate(0.5);
+      ctx.fillRect(0, -30, 7, 180);
+      ctx.restore();
+    }
+  });
+}
+
+/** Textura repetível da estrada em geometria: sulcos, pedras e pegadas. */
+export function getRoadTexture(outer = '#e6d3a3', inner = '#faf0d2') {
+  return cachedTexture(`road_ribbon_${outer}_${inner}`, 256, 256, (ctx, w, h) => {
+    ctx.fillStyle = outer;
+    ctx.fillRect(0, 0, w, h);
+    const grad = ctx.createLinearGradient(0, 0, w, 0);
+    grad.addColorStop(0, 'rgba(120,82,40,0.28)');
+    grad.addColorStop(0.18, 'rgba(255,248,226,0.12)');
+    grad.addColorStop(0.5, inner);
+    grad.addColorStop(0.82, 'rgba(255,248,226,0.12)');
+    grad.addColorStop(1, 'rgba(120,82,40,0.3)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, w, h);
+    // Sulcos de roda ao longo do comprimento (eixo V da fita).
+    for (const x of [w * 0.27, w * 0.73]) {
+      ctx.strokeStyle = 'rgba(112,76,38,0.5)';
+      ctx.lineWidth = 13;
+      ctx.beginPath();
+      ctx.moveTo(x, -10);
+      ctx.bezierCurveTo(x - 7, h * 0.3, x + 7, h * 0.65, x, h + 10);
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(255,250,232,0.42)';
+      ctx.lineWidth = 4;
+      ctx.beginPath();
+      ctx.moveTo(x + 8, -10);
+      ctx.lineTo(x + 8, h + 10);
+      ctx.stroke();
+    }
+    // Lajes/pedras com contorno, determinísticas para repetir sem costura feia.
+    let seed = 17;
+    const rand = () => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed / 2147483648;
+    };
+    for (let i = 0; i < 42; i++) {
+      const x = 18 + rand() * (w - 36);
+      const y = rand() * h;
+      const rx = 9 + rand() * 17;
+      const ry = 6 + rand() * 10;
+      ctx.fillStyle = rand() > 0.5 ? 'rgba(196,178,140,0.62)' : 'rgba(255,248,226,0.66)';
+      ctx.strokeStyle = 'rgba(36,17,5,0.38)';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(x, y, rx, ry, rand() * 3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    // Pegadas alternadas no centro.
+    ctx.fillStyle = 'rgba(112,76,38,0.42)';
+    for (let i = 0; i < 6; i++) {
+      const x = w / 2 + (i % 2 ? 17 : -17);
+      const y = 18 + i * 42;
+      ctx.beginPath();
+      ctx.ellipse(x, y, 7, 12, i % 2 ? 0.18 : -0.18, 0, Math.PI * 2);
+      ctx.fill();
     }
   });
 }

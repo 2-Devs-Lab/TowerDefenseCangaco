@@ -37,10 +37,10 @@ export function getToonGradientMap() {
  */
 export function getToonMaterial(
   color,
-  { emissive = 0x000000, emissiveIntensity = 0, map = null } = {}
+  { emissive = 0x000000, emissiveIntensity = 0, map = null, vertexColors = false } = {}
 ) {
   const mapId = map ? map.uuid : 'none';
-  const key = `${color}_${emissive}_${emissiveIntensity}_${mapId}`;
+  const key = `${color}_${emissive}_${emissiveIntensity}_${mapId}_${vertexColors}`;
   if (_toonMatCache.has(key)) return _toonMatCache.get(key);
   const mat = new THREE.MeshToonMaterial({
     color,
@@ -48,7 +48,32 @@ export function getToonMaterial(
     gradientMap: getToonGradientMap(),
     emissive,
     emissiveIntensity,
+    vertexColors,
   });
+  // Shader toon leve do mockup: sombra tingida quente/fria, rim cartoon
+  // e AO falso pela altura local. Um único programa compartilhado.
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader =
+      'varying float vToonLocalY;\nvarying vec3 vToonViewNormal;\n' +
+      shader.vertexShader
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n vToonLocalY = position.y;')
+        .replace(
+          '#include <defaultnormal_vertex>',
+          '#include <defaultnormal_vertex>\n vToonViewNormal = normalize(transformedNormal);'
+        );
+    shader.fragmentShader =
+      'varying float vToonLocalY;\nvarying vec3 vToonViewNormal;\n' +
+      shader.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `float toonRim = pow(1.0 - abs(normalize(vToonViewNormal).z), 3.0);
+         float toonAo = mix(0.82, 1.0, smoothstep(-0.55, 0.75, vToonLocalY));
+         outgoingLight *= toonAo;
+         outgoingLight = mix(outgoingLight, outgoingLight * vec3(1.08, 0.94, 0.82), 0.35);
+         outgoingLight += vec3(1.0, 0.86, 0.58) * toonRim * 0.16;
+         #include <opaque_fragment>`
+      );
+  };
+  mat.customProgramCacheKey = () => 'lampiao-toon-mockup-v1';
   _toonMatCache.set(key, mat);
   return mat;
 }
@@ -154,7 +179,10 @@ export function createCartoonMesh(
   );
   mesh.castShadow = castShadow;
   mesh.receiveShadow = receiveShadow;
-  if (thickness > 0) {
+  if (!geometry.boundingSphere) geometry.computeBoundingSphere();
+  const silhouetteRadius = geometry.boundingSphere?.radius ?? 1;
+  // Contorno só na silhueta: balas, teclas e miudezas não ganham casca.
+  if (thickness > 0 && silhouetteRadius >= 0.16) {
     addToonOutline(mesh, { thickness, color: outlineColor });
   }
   return mesh;
@@ -267,4 +295,130 @@ export function createTowerAura(hexColor, radius = 1.45) {
   disc.position.y = 0.035;
   disc.renderOrder = 2;
   return disc;
+}
+
+function mergeGeometries(parts) {
+  const names = ['position', 'normal', 'uv', 'color'];
+  const merged = new THREE.BufferGeometry();
+  for (const name of names) {
+    const itemSize = parts[0].attributes[name]?.itemSize || (name === 'uv' ? 2 : 3);
+    const total = parts.reduce((sum, part) => sum + part.attributes.position.count, 0);
+    const array = new Float32Array(total * itemSize);
+    let offset = 0;
+    for (const part of parts) {
+      const attr = part.attributes[name];
+      if (attr) array.set(attr.array, offset);
+      else if (name === 'color')
+        array.fill(1, offset, offset + part.attributes.position.count * itemSize);
+      offset += part.attributes.position.count * itemSize;
+    }
+    merged.setAttribute(name, new THREE.BufferAttribute(array, itemSize));
+  }
+  merged.computeBoundingSphere();
+  return merged;
+}
+
+function _geometryForMerge(geometry, matrix) {
+  let geom = geometry.index ? geometry.toNonIndexed() : geometry.clone();
+  if (!geom.attributes.uv) {
+    const count = geom.attributes.position.count;
+    geom.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+  }
+  for (const name of Object.keys(geom.attributes)) {
+    if (!['position', 'normal', 'uv', 'color'].includes(name)) geom.deleteAttribute(name);
+  }
+  geom.applyMatrix4(matrix);
+  return geom;
+}
+
+/**
+ * Junta peças estáticas diretas de um grupo por material, incluindo o
+ * contorno de silhueta. Grupos animados e meshes marcados com
+ * userData.noMerge ficam intactos. Reduz draw calls sem mudar a pose.
+ */
+export function mergeStaticChildren(group, { recursive = false } = {}) {
+  if (!group?.children?.length) return 0;
+  if (recursive) {
+    for (const child of [...group.children]) {
+      if (child.isGroup && !child.userData?.noMerge) {
+        mergeStaticChildren(child, { recursive: true });
+      }
+    }
+  }
+  group.updateMatrixWorld(true);
+  const buckets = new Map();
+  const removable = [];
+  for (const child of [...group.children]) {
+    if (!child.isMesh || child.userData?.noMerge || child.material?.transparent) continue;
+    const outline = child.children.find((c) => c.isMesh && c.name.endsWith('_outline'));
+    if (child.children.some((c) => c !== outline)) continue;
+    const bakeColor = child.material.isMeshToonMaterial && !child.material.map;
+    const key = [
+      bakeColor ? 'vertex-color' : child.material.uuid,
+      outline?.material.uuid || 'none',
+      child.castShadow,
+      child.receiveShadow,
+    ].join('_');
+    if (!buckets.has(key)) buckets.set(key, { child, outline, parts: [], outlines: [], bakeColor });
+    const bucket = buckets.get(key);
+    child.updateMatrix();
+    const part = _geometryForMerge(child.geometry, child.matrix);
+    if (bakeColor) {
+      const count = part.attributes.position.count;
+      const colors = new Float32Array(count * 3);
+      const c = child.material.color.clone();
+      if (child.material.emissiveIntensity) {
+        c.add(child.material.emissive.clone().multiplyScalar(child.material.emissiveIntensity));
+      }
+      for (let i = 0; i < count; i++) colors.set([c.r, c.g, c.b], i * 3);
+      part.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    } else if (!part.attributes.color) {
+      const count = part.attributes.position.count;
+      const colors = new Float32Array(count * 3).fill(1);
+      part.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    }
+    bucket.parts.push(part);
+    if (outline) {
+      outline.updateMatrix();
+      const matrix = new THREE.Matrix4().multiplyMatrices(child.matrix, outline.matrix);
+      bucket.outlines.push(_geometryForMerge(outline.geometry, matrix));
+    }
+    removable.push(child);
+  }
+  let mergedCount = 0;
+  for (const child of removable) group.remove(child);
+  for (const bucket of buckets.values()) {
+    const geometry = bucket.parts.length === 1 ? bucket.parts[0] : mergeGeometries(bucket.parts);
+    if (!geometry) continue;
+    const mesh = new THREE.Mesh(
+      geometry,
+      bucket.bakeColor ? getToonMaterial(0xffffff, { vertexColors: true }) : bucket.child.material
+    );
+    mesh.name = 'merged_static';
+    mesh.castShadow = bucket.child.castShadow;
+    mesh.receiveShadow = bucket.child.receiveShadow;
+    group.add(mesh);
+    mergedCount += 1;
+    if (bucket.outlines.length) {
+      const outlineGeometry =
+        bucket.outlines.length === 1 ? bucket.outlines[0] : mergeGeometries(bucket.outlines);
+      if (outlineGeometry) {
+        const outline = new THREE.Mesh(outlineGeometry, bucket.outline.material);
+        outline.name = 'merged_static_outline';
+        outline.castShadow = false;
+        outline.receiveShadow = false;
+        group.add(outline);
+        mergedCount += 1;
+      }
+    }
+  }
+  return mergedCount;
+}
+
+export function countRenderMeshes(root) {
+  let count = 0;
+  root?.traverse?.((obj) => {
+    if ((obj.isMesh || obj.isSprite || obj.isInstancedMesh) && obj.visible !== false) count += 1;
+  });
+  return count;
 }

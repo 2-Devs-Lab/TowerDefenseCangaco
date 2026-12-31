@@ -15,9 +15,9 @@ export class VfxSystem {
     this._effects = [];
     this._pool = [];
 
-    this._sphereGeom = new THREE.SphereGeometry(0.32, 8, 6);
     this._ringGeom = new THREE.RingGeometry(0.65, 1.0, 20);
     this._ringGeom.rotateX(-Math.PI / 2);
+    this._spriteAtlas = this._buildSpriteAtlas();
   }
 
   /** Qualidade adaptativa: escala o teto de efeitos simultâneos. */
@@ -27,8 +27,82 @@ export class VfxSystem {
     this._trimOverflow();
   }
 
+  _buildSpriteAtlas() {
+    const canvas = document.createElement('canvas');
+    canvas.width = 256;
+    canvas.height = 256;
+    const ctx = canvas.getContext('2d');
+    ctx.clearRect(0, 0, 256, 256);
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeStyle = '#ffffff';
+    // Estrela (0,0)
+    ctx.save();
+    ctx.translate(64, 64);
+    ctx.beginPath();
+    for (let i = 0; i < 16; i++) {
+      const r = i % 2 ? 22 : 56;
+      const a = (i / 16) * Math.PI * 2;
+      ctx[i ? 'lineTo' : 'moveTo'](Math.cos(a) * r, Math.sin(a) * r);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+    // Nuvem (1,0)
+    for (const [x, y, r] of [
+      [168, 78, 34],
+      [198, 62, 42],
+      [228, 80, 30],
+      [198, 88, 38],
+    ]) {
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Faísca (0,1)
+    ctx.save();
+    ctx.translate(64, 192);
+    for (let i = 0; i < 8; i++) {
+      ctx.rotate(Math.PI / 4);
+      ctx.beginPath();
+      ctx.moveTo(0, -8);
+      ctx.lineTo(58, 0);
+      ctx.lineTo(0, 8);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+    // Anel/poeira (1,1)
+    ctx.lineWidth = 18;
+    ctx.beginPath();
+    ctx.arc(192, 192, 44, 0, Math.PI * 2);
+    ctx.stroke();
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  _acquireSprite(kind) {
+    let sprite = this._pool.find((item) => item.isSprite);
+    if (sprite) this._pool.splice(this._pool.indexOf(sprite), 1);
+    if (!sprite) {
+      const map = this._spriteAtlas.clone();
+      map.needsUpdate = true;
+      sprite = new THREE.Sprite(
+        new THREE.SpriteMaterial({ map, transparent: true, depthWrite: false })
+      );
+    }
+    const cells = { star: [0, 0.5], cloud: [0.5, 0.5], spark: [0, 0], ringSprite: [0.5, 0] };
+    const [ox, oy] = cells[kind] || cells.cloud;
+    sprite.material.map.repeat.set(0.5, 0.5);
+    sprite.material.map.offset.set(ox, oy);
+    sprite.material.rotation = Math.random() * Math.PI * 2;
+    sprite.visible = true;
+    return sprite;
+  }
+
   _acquire(geom) {
-    let mesh = this._pool.pop();
+    let mesh = this._pool.find((item) => item.isMesh);
+    if (mesh) this._pool.splice(this._pool.indexOf(mesh), 1);
     if (!mesh) {
       mesh = new THREE.Mesh(
         geom,
@@ -49,9 +123,9 @@ export class VfxSystem {
     else fx.mesh.material.dispose();
   }
 
-  _spawn(geom, { x, y, z, color, opacity, duration, startScale, endScale, rise, isRing }) {
+  _spawn(geom, { x, y, z, color, opacity, duration, startScale, endScale, rise, isRing, kind }) {
     this._trimOverflow();
-    const mesh = this._acquire(geom);
+    const mesh = kind ? this._acquireSprite(kind) : this._acquire(geom);
     mesh.material.color.set(color);
     mesh.material.opacity = opacity;
     mesh.position.set(x, y, z);
@@ -75,7 +149,7 @@ export class VfxSystem {
   }
 
   spawnExplosion(x, z, radius = 1.6, color = 0xff6229) {
-    this._spawn(this._sphereGeom, {
+    this._spawn(null, {
       x,
       y: 0.55,
       z,
@@ -85,10 +159,11 @@ export class VfxSystem {
       startScale: 0.5,
       endScale: radius * 1.4,
       rise: 0.5,
+      kind: 'star',
     });
     for (let i = 0; i < 3; i++) {
       const ang = (i / 3) * Math.PI * 2 + Math.random();
-      this._spawn(this._sphereGeom, {
+      this._spawn(null, {
         x: x + Math.cos(ang) * 0.45,
         y: 0.55 + i * 0.1,
         z: z + Math.sin(ang) * 0.45,
@@ -98,6 +173,7 @@ export class VfxSystem {
         startScale: 0.45,
         endScale: radius * 1.05,
         rise: 1.4,
+        kind: 'cloud',
       });
     }
     this.spawnRing(x, z, radius, color, 0.36);
@@ -119,7 +195,7 @@ export class VfxSystem {
   }
 
   spawnMuzzleFlash(x, y, z, color = 0xffe066, heavy = false) {
-    this._spawn(this._sphereGeom, {
+    this._spawn(null, {
       x,
       y,
       z,
@@ -129,8 +205,9 @@ export class VfxSystem {
       startScale: heavy ? 0.85 : 0.48,
       endScale: heavy ? 1.75 : 1.05,
       rise: 0.25,
+      kind: 'star',
     });
-    this._spawn(this._sphereGeom, {
+    this._spawn(null, {
       x,
       y: y + 0.05,
       z,
@@ -140,11 +217,12 @@ export class VfxSystem {
       startScale: heavy ? 0.45 : 0.26,
       endScale: heavy ? 1.55 : 0.85,
       rise: 1.15,
+      kind: 'cloud',
     });
   }
 
   spawnSmokeTrail(x, y, z, color = 0xd9cbb5) {
-    this._spawn(this._sphereGeom, {
+    this._spawn(null, {
       x,
       y,
       z,
@@ -154,11 +232,12 @@ export class VfxSystem {
       startScale: 0.22,
       endScale: 0.72,
       rise: 0.55,
+      kind: 'cloud',
     });
   }
 
   spawnHitSpark(x, y, z, color = 0xffe066, isCrit = false) {
-    this._spawn(this._sphereGeom, {
+    this._spawn(null, {
       x,
       y,
       z,
@@ -168,13 +247,14 @@ export class VfxSystem {
       startScale: isCrit ? 0.65 : 0.35,
       endScale: isCrit ? 1.65 : 0.9,
       rise: 0.6,
+      kind: 'spark',
     });
   }
 
   spawnDeathPuff(x, z, isBoss = false) {
     const count = isBoss ? 5 : 2;
     for (let i = 0; i < count; i++) {
-      this._spawn(this._sphereGeom, {
+      this._spawn(null, {
         x: x + (Math.random() - 0.5) * 0.5,
         y: 0.4,
         z: z + (Math.random() - 0.5) * 0.5,
@@ -184,9 +264,26 @@ export class VfxSystem {
         startScale: isBoss ? 0.7 : 0.4,
         endScale: isBoss ? 2.1 : 1.15,
         rise: isBoss ? 1.8 : 1.1,
+        kind: 'cloud',
       });
     }
     if (isBoss) this.spawnRing(x, z, 2.5, 0xffc107, 0.55);
+  }
+
+  spawnFootDust(x, z, isBoss = false) {
+    if (this.reducedMotion) return;
+    this._spawn(null, {
+      x: x + (Math.random() - 0.5) * 0.35,
+      y: 0.22,
+      z: z + (Math.random() - 0.5) * 0.35,
+      color: 0xe8d3a8,
+      opacity: isBoss ? 0.62 : 0.45,
+      duration: 0.42,
+      startScale: isBoss ? 0.55 : 0.38,
+      endScale: isBoss ? 1.25 : 0.85,
+      rise: 0.35,
+      kind: 'cloud',
+    });
   }
 
   update(dt) {
@@ -200,7 +297,7 @@ export class VfxSystem {
       if (fx.isRing) {
         fx.mesh.scale.set(scale, 1, scale);
       } else {
-        fx.mesh.scale.setScalar(scale);
+        fx.mesh.scale.set(scale, scale, 1);
         fx.mesh.position.y += fx.rise * dt;
       }
 
