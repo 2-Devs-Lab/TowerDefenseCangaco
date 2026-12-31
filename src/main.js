@@ -1,5 +1,12 @@
 import './ui/styles/cordel.css';
-import { AdaptiveQuality, EventBus, GameEngine, GameState, GAME_PHASE } from './core/index.js';
+import {
+  AdaptiveQuality,
+  EventBus,
+  GameEngine,
+  GameState,
+  GAME_PHASE,
+  initialQualityLevel,
+} from './core/index.js';
 import { SceneManager, IsometricCamera, MapBuilder, DustParticles } from './scene/index.js';
 import { generateLevelConfig, generateWavesForLevel } from './campaign/index.js';
 import { Tower, TOWER_LIST } from './entities/index.js';
@@ -87,6 +94,7 @@ class VolanteDoSertaoApp {
 
     this.gameState.setAutoCall(this.saveManager.data.settings.autoCall);
     this.gameState.setSpeed(this.saveManager.data.settings.defaultSpeed || 1);
+    this.soundManager.setGameSpeed(this.gameState.speed);
 
     this.sceneManager = new SceneManager(this.canvas);
     this.isoCamera = new IsometricCamera(this.canvas);
@@ -599,7 +607,15 @@ class VolanteDoSertaoApp {
 
     // Qualidade adaptativa (issue #95): FPS real sobe/desce o degrau
     // (resolução, sombras, efeitos, poeira) com histerese, alvo 60fps.
-    this.adaptiveQuality = new AdaptiveQuality();
+    this.adaptiveQuality = new AdaptiveQuality({
+      start: initialQualityLevel({
+        coarsePointer: window.matchMedia?.('(pointer: coarse)').matches,
+        viewportWidth: window.innerWidth,
+        hardwareConcurrency: navigator.hardwareConcurrency,
+        deviceMemory: navigator.deviceMemory,
+      }),
+      downSamples: 2,
+    });
     this._applySettings(this.saveManager.data.settings);
     this._applyQuality(this.adaptiveQuality.preset);
     this.eventBus.on('engine:fps', ({ fps }) => {
@@ -644,6 +660,9 @@ class VolanteDoSertaoApp {
       if (this.coop && this.coopClient.eventSource?.readyState === EventSource.CLOSED) {
         this.coopClient.resync();
       }
+    });
+    window.addEventListener('online', () => {
+      if (this.coop) this.coopClient.resync();
     });
 
     const initialLevel = Math.min(
@@ -1682,6 +1701,7 @@ class VolanteDoSertaoApp {
     // pelo servidor e o snapshot aplica em todos. Estes handlers são a
     // rede de segurança para mudanças locais fora dos botões.
     this.eventBus.on('state:speed', ({ speed }) => {
+      this.soundManager.setGameSpeed(speed);
       if (!this.coop || this._coopApplyingRemote) return;
       if (this.coop.room && this.coop.room.speed !== speed) {
         this._coopAct({ type: 'set_speed', speed });
@@ -1917,14 +1937,18 @@ class VolanteDoSertaoApp {
         this.hud.showToast('👥 Partida coop iniciada! Preparem a defesa.');
         break;
       case 'pause_changed':
-        this.hud.showToast(
-          event.paused
-            ? `⏸️ ${event.username} pausou para todos.`
-            : `▶️ ${event.username} retomou a partida.`
-        );
+        if (event.changed !== false) {
+          this.hud.showToast(
+            event.paused
+              ? `⏸️ ${event.username} pausou para todos.`
+              : `▶️ ${event.username} retomou a partida.`
+          );
+        }
         break;
       case 'speed_changed':
-        this.hud.showToast(`⏩ ${event.username} mudou a velocidade para ${event.speed}x.`);
+        if (event.changed !== false) {
+          this.hud.showToast(`⏩ ${event.username} mudou a velocidade para ${event.speed}x.`);
+        }
         break;
       case 'wave_started':
         if (this.waveSystem.currentWaveIndex < event.wave - 1) {
