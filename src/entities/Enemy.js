@@ -7,6 +7,7 @@ import {
 import { getFaceTexture, getLeatherTexture } from '../scene/ProceduralTextures.js';
 import { ENEMY_COLORS, PALETTE, STATE_COLORS } from '../scene/Palette.js';
 import { bossPhaseForHp, bossProfile } from '../core/Expansion.js';
+import { popScale, prefersReducedMotion } from '../utils/Juice.js';
 
 let _nextEnemyId = 1;
 const _geomCache = new Map();
@@ -490,6 +491,9 @@ export class Enemy {
 
     this._bodyGroup = body;
     this._scaleBase = s;
+    // Escala cartoon larga/compacta precisa sobreviver ao squash de dano:
+    // guardar os três eixos evita o mob “emagrecer” no primeiro update.
+    this._bodyBaseScale = { x: s * 1.14, y: s * 0.94, z: s * 1.14 };
     return root;
   }
 
@@ -856,6 +860,7 @@ export class Enemy {
 
     this._bodyGroup = body;
     this._scaleBase = 1;
+    this._bodyBaseScale = { x: 1, y: 1, z: 1 };
     return root;
   }
 
@@ -1158,19 +1163,29 @@ export class Enemy {
     }
 
     if (this._bodyGroup) {
+      const reduced = prefersReducedMotion();
+      const pop = reduced ? 1 : popScale(this._animTime, 0.28, 0.13);
+      const base = this._bodyBaseScale || {
+        x: this._scaleBase,
+        y: this._scaleBase,
+        z: this._scaleBase,
+      };
       this._bodyGroup.position.y = Math.abs(stride) * 0.09 * this._scaleBase;
       this._bodyGroup.rotation.z = stride * 0.065;
+      // Inclina para a marcha (mais nos corredores) sem esconder a arma.
+      this._bodyGroup.rotation.x =
+        this.stunTimer > 0 || reduced ? 0 : Math.min(0.14, 0.045 + speedRatio * 0.035);
 
       if (this._hitFlashTimer > 0) {
         this._hitFlashTimer = Math.max(0, this._hitFlashTimer - dt);
         const squash = 1 + (this._hitFlashTimer / 0.11) * 0.15;
         this._bodyGroup.scale.set(
-          this._scaleBase * squash,
-          this._scaleBase / squash,
-          this._scaleBase * squash
+          base.x * squash * pop,
+          (base.y / squash) * pop,
+          base.z * squash * pop
         );
       } else {
-        this._bodyGroup.scale.setScalar(this._scaleBase);
+        this._bodyGroup.scale.set(base.x * pop, base.y * pop, base.z * pop);
       }
     }
 
