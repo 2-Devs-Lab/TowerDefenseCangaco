@@ -100,7 +100,7 @@ export class MapBuilder {
     }
 
     // 5. Decoração do Sertão (cânions na borda, mandacarus, xique-xiques, cercas, pedras)
-    this._populateDecor(biome, mapSize, prng, modifier);
+    this._populateDecor(biome, mapSize, prng, modifier, Boolean(levelConfig.coopCode));
 
     return {
       curves: this.curves,
@@ -224,7 +224,7 @@ export class MapBuilder {
     // Caminho de pedra desenhado: borda grossa em nanquim, pedra clara
     // larga e miolo luminoso. A largura escala com o tamanho do mapa
     // para o coop maior não afinar a trilha (o canvas é sempre 1024²).
-    const roadScale = mapSize / 22;
+    const roadScale = 22 / mapSize; // largura da estrada constante em mundo, também no coop maior
     strokeAllRoutes('rgba(36, 17, 5, 0.25)', 126 * roadScale);
     strokeAllRoutes('#241105', 114 * roadScale);
     strokeAllRoutes(biome.roadOuter, 100 * roadScale);
@@ -285,14 +285,14 @@ export class MapBuilder {
 
       if (zone.type === 'mud') {
         ctx.strokeStyle = 'rgba(104, 68, 36, 0.72)';
-        ctx.lineWidth = 64;
+        ctx.lineWidth = 64 * roadScale;
         ctx.stroke();
         ctx.strokeStyle = 'rgba(78, 48, 24, 0.55)';
-        ctx.lineWidth = 42;
+        ctx.lineWidth = 42 * roadScale;
         ctx.stroke();
       } else {
         ctx.strokeStyle = 'rgba(138, 134, 122, 0.65)';
-        ctx.lineWidth = 60;
+        ctx.lineWidth = 60 * roadScale;
         ctx.stroke();
         for (const sp of subPts) {
           for (let k = 0; k < 3; k++) {
@@ -400,7 +400,7 @@ export class MapBuilder {
     });
   }
 
-  _populateDecor(biome, mapSize, prng) {
+  _populateDecor(biome, mapSize, prng, modifier, isCoop = false) {
     const isFortress = biome.propStyle === 'fortaleza';
     const half = mapSize / 2 - 0.9;
 
@@ -474,10 +474,9 @@ export class MapBuilder {
       }
     }
 
-    const decorCount = Math.min(
-      this.mapSize > 22 ? 12 : 7,
-      Math.floor(interiorCandidates.length * 0.35)
-    );
+    const decorCount = isCoop
+      ? 0
+      : Math.min(this.mapSize > 22 ? 12 : 7, Math.floor(interiorCandidates.length * 0.35));
     const chosen = prng.shuffle(interiorCandidates).slice(0, decorCount);
     for (const cell of chosen) {
       cell.buildable = false;
