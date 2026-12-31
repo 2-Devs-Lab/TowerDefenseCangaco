@@ -143,55 +143,6 @@ export class MapBuilder {
       ctx.fill();
     }
 
-    // Rachaduras discretas do solo seco (só um tempero, não textura).
-    ctx.strokeStyle = biome.crackColor;
-    ctx.lineWidth = 2;
-    for (let i = 0; i < 9; i++) {
-      let x = prng.range(36, 988);
-      let y = prng.range(36, 988);
-      ctx.beginPath();
-      ctx.moveTo(x, y);
-      for (let s = 0; s < 3; s++) {
-        x += prng.range(-24, 24);
-        y += prng.range(-24, 24);
-        ctx.lineTo(x, y);
-      }
-      ctx.stroke();
-    }
-
-    // Rio seco cortando o tabuleiro (issue #84): leito claro rachado com
-    // pedras nas margens, pintado sob a trilha para dar profundidade.
-    ctx.save();
-    ctx.translate(512, 512);
-    ctx.rotate(-0.62);
-    const riverGrad = ctx.createLinearGradient(0, -95, 0, 95);
-    riverGrad.addColorStop(0, 'rgba(214,190,150,0)');
-    riverGrad.addColorStop(0.25, 'rgba(226,204,164,0.85)');
-    riverGrad.addColorStop(0.5, 'rgba(240,222,182,0.95)');
-    riverGrad.addColorStop(0.75, 'rgba(226,204,164,0.85)');
-    riverGrad.addColorStop(1, 'rgba(214,190,150,0)');
-    ctx.fillStyle = riverGrad;
-    ctx.fillRect(-760, -95, 1520, 190);
-    ctx.strokeStyle = 'rgba(140,110,74,0.5)';
-    ctx.lineWidth = 2;
-    for (let i = 0; i < 12; i++) {
-      const rx = prng.range(-720, 720);
-      const ry = prng.range(-70, 70);
-      ctx.beginPath();
-      ctx.moveTo(rx, ry);
-      ctx.lineTo(rx + prng.range(-46, 46), ry + prng.range(-14, 14));
-      ctx.stroke();
-    }
-    for (let i = 0; i < 34; i++) {
-      const rx = prng.range(-740, 740);
-      const ry = prng.chance(0.5) ? prng.range(-108, -78) : prng.range(78, 108);
-      ctx.fillStyle = prng.chance(0.5) ? 'rgba(120,104,88,0.8)' : 'rgba(168,150,128,0.8)';
-      ctx.beginPath();
-      ctx.ellipse(rx, ry, prng.range(3, 8), prng.range(2, 5), prng.range(0, 3), 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-
     // Flores do sertão e tufos pintados, maiores e mais raros (desenho).
     for (let i = 0; i < 42; i++) {
       const fx = prng.range(24, 1000);
@@ -275,12 +226,15 @@ export class MapBuilder {
   }
 
   _buildRoadRibbons(biome, curves, terrainZones, prng) {
-    const inkMat = new THREE.MeshBasicMaterial({ color: 0x241105 });
-    const roadMat = new THREE.MeshLambertMaterial({
+    const inkMat = new THREE.MeshBasicMaterial({ color: 0x241105, side: THREE.DoubleSide });
+    // MeshBasic + DoubleSide: a fita é desenho plano; luz/normais e o
+    // sentido do triângulo nunca podem apagar ou esfumaçar a estrada.
+    const roadMat = new THREE.MeshBasicMaterial({
       map: getRoadTexture(biome.roadOuter, biome.roadInner),
+      side: THREE.DoubleSide,
       polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
     });
     this._disposables.push(inkMat, roadMat);
     const stoneMatrices = [];
@@ -352,7 +306,8 @@ export class MapBuilder {
       const mat = new THREE.MeshBasicMaterial({
         color: zone.type === 'mud' ? 0x6b4423 : 0x8a867a,
         transparent: true,
-        opacity: zone.type === 'mud' ? 0.58 : 0.5,
+        opacity: zone.type === 'mud' ? 0.72 : 0.62,
+        side: THREE.DoubleSide,
         depthWrite: false,
       });
       const mesh = new THREE.Mesh(geom, mat);

@@ -113,7 +113,12 @@ for (const token of [
 }
 const toon = read('src/scene/ToonMaterials.js');
 assert.ok(toon.includes('mergeStaticChildren') && toon.includes('toonRim'), 'merge + shader toon');
-assert.ok(read('index.html').includes('v0.3.4 · visual do mockup'), 'marcador novo');
+assert.ok(read('index.html').includes('v0.3.5 · estrada definida'), 'marcador novo');
+assert.ok((mapBuilder.match(/THREE\.DoubleSide/g) || []).length >= 3, 'estrada nunca some por face');
+assert.ok(!mapBuilder.includes('Rio seco cortando') && !mapBuilder.includes('Rachaduras discretas'), 'sem faixa esfumaçada nem riscos pretos');
+const roadTex = read('src/scene/ProceduralTextures.js');
+assert.ok(roadTex.includes("grad.addColorStop(0, '#3a2110')"), 'borda escura grossa na textura');
+assert.ok(read('src/ui/styles/cordel.css').includes('v0.3.5: HUD/cartas sempre dentro da viewport'), 'HUD contido');
 console.log(
   `test-visual-mockup: estrada fora da base, bonecos/mobs legíveis, VFX sprites OK (torres ${towerMeshes} meshes/10, mobs ${enemyMeshes} meshes/9)`
 );
