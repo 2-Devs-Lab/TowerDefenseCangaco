@@ -6,12 +6,22 @@
  */
 import { apiUrl } from '../platform/Platform.js';
 
+/** Snapshot/evento velho não pode desfazer pausa, torre ou onda nova. */
+export function shouldAcceptCoopSeq(lastSeq, seq) {
+  if (!Number.isFinite(seq)) return true;
+  return seq > (Number(lastSeq) || 0);
+}
+
 export class CoopClient {
   constructor({ onEvent, onSnapshot } = {}) {
     this.onEvent = onEvent;
     this.onSnapshot = onSnapshot;
     this.code = null;
     this.eventSource = null;
+    this.lastSeq = 0;
+    this._reconnectTimer = null;
+    this._reconnectAttempts = 0;
+    this._intentionalDisconnect = false;
   }
 
   async _request(path, options = {}) {
@@ -67,8 +77,14 @@ export class CoopClient {
   }
 
   connect(code = this.code) {
-    this.disconnect();
+    const previousCode = this.code;
+    this._closeEventSource();
     if (!code || typeof EventSource === 'undefined') return false;
+    if (previousCode !== code) {
+      this.lastSeq = 0;
+      this._reconnectAttempts = 0;
+    }
+    this._intentionalDisconnect = false;
     this.code = code;
     this.eventSource = new EventSource(
       apiUrl(`/api/coop/rooms/${encodeURIComponent(code)}/events`),
@@ -83,10 +99,38 @@ export class CoopClient {
       } catch {
         return;
       }
+      if (!shouldAcceptCoopSeq(this.lastSeq, event.seq)) return;
+      if (Number.isFinite(event.seq)) this.lastSeq = event.seq;
+      this._reconnectAttempts = 0;
       if (event.type === 'snapshot') this.onSnapshot?.(event.room);
       else this.onEvent?.(event);
     });
+    this.eventSource.onerror = () => {
+      // EventSource tenta sozinho; se fechar de vez, backoff próprio
+      // evita ficar fora da sala até o jogador trocar de aba.
+      if (this._intentionalDisconnect || this.eventSource?.readyState !== EventSource.CLOSED) {
+        return;
+      }
+      this._scheduleReconnect();
+    };
     return true;
+  }
+
+  _scheduleReconnect() {
+    if (!this.code || this._reconnectTimer) return;
+    const delay = Math.min(15000, 750 * 2 ** this._reconnectAttempts);
+    this._reconnectAttempts += 1;
+    this._reconnectTimer = setTimeout(() => {
+      this._reconnectTimer = null;
+      if (!this._intentionalDisconnect && this.code) this.connect(this.code);
+    }, delay);
+  }
+
+  _closeEventSource() {
+    if (this._reconnectTimer) clearTimeout(this._reconnectTimer);
+    this._reconnectTimer = null;
+    this.eventSource?.close();
+    this.eventSource = null;
   }
 
   /**
@@ -101,8 +145,10 @@ export class CoopClient {
   }
 
   disconnect() {
-    this.eventSource?.close();
-    this.eventSource = null;
+    this._intentionalDisconnect = true;
+    this._closeEventSource();
     this.code = null;
+    this.lastSeq = 0;
+    this._reconnectAttempts = 0;
   }
 }
