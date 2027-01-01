@@ -35,51 +35,23 @@ export function createMandacaru(biome, prng) {
   trunk.position.y = 0.75;
   g.add(trunk);
 
-  // Costelas verticais claras: leitura de cacto desenhado.
-  for (let i = 0; i < 6; i++) {
-    const a = (i / 6) * Math.PI * 2;
-    const rib = createCartoonMesh(
-      cachedGeom('mandacaru_rib', () => new THREE.CapsuleGeometry(0.035, 1.0, 3, 5)),
-      lightColor,
-      { thickness: 0 }
-    );
-    rib.position.set(Math.cos(a) * 0.225, 0.75, Math.sin(a) * 0.225);
-    g.add(rib);
-  }
-
   const armL = createCartoonMesh(
     cachedGeom('mandacaru_arm_l', () => new THREE.CapsuleGeometry(0.15, 0.5, 4, 7)),
     lightColor,
     { thickness: 0.042 }
   );
-  armL.position.set(-0.42, 1.02, 0);
-  armL.rotation.z = 0.18;
+  armL.position.set(-0.36, 0.88, 0);
+  armL.rotation.z = 0.48;
   g.add(armL);
-  const elbowL = createCartoonMesh(
-    cachedGeom('mandacaru_elbow', () => new THREE.CapsuleGeometry(0.13, 0.3, 4, 7)),
-    color,
-    { thickness: 0.04 }
-  );
-  elbowL.position.set(-0.33, 0.78, 0);
-  elbowL.rotation.z = Math.PI / 2.4;
-  g.add(elbowL);
 
   const armR = createCartoonMesh(
     cachedGeom('mandacaru_arm_r', () => new THREE.CapsuleGeometry(0.14, 0.44, 4, 7)),
     lightColor,
     { thickness: 0.042 }
   );
-  armR.position.set(0.4, 1.18, 0.04);
-  armR.rotation.z = -0.15;
+  armR.position.set(0.34, 1.05, 0.04);
+  armR.rotation.z = -0.52;
   g.add(armR);
-  const elbowR = createCartoonMesh(
-    cachedGeom('mandacaru_elbow', () => new THREE.CapsuleGeometry(0.13, 0.3, 4, 7)),
-    color,
-    { thickness: 0.04 }
-  );
-  elbowR.position.set(0.31, 0.94, 0.03);
-  elbowR.rotation.z = -Math.PI / 2.4;
-  g.add(elbowR);
 
   // Florzinha de mandacaru ocasional
   if (!prng || prng.chance(0.45)) {
@@ -180,26 +152,6 @@ export function createRockCluster(biome, prng) {
     rock.rotation.set(prng.range(0, 0.6), prng.range(0, Math.PI * 2), 0);
     g.add(rock);
   }
-  const topRock = createCartoonMesh(
-    cachedGeom('rock_poly', () => new THREE.DodecahedronGeometry(0.38, 0)),
-    new THREE.Color(colors[0]).offsetHSL(0, -0.02, 0.1).getHex(),
-    { thickness: 0.04 }
-  );
-  topRock.scale.set(0.85, 0.5, 0.75);
-  topRock.position.set(0.08, 0.42, -0.05);
-  topRock.rotation.y = prng.range(0, Math.PI * 2);
-  g.add(topRock);
-  for (let i = 0; i < 3; i++) {
-    const pebble = createCartoonMesh(
-      cachedGeom('rock_pebble', () => new THREE.DodecahedronGeometry(0.14, 0)),
-      colors[(i + 1) % colors.length],
-      { thickness: 0.03 }
-    );
-    const a = prng.range(0, Math.PI * 2);
-    pebble.position.set(Math.cos(a) * 0.62, 0.07, Math.sin(a) * 0.48);
-    pebble.scale.set(1.25, 0.6, 1);
-    g.add(pebble);
-  }
   mergeStaticChildren(g, { recursive: true });
   return g;
 }
@@ -245,23 +197,6 @@ export function createCanyonMesa(biome, prng, isFortress = false) {
   });
   cap.position.y = h + 0.1;
   g.add(cap);
-
-  // Estratos de arenito: faixas claras/escuras ao redor da mesa.
-  const strataColors = [
-    new THREE.Color(baseColor).offsetHSL(0, 0.02, 0.12).getHex(),
-    new THREE.Color(baseColor).offsetHSL(0, 0.03, -0.09).getHex(),
-  ];
-  for (let i = 0; i < 3; i++) {
-    const t = 0.28 + i * 0.24;
-    const rr = r * (1 - t * 0.32) + 0.015;
-    const band = createCartoonMesh(
-      new THREE.CylinderGeometry(rr * 0.97, rr, 0.13, 7),
-      strataColors[i % 2],
-      { thickness: 0 }
-    );
-    band.position.y = h * t;
-    g.add(band);
-  }
   mergeStaticChildren(g, { recursive: true });
   return g;
 }
@@ -383,61 +318,6 @@ export function createVillageAndWell() {
   );
   win.position.set(-0.42, 0.62, 0.63);
   house.add(win);
-
-  const win2 = createCartoonMesh(
-    cachedGeom('village_win', () => new THREE.BoxGeometry(0.28, 0.26, 0.08)),
-    0xffe082,
-    { thickness: 0.02, emissive: 0xffb74d, emissiveIntensity: 0.45 }
-  );
-  win2.position.set(0.44, 0.62, 0.63);
-  house.add(win2);
-
-  // Moldura da porta + degrau de pedra.
-  const step = createCartoonMesh(
-    cachedGeom('village_step', () => new THREE.BoxGeometry(0.55, 0.12, 0.34)),
-    0xb8a888,
-    { thickness: 0.03 }
-  );
-  step.position.set(0, 0.06, 0.78);
-  house.add(step);
-
-  // Chaminé com fumaça parada de desenho (esferas claras).
-  const chimney = createCartoonMesh(
-    cachedGeom('village_chimney', () => new THREE.BoxGeometry(0.24, 0.55, 0.24)),
-    0xa85f3a,
-    { thickness: 0.035 }
-  );
-  chimney.position.set(0.48, 1.55, -0.3);
-  house.add(chimney);
-  for (let i = 0; i < 3; i++) {
-    const puff = createCartoonMesh(
-      cachedGeom('village_smoke', () => new THREE.SphereGeometry(0.16, 7, 6)),
-      0xffffff,
-      { thickness: 0.02 }
-    );
-    puff.position.set(0.52 + i * 0.14, 1.95 + i * 0.22, -0.3);
-    puff.scale.setScalar(1 + i * 0.35);
-    house.add(puff);
-  }
-
-  // Arbustos floridos encostados na casa.
-  for (const bx of [-0.85, 0.88]) {
-    const bush = createCartoonMesh(
-      cachedGeom('village_bush', () => new THREE.DodecahedronGeometry(0.3, 0)),
-      0x3fae4a,
-      { thickness: 0.04 }
-    );
-    bush.position.set(bx, 0.22, 0.55);
-    bush.scale.set(1.15, 0.8, 1);
-    house.add(bush);
-    const bloom = createCartoonMesh(
-      cachedGeom('village_bloom', () => new THREE.SphereGeometry(0.09, 6, 5)),
-      0xef6fa5,
-      { thickness: 0.02 }
-    );
-    bloom.position.set(bx + 0.12, 0.44, 0.72);
-    house.add(bloom);
-  }
 
   // Poço Artesiano em destaque na frente da vila
   const well = new THREE.Group();

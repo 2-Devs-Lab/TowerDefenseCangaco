@@ -171,7 +171,7 @@ assert.match(placement, /clientX < rect\.left/, 'fora do mapa a prévia some');
 const indexHtml = read('index.html');
 assert.match(
   indexHtml,
-  /build-marker[^>]*>\s*v0\.3\.23 · inimigos diferentes\s*</,
+  /build-marker[^>]*>\s*v0\.3\.5 · estrada definida\s*</,
   'marcador de build visível'
 );
 assert.match(css, /\.build-marker \{/, 'marcador de build estilizado');
