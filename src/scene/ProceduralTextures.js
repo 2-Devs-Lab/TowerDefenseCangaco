@@ -294,63 +294,81 @@ export function getCharacterAtlasTexture(variant = 'volante', coatHex = '#b06a28
   });
 }
 
-/** Textura repetível da estrada em geometria: sulcos, pedras e pegadas. */
+/** Estrada de lajes grandes de pedra, qualidade desenho (referência
+ * Bloons TD sem copiar arte): pedras largas arredondadas com rejunte
+ * escuro, luz no topo de cada laje e sombra embaixo. A textura repete
+ * ao longo da fita (v) sem emenda visível e as bordas laterais são
+ * escuras para casar com a fita de nanquim. */
 export function getRoadTexture(outer = '#e6d3a3', inner = '#faf0d2') {
-  return cachedTexture(`road_ribbon_v2_${outer}_${inner}`, 256, 256, (ctx, w, h) => {
-    ctx.fillStyle = outer;
-    ctx.fillRect(0, 0, w, h);
-    const grad = ctx.createLinearGradient(0, 0, w, 0);
-    grad.addColorStop(0, '#3a2110');
-    grad.addColorStop(0.055, '#3a2110');
-    grad.addColorStop(0.1, outer);
-    grad.addColorStop(0.5, inner);
-    grad.addColorStop(0.9, outer);
-    grad.addColorStop(0.945, '#3a2110');
-    grad.addColorStop(1, '#3a2110');
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, w, h);
-    // Sulcos de roda ao longo do comprimento (eixo V da fita).
-    for (const x of [w * 0.27, w * 0.73]) {
-      ctx.strokeStyle = 'rgba(91,58,28,0.78)';
-      ctx.lineWidth = 17;
-      ctx.beginPath();
-      ctx.moveTo(x, -10);
-      ctx.bezierCurveTo(x - 7, h * 0.3, x + 7, h * 0.65, x, h + 10);
-      ctx.stroke();
-      ctx.strokeStyle = 'rgba(255,250,232,0.75)';
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.moveTo(x + 8, -10);
-      ctx.lineTo(x + 8, h + 10);
-      ctx.stroke();
-    }
-    // Lajes/pedras com contorno, determinísticas para repetir sem costura feia.
-    let seed = 17;
+  void outer;
+  void inner;
+  return cachedTexture('road_flagstones_v4', 512, 512, (ctx, w, h) => {
+    let seed = 1234567;
     const rand = () => {
       seed = (seed * 1103515245 + 12345) % 2147483648;
       return seed / 2147483648;
     };
-    for (let i = 0; i < 54; i++) {
-      const x = 18 + rand() * (w - 36);
-      const y = rand() * h;
-      const rx = 12 + rand() * 20;
-      const ry = 8 + rand() * 12;
-      ctx.fillStyle = rand() > 0.5 ? 'rgba(205,184,142,0.92)' : 'rgba(255,248,226,0.95)';
-      ctx.strokeStyle = 'rgba(58,33,16,0.82)';
-      ctx.lineWidth = 4;
+    // Rejunte: terra escura entre as lajes.
+    ctx.fillStyle = '#4a3826';
+    ctx.fillRect(0, 0, w, h);
+
+    const tones = ['#c9c2b2', '#bab09a', '#d3cab8', '#aca088', '#bfb49c'];
+    const rows = 3;
+    const rowH = h / rows;
+    const drawStone = (x, y, sw, sh, tone) => {
+      const r = Math.min(34, sh * 0.32);
+      const inset = 7;
+      // Corpo da laje com contorno em nanquim.
       ctx.beginPath();
-      ctx.ellipse(x, y, rx, ry, rand() * 3, 0, Math.PI * 2);
+      ctx.roundRect(x + inset, y + inset, sw - inset * 2, sh - inset * 2, r);
+      ctx.fillStyle = tone;
       ctx.fill();
+      ctx.lineWidth = 7;
+      ctx.strokeStyle = '#33200f';
       ctx.stroke();
-    }
-    // Pegadas alternadas no centro.
-    ctx.fillStyle = 'rgba(91,58,28,0.72)';
-    for (let i = 0; i < 6; i++) {
-      const x = w / 2 + (i % 2 ? 17 : -17);
-      const y = 18 + i * 42;
+      // Luz chapada no topo (desenho, não degradê realista).
+      ctx.save();
+      ctx.clip();
+      ctx.fillStyle = 'rgba(255,252,238,0.38)';
       ctx.beginPath();
-      ctx.ellipse(x, y, 9, 15, i % 2 ? 0.18 : -0.18, 0, Math.PI * 2);
+      ctx.ellipse(x + sw * 0.5, y + sh * 0.3, sw * 0.4, sh * 0.24, 0, 0, Math.PI * 2);
       ctx.fill();
+      // Sombra quente embaixo da laje.
+      ctx.fillStyle = 'rgba(122,84,40,0.28)';
+      ctx.beginPath();
+      ctx.ellipse(x + sw * 0.5, y + sh * 0.92, sw * 0.46, sh * 0.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      // Pontinhos de pedra, poucos e discretos.
+      ctx.fillStyle = 'rgba(120,90,55,0.25)';
+      for (let i = 0; i < 5; i++) {
+        ctx.beginPath();
+        ctx.arc(x + 18 + rand() * (sw - 36), y + 16 + rand() * (sh - 32), 2.4 + rand() * 2.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    };
+
+    for (let row = -1; row <= rows; row++) {
+      const y = row * rowH;
+      // Fileiras alternadas: 2 lajes largas ou 1 larga + 1 estreita,
+      // como calçamento desenhado à mão.
+      const pattern = ((row % 3) + 3) % 3;
+      const cuts =
+        pattern === 0 ? [0, 0.58, 1] : pattern === 1 ? [0, 0.3, 0.72, 1] : [0, 0.44, 0.82, 1];
+      for (let c = 0; c < cuts.length - 1; c++) {
+        const x = cuts[c] * w;
+        const sw = (cuts[c + 1] - cuts[c]) * w;
+        drawStone(x, y, sw, rowH, tones[Math.floor(rand() * tones.length)]);
+      }
     }
+
+    // Bordas laterais escuras: a estrada termina em nanquim contínuo.
+    for (const x of [0, w - 16]) {
+      ctx.fillStyle = '#33200f';
+      ctx.fillRect(x, 0, 16, h);
+    }
+    ctx.fillStyle = 'rgba(255,244,214,0.35)';
+    ctx.fillRect(16, 0, 5, h);
+    ctx.fillRect(w - 21, 0, 5, h);
   });
 }

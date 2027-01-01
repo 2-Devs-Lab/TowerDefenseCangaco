@@ -119,54 +119,121 @@ export class MapBuilder {
   }
 
   _buildPaintedGround(mapSize, biome, curves, terrainZones, prng) {
+    // Chão pintado em camadas (qualidade desenho): base saturada,
+    // manchas de pincel, tufos de grama desenhados, flores, pedrinhas
+    // e moldura de diorama. 2048 para não borrar no zoom.
+    const S = 2048;
     const canvas = document.createElement('canvas');
-    canvas.width = 1024;
-    canvas.height = 1024;
+    canvas.width = S;
+    canvas.height = S;
     const ctx = canvas.getContext('2d');
 
-    // Solo ocre / bioma com gradiente quente radial
-    const bgGrad = ctx.createRadialGradient(470, 460, 70, 512, 512, 740);
+    const bgGrad = ctx.createRadialGradient(S * 0.46, S * 0.45, S * 0.07, S / 2, S / 2, S * 0.72);
     bgGrad.addColorStop(0, biome.groundCenter);
     bgGrad.addColorStop(0.58, biome.groundMid);
     bgGrad.addColorStop(1, biome.groundEdge);
     ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, 1024, 1024);
+    ctx.fillRect(0, 0, S, S);
 
-    // Manchas suaves e raras: fundo liso de desenho, sem ruído competindo.
-    for (let i = 0; i < 16; i++) {
-      const x = prng.range(0, 1024);
-      const y = prng.range(0, 1024);
-      const r = prng.range(60, 150);
+    // Manchas de pincel largas e suaves: variação de tom do terreno.
+    for (let i = 0; i < 90; i++) {
+      const x = prng.range(0, S);
+      const y = prng.range(0, S);
+      const r = prng.range(90, 330);
       ctx.fillStyle = prng.chance(0.5) ? biome.patchA : biome.patchB;
       ctx.beginPath();
-      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.ellipse(x, y, r, r * prng.range(0.45, 0.75), prng.range(0, Math.PI), 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Flores do sertão e tufos pintados, maiores e mais raros (desenho).
-    for (let i = 0; i < 42; i++) {
-      const fx = prng.range(24, 1000);
-      const fy = prng.range(24, 1000);
-      ctx.fillStyle = prng.chance(0.72)
-        ? biome.tuftColor
-        : prng.chance(0.5)
-          ? '#ef6fa5'
-          : '#ffd23f';
+    // Pinceladas curtas de textura: grama/terra desenhada, sem ruído.
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 900; i++) {
+      const x = prng.range(20, S - 20);
+      const y = prng.range(20, S - 20);
+      const len = prng.range(14, 34);
+      const ang = prng.range(-0.5, 0.5) + (prng.chance(0.5) ? 0 : Math.PI / 2);
+      ctx.strokeStyle = prng.chance(0.55) ? biome.patchB : biome.patchA;
+      ctx.lineWidth = prng.range(4, 8);
       ctx.beginPath();
-      ctx.arc(fx, fy, prng.range(3.6, 7), 0, Math.PI * 2);
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + Math.cos(ang) * len, y + Math.sin(ang) * len);
+      ctx.stroke();
+    }
+
+    // Tufos de grama desenhados: 3-5 lâminas curvas por tufo.
+    for (let i = 0; i < 340; i++) {
+      const x = prng.range(30, S - 30);
+      const y = prng.range(30, S - 30);
+      const blades = 3 + Math.floor(prng.range(0, 3));
+      ctx.strokeStyle = biome.tuftColor;
+      ctx.globalAlpha = prng.range(0.5, 0.9);
+      for (let b = 0; b < blades; b++) {
+        const lean = (b - (blades - 1) / 2) * 7 + prng.range(-4, 4);
+        const hgt = prng.range(20, 40);
+        ctx.lineWidth = prng.range(4.5, 7);
+        ctx.beginPath();
+        ctx.moveTo(x + lean * 0.4, y);
+        ctx.quadraticCurveTo(x + lean * 0.7, y - hgt * 0.6, x + lean, y - hgt);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    // Flores do sertão: 5 pétalas com miolo, como desenho animado.
+    const petalColors = ['#ffffff', '#ffd23f', '#ef6fa5', '#ffb35c'];
+    for (let i = 0; i < 130; i++) {
+      const x = prng.range(36, S - 36);
+      const y = prng.range(36, S - 36);
+      const r = prng.range(7, 12);
+      ctx.fillStyle = petalColors[Math.floor(prng.range(0, petalColors.length)) % petalColors.length];
+      for (let p = 0; p < 5; p++) {
+        const a = (p / 5) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.arc(x + Math.cos(a) * r * 0.75, y + Math.sin(a) * r * 0.75, r * 0.62, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#f59b23';
+      ctx.beginPath();
+      ctx.arc(x, y, r * 0.45, 0, Math.PI * 2);
       ctx.fill();
     }
 
-    // Vinheta quente nas bordas: tabuleiro com cara de diorama (BTD6).
-    const vignette = ctx.createRadialGradient(512, 512, 430, 512, 512, 760);
+    // Pedrinhas com brilho no topo e sombra embaixo.
+    for (let i = 0; i < 150; i++) {
+      const x = prng.range(30, S - 30);
+      const y = prng.range(30, S - 30);
+      const r = prng.range(6, 15);
+      ctx.fillStyle = 'rgba(60,38,18,0.25)';
+      ctx.beginPath();
+      ctx.ellipse(x, y + r * 0.45, r * 1.05, r * 0.45, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = prng.chance(0.5) ? '#c9b48c' : '#b39a72';
+      ctx.beginPath();
+      ctx.ellipse(x, y, r, r * 0.72, prng.range(0, Math.PI), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(255,250,232,0.6)';
+      ctx.beginPath();
+      ctx.ellipse(x - r * 0.25, y - r * 0.3, r * 0.45, r * 0.25, -0.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Vinheta quente + moldura escura de diorama nas bordas.
+    const vignette = ctx.createRadialGradient(S / 2, S / 2, S * 0.42, S / 2, S / 2, S * 0.74);
     vignette.addColorStop(0, 'rgba(60,32,14,0)');
-    vignette.addColorStop(1, 'rgba(60,32,14,0.13)');
+    vignette.addColorStop(1, 'rgba(60,32,14,0.16)');
     ctx.fillStyle = vignette;
-    ctx.fillRect(0, 0, 1024, 1024);
+    ctx.fillRect(0, 0, S, S);
+    ctx.strokeStyle = 'rgba(43,24,10,0.55)';
+    ctx.lineWidth = 26;
+    ctx.strokeRect(13, 13, S - 26, S - 26);
+    ctx.strokeStyle = 'rgba(255,240,205,0.28)';
+    ctx.lineWidth = 6;
+    ctx.strokeRect(34, 34, S - 68, S - 68);
 
     this._groundTexture = new THREE.CanvasTexture(canvas);
     this._groundTexture.colorSpace = THREE.SRGBColorSpace;
-    this._groundTexture.anisotropy = 4;
+    this._groundTexture.anisotropy = 8;
 
     const groundGeom = new THREE.PlaneGeometry(mapSize, mapSize);
     groundGeom.rotateX(-Math.PI / 2);
@@ -187,6 +254,18 @@ export class MapBuilder {
     slab.position.y = -0.76;
     this.root.add(slab);
     this._disposables.push(slabGeom);
+
+    // Saia do diorama: camada mais escura e larga sob o tabuleiro,
+    // como a base pintada dos mapas de desenho.
+    const skirtGeom = new THREE.BoxGeometry(mapSize + 0.7, 0.55, mapSize + 0.7);
+    const skirt = createCartoonMesh(
+      skirtGeom,
+      new THREE.Color(biome.slabColor).offsetHSL(0, 0.02, -0.09).getHex(),
+      { thickness: 0.07, castShadow: false, receiveShadow: false }
+    );
+    skirt.position.y = -1.62;
+    this.root.add(skirt);
+    this._disposables.push(skirtGeom);
     this._buildRoadRibbons(biome, curves, terrainZones, prng);
   }
 
@@ -210,7 +289,7 @@ export class MapBuilder {
         y,
         point.z - (nz / nl) * halfWidth
       );
-      const v = (length * i) / segments / 2.1;
+      const v = (length * i) / segments / 3.4;
       uvs.push(0, v, 1, v);
       if (i < segments) {
         const a = i * 2;
@@ -265,14 +344,14 @@ export class MapBuilder {
         const nz = tangent.x;
         const nl = Math.hypot(nx, nz) || 1;
         for (const side of [-1, 1]) {
-          if (prng.chance(0.72)) {
+          if (prng.chance(0.3)) {
             dummy.position.set(
               point.x + (nx / nl) * side * 1.1,
               0.045,
               point.z + (nz / nl) * side * 1.1
             );
             dummy.rotation.set(0, prng.range(0, Math.PI * 2), 0);
-            const sc = prng.range(0.65, 1.15);
+            const sc = prng.range(0.95, 1.55);
             dummy.scale.set(sc * 1.25, sc * 0.55, sc);
             dummy.updateMatrix();
             stoneMatrices.push(dummy.matrix.clone());
@@ -328,7 +407,7 @@ export class MapBuilder {
       this._disposables.push(geometry);
     };
     addInstanced(
-      new THREE.DodecahedronGeometry(0.11, 0),
+      new THREE.DodecahedronGeometry(0.13, 0),
       getToonMaterial(0xb8a888),
       stoneMatrices,
       'road_margin_stones_instanced'

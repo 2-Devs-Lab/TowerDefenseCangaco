@@ -172,7 +172,7 @@ for (const token of [
   assert.ok(css.includes(token), `CSS cartoon tem ${token}`);
 }
 // Boneco fofo: mais largo que alto, sem quebrar a pegada da arma.
-assert.ok(tower._heroBaseScale.x > tower._heroBaseScale.y, 'boneco compacto e largo');
+assert.ok(tower._drawnSprite.plane.scale.y > 1.9 && tower._drawnSprite.plane.scale.x > 1.7, 'boneco desenhado grande e legível');
 
 console.log(
   'test-visual: paleta saturada, contorno grosso, menu/cartas/HUD cartoon, juice e qualidade OK'

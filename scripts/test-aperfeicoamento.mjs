@@ -16,7 +16,7 @@ for (const typeId of Object.keys(TOWER_DEFS)) {
   assert.ok(rig.weaponRearZ > rig.bodyFrontZ, `${typeId}: arma fora do corpo`);
 }
 const enemySource = read('src/entities/Enemy.js');
-assert.match(enemySource, /_bodyBaseScale = \{ x: s \* 1\.14, y: s \* 0\.94, z: s \* 1\.14 \}/);
+assert.match(enemySource, /createDrawnCharacter/);
 assert.match(enemySource, /popScale\(this\._animTime/);
 assert.match(read('src/scene/MapBuilder.js'), /_animatedDecor\.length >= 42/);
 assert.match(read('src/scene/AssetFactory.js'), /userData\.sway/);

@@ -51,8 +51,8 @@ for (const def of TOWER_LIST) {
   const hero = new Tower({ typeId: def.id, cell: { x: 1, z: -2 } });
   let nodes = 0;
   hero.mesh.traverse(() => nodes++);
-  assert.ok(nodes >= 30 && nodes <= 90, `${def.id} nós razoáveis (${nodes})`);
-  assert.ok(hero._turret && hero._arms?.length === 2, `${def.id} tem corpo e braços`);
+  assert.ok(nodes >= 8 && nodes <= 30, `${def.id} sprite enxuto (${nodes} nós)`);
+  assert.ok(hero._turret && hero._drawnSprite?.plane, `${def.id} boneco desenhado em campo`);
   hero.upgrade();
   hero.upgrade();
   hero.specialize(Object.keys(def.specs)[0]);

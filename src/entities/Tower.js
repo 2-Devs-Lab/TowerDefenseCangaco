@@ -5,19 +5,14 @@ import {
   createTowerAura,
   getToonMaterial,
   trimSmallMeshShadows,
-  mergeStaticChildren,
 } from '../scene/ToonMaterials.js';
 import { ARCHETYPE_COLORS, cssColor } from '../scene/Palette.js';
+import { createDrawnCharacter } from '../scene/DrawnSprites.js';
 import { popScale, prefersReducedMotion } from '../utils/Juice.js';
 import {
   getCharacterUnlockCreditCost,
   getCharacterUnlockKillCost,
 } from '../core/CharacterUnlocks.js';
-import {
-  getWoodPlanksTexture,
-  getFaceTexture,
-  getCharacterAtlasTexture,
-} from '../scene/ProceduralTextures.js';
 
 let _nextTowerId = 1;
 const _towerGeomCache = new Map();
@@ -929,778 +924,117 @@ export class Tower {
       this.mesh.remove(this.mesh.children[0]);
     }
     const tier = this.level;
-    const woodTex = getWoodPlanksTexture('#8f5732');
     const M = (key, geom, color, opts = {}) =>
-      createCartoonMesh(
-        cachedTowerGeom(key, () => geom),
-        color,
-        { thickness: 0.026, ...opts }
-      );
+      createCartoonMesh(cachedTowerGeom(key, () => geom), color, {
+        thickness: 0.026,
+        ...opts,
+      });
 
-    // Sombra redonda suave + aura + esteira onde o personagem pisa.
-    this.mesh.add(createContactShadow(0.68, 0.56, 0.3));
+    // Sombra, aura colorida e esteira onde o boneco desenhado pisa.
+    // Bonecos de desenho detalhado usam base menor
+    // que a célula (1,36) para não invadir a pedra/estrada quando estão
+    // na célula construível mais próxima dela.
+    const detailed = this.typeId === 'volante' || this.typeId === 'lacador' || this.typeId === 'bacamarte' || this.typeId === 'arrependido' || this.typeId === 'cisterna' || this.typeId === 'sanfoneiro' || this.typeId === 'canhao' || this.typeId === 'curandeira' || this.typeId === 'luneta' || this.typeId === 'lampiao';
+    // Herói tem mesh 1,14×: base/sombra/aura são compensadas para o
+    // tamanho final continuar fora da pedra, igual aos aprovados.
+    const heroMeshScale = this.isHero ? 1.14 : 1;
+    const baseRadius = detailed ? 0.6 / heroMeshScale : 0.8;
+    this.mesh.add(createContactShadow((detailed ? 0.56 : 0.68) / heroMeshScale, (detailed ? 0.46 : 0.56) / heroMeshScale, 0.3));
     const auraColor = this.heroDef
       ? Number.parseInt(this.heroDef.cssColor.replace('#', ''), 16)
       : this.def.auraColor;
-    const aura = createTowerAura(auraColor, this.isHero ? 1.45 : 1.12 + tier * 0.06);
+    const lampiaoKing = this.typeId === 'lampiao' && !this.isHero;
+    const lampiaoLegendary = this.heroId === 'lampiao_lendario';
+    // Aura dourada única do Rei: maior que a dos demais, mas o raio
+    // pulsando (0,80 × 1,04) continua aquém da folga até o nanquim da
+    // estrada na célula construível mais próxima — sem entrar na pedra.
+    const auraRadius = detailed
+      ? (lampiaoKing || lampiaoLegendary ? 0.8 : this.isHero ? 0.72 : 0.66) / heroMeshScale
+      : 1.12 + tier * 0.06;
+    const aura = createTowerAura(auraColor, auraRadius);
+    aura.name = lampiaoKing || lampiaoLegendary ? 'lampiao_golden_aura' : this.isHero ? 'hero_aura' : 'tower_aura';
     this.mesh.add(aura);
     this._aura = aura;
-    const mat = M('char_mat_v3', new THREE.CylinderGeometry(0.8, 0.87, 0.09, 10), 0xe0aa3e, {
-      thickness: 0.03,
-    });
+    this._auraRadius = auraRadius * heroMeshScale;
+    const mat = M(
+      detailed ? (this.isHero ? 'detailed_hero_mat_v1' : 'detailed_mat_v1') : 'char_mat_v3',
+      new THREE.CylinderGeometry(baseRadius, baseRadius + 0.04, 0.09, 10),
+      0xe0aa3e,
+      {
+        thickness: 0.03,
+      }
+    );
     mat.position.y = 0.045;
     this.mesh.add(mat);
     const matRing = M(
-      'char_mat_ring_v3',
-      new THREE.TorusGeometry(0.8, 0.055, 6, 20),
-      this.def.auraColor,
-      {
-        thickness: 0.016,
-        emissive: this.def.auraColor,
-        emissiveIntensity: 0.35,
-      }
+      detailed ? (this.isHero ? 'detailed_hero_mat_ring_v1' : 'detailed_mat_ring_v1') : 'char_mat_ring_v3',
+      new THREE.TorusGeometry(baseRadius, 0.045, 6, 20),
+      auraColor,
+      { thickness: 0.016, emissive: auraColor, emissiveIntensity: 0.35 }
     );
     matRing.rotation.x = Math.PI / 2;
     matRing.position.y = 0.09;
     this.mesh.add(matRing);
 
-    // Paleta por arquétipo: gibão, chapéu e lenço bem distintos no mapa.
-    const look = {
-      volante: { coat: 0x7a7a3a, hat: 0x1d2f5e, scarf: ARCHETYPE_COLORS.volante, pants: 0x6e4a26 },
-      bacamarte: {
-        coat: 0xa83c1e,
-        hat: 0x2a1c4e,
-        scarf: ARCHETYPE_COLORS.bacamarte,
-        pants: 0x4a3826,
-      },
-      lacador: { coat: 0x8a8a3a, hat: 0x24365e, scarf: ARCHETYPE_COLORS.lacador, pants: 0x7d5c2e },
-      canhao: { coat: 0x6a4a9e, hat: 0x4a3270, scarf: ARCHETYPE_COLORS.canhao, pants: 0x4e3870 },
-      luneta: { coat: 0x2e6ea8, hat: 0x1d2f5e, scarf: ARCHETYPE_COLORS.luneta, pants: 0x2e4e6e },
-      cisterna: {
-        coat: 0xfff2d8,
-        hat: 0x5e3a1d,
-        scarf: ARCHETYPE_COLORS.cisterna,
-        pants: 0x8a7a5c,
-      },
-      arrependido: {
-        coat: 0x8a4a20,
-        hat: 0x54300f,
-        scarf: ARCHETYPE_COLORS.arrependido,
-        pants: 0x4a3826,
-      },
-      sanfoneiro: {
-        coat: 0xd6336c,
-        hat: 0x4e1d3a,
-        scarf: ARCHETYPE_COLORS.sanfoneiro,
-        pants: 0x5a4632,
-      },
-      curandeira: {
-        coat: 0x3d9e4d,
-        hat: 0x1d4e2e,
-        scarf: ARCHETYPE_COLORS.curandeira,
-        pants: 0x6e5638,
-      },
-      lampiao: { coat: 0x1e6e4a, hat: 0x14402c, scarf: ARCHETYPE_COLORS.lampiao, pants: 0x2e4a2e },
-    }[this.typeId];
-    if (this.cosmetic?.hatColor) look.hat = this.cosmetic.hatColor;
-    if (this.cosmetic?.skinColor) look.coat = this.cosmetic.skinColor;
-    const kneeling = this.typeId === 'luneta';
-    const robe = this.typeId === 'cisterna' || this.typeId === 'curandeira';
-
+    // Boneco desenhado 2D do visual aprovado: mesmo sprite na prévia e
+    // em campo, grande, com chapéu azul-marinho, rosto e arma legíveis.
     const hero = new THREE.Group();
     const scaleBoost = 1 + (tier - 1) * 0.05 + this.overchargeRank * 0.016;
-    // Proporção fofa de desenho: corpo compacto e largo, cabeça grande,
-    // leitura instantânea visto de cima em 3/4.
-    this._heroBaseScale = { x: scaleBoost * 1.3, y: scaleBoost * 1.04, z: scaleBoost * 1.3 };
-    hero.scale.set(this._heroBaseScale.x, this._heroBaseScale.y, this._heroBaseScale.z);
-    this._popAge = 0; // pop elástico ao colocar/evoluir (issue #95)
+    this._heroBaseScale = { x: scaleBoost, y: scaleBoost, z: scaleBoost };
+    hero.scale.setScalar(scaleBoost);
+    this._popAge = 0;
     this.mesh.add(hero);
-    this._rig = getCharacterRigSpec(this.typeId);
-    const body = new THREE.Group();
-    body.position.z = this._rig.bodyZ;
-    hero.add(body);
-    this._body = body;
-    this._bodyBaseY = 0;
     this._turret = hero;
     this._turretBaseY = 0;
+    this._body = hero;
+    this._bodyBaseY = 0;
+    this._drawnSprite = createDrawnCharacter({
+      kind: 'tower',
+      typeId: this.typeId,
+      cosmetic: this.cosmetic,
+      hero: this.isHero,
+      heroId: this.heroId,
+      // Compensa mesh 1,14× e patamar 1,10×: herói final ~12% maior
+      // que o personagem aprovado; Lendário maior que o Lampião comum,
+      // sem base/pés/aura entrarem na pedra.
+      scale: lampiaoLegendary ? 0.873 : this.isHero ? 0.892 : 1,
+    });
+    hero.add(this._drawnSprite.group);
+    this._shootTimer = 0;
+    // Compatibilidade com animações/testes antigos.
+    this._hatGroup = this._drawnSprite.group;
+    this._headGroup = this._drawnSprite.group;
+    this._scarfTail = null;
     this._floatingCrystal = null;
     this._lassoRing = null;
     this._bannerFlag = null;
+    this._weapon = null;
+    this._armSegments = null;
 
-    const hipY = kneeling ? 0.34 : 0.48;
-    // Pernas + alpercatas de couro cru (ajoelhado: perna dobrada no chão).
-    for (const side of [-1, 1]) {
-      const leg = M('char_leg_v3', new THREE.CylinderGeometry(0.13, 0.15, 0.46, 7), look.pants);
-      if (kneeling && side === 1) {
-        leg.rotation.x = Math.PI / 2.3;
-        leg.position.set(side * 0.17, 0.16, -0.12);
-      } else {
-        leg.position.set(side * 0.17, hipY - 0.24, kneeling ? 0.08 : 0);
-        if (kneeling) leg.rotation.x = -0.5;
-      }
-      body.add(leg);
-      const sandal = M('char_sandal_v3', new THREE.BoxGeometry(0.24, 0.08, 0.4), 0xc47e2e, {
-        thickness: 0.02,
-      });
-      sandal.position.set(side * 0.17, 0.1, kneeling && side === 1 ? -0.34 : 0.1);
-      body.add(sandal);
-    }
-    // Gibão de couro (ou túnica do beato) + cinto com fivela.
-    const torso = M(
-      robe ? 'char_robe_v3' : 'char_torso_v3',
-      robe
-        ? new THREE.CylinderGeometry(0.32, 0.5, 0.78, 9)
-        : new THREE.CylinderGeometry(0.34, 0.42, 0.56, 9),
-      0xffffff,
-      {
-        thickness: 0.034,
-        map: getCharacterAtlasTexture(this.typeId, `#${look.coat.toString(16).padStart(6, '0')}`),
-      }
-    );
-    torso.position.y = hipY + (robe ? 0.3 : 0.28);
-    torso.scale.set(1.16, 1, 1.08); // ombros largos do mockup
-    body.add(torso);
-    for (const side of [-1, 1]) {
-      const shoulder = M('char_shoulder_v4', new THREE.SphereGeometry(0.19, 9, 7), look.coat, {
-        thickness: 0.028,
-      });
-      shoulder.position.set(side * 0.39, hipY + 0.5, 0.02);
-      shoulder.scale.set(1.15, 0.82, 1.05);
-      body.add(shoulder);
-    }
-    const belt = M('char_belt_v3', new THREE.TorusGeometry(0.4, 0.065, 6, 14), 0x6e3418, {
-      thickness: 0.018,
-    });
-    belt.rotation.x = Math.PI / 2;
-    belt.position.y = hipY + 0.06;
-    body.add(belt);
-    const buckle = M('char_buckle', new THREE.OctahedronGeometry(0.07, 0), 0xf7cf47, {
-      thickness: 0.012,
-      emissive: 0xd49b1a,
-      emissiveIntensity: 0.4,
-    });
-    buckle.position.set(0, hipY + 0.06, 0.42);
-    body.add(buckle);
-    // Cartucheira cruzada a partir do nível 2 (evolução visível).
-    if (tier >= 2) {
-      const bandolier = M(
-        'char_bandolier_v3',
-        new THREE.TorusGeometry(0.43, 0.07, 6, 14),
-        0xe8a81e,
-        {
-          thickness: 0.02,
-        }
-      );
-      bandolier.rotation.set(Math.PI / 2.35, 0, 0.62);
-      bandolier.position.y = hipY + 0.34;
-      body.add(bandolier);
-      for (let i = 0; i < 5; i++) {
-        const bullet = M(
-          'char_bullet',
-          new THREE.CylinderGeometry(0.032, 0.032, 0.11, 6),
-          0xf7cf47,
-          {
-            thickness: 0.01,
-          }
-        );
-        bullet.position.set(-0.24 + i * 0.12, hipY + 0.48 - i * 0.09, 0.4);
-        bullet.rotation.z = 0.62;
-        body.add(bullet);
-      }
-    }
-    // Capa de lenda do sertão no nível 3+ (cor do arquétipo; dourada na especialização).
-    if (tier >= 3) {
-      const cape = M(
-        'char_cape',
-        new THREE.BoxGeometry(0.72, 0.92, 0.07),
-        tier >= 4 ? 0xd49b1a : this.def.auraColor,
-        {
-          thickness: 0.022,
-        }
-      );
-      cape.position.set(0, hipY + 0.42, -0.4);
-      cape.rotation.x = 0.14;
-      cape.userData.noMerge = true;
-      body.add(cape);
-      this._bannerFlag = cape;
-    }
-    const shoulderY = hipY + 0.52;
-    const scarf = M('char_scarf_v3', new THREE.TorusGeometry(0.25, 0.075, 6, 11), look.scarf, {
-      thickness: 0.02,
-    });
-    scarf.rotation.x = Math.PI / 2;
-    scarf.position.y = shoulderY + 0.04;
-    body.add(scarf);
-    const scarfTail = M('char_scarf_tail_v4', new THREE.BoxGeometry(0.18, 0.34, 0.05), look.scarf, {
-      thickness: 0.02,
-    });
-    scarfTail.position.set(0.17, shoulderY - 0.12, -0.3);
-    scarfTail.rotation.x = 0.32;
-    scarfTail.userData.noMerge = true;
-    body.add(scarfTail);
-    this._scarfTail = scarfTail;
-    const headGroup = new THREE.Group();
-    headGroup.position.y = shoulderY + 0.3;
-    body.add(headGroup);
-    this._headGroup = headGroup;
-    const head = M('char_head_v3', new THREE.SphereGeometry(0.38, 12, 10), 0xffffff, {
-      thickness: 0.034,
-      map: getFaceTexture(this.typeId === 'curandeira' ? 'volante' : this.typeId),
-    });
-    headGroup.add(head);
-    // Chapéu menor e inclinado para trás: rosto e arma aparecem de cima.
-    const hatGroup = new THREE.Group();
-    hatGroup.position.set(0, 0.25, -0.07);
-    hatGroup.rotation.x = -0.22;
-    headGroup.add(hatGroup);
-    this._hatGroup = hatGroup;
-    const hatBrim = M(
-      'char_hat_brim_v4',
-      new THREE.CylinderGeometry(0.44, 0.46, 0.07, 11),
-      look.hat,
-      { thickness: 0.03 }
-    );
-    hatGroup.add(hatBrim);
-    const hatTop = M('char_hat_top_v4', new THREE.ConeGeometry(0.3, 0.34, 9), look.hat, {
-      thickness: 0.03,
-    });
-    hatTop.position.y = 0.16;
-    hatGroup.add(hatTop);
-    const hatBand = M(
-      'char_hat_band_v4',
-      new THREE.CylinderGeometry(0.315, 0.33, 0.13, 11),
-      look.scarf,
-      { thickness: 0.018, emissive: look.scarf, emissiveIntensity: 0.45 }
-    );
-    hatBand.position.y = 0.035;
-    hatGroup.add(hatBand);
-    const hatStar = M(
-      'char_hat_star',
-      new THREE.OctahedronGeometry(0.075, 0),
-      tier >= 3 ? 0xffd54f : 0xd8a33a,
-      {
-        thickness: 0.012,
-        emissive: 0xd49b1a,
-        emissiveIntensity: tier >= 3 ? 0.65 : 0.3,
-      }
-    );
-    hatStar.position.set(0, 0.08, 0.34);
-    hatGroup.add(hatStar);
-
-    this._shoulderY = shoulderY;
-    // Arma/acessório nasce à frente do corpo; as mãos vão até as pegadas.
-    const weapon = new THREE.Group();
-    weapon.scale.setScalar(1.2);
-    weapon.position.set(...this._rig.weaponOrigin);
-    hero.add(weapon);
-    this._weapon = weapon;
-    this._weaponBasePosition = weapon.position.clone();
-    this._weaponBaseZ = weapon.position.z;
-    this._accordionParts = null;
-    this._revolverGroups = null;
-
-    // Braços em dois segmentos (ombro -> cotovelo -> mão na pegada). Os
-    // segmentos são reposicionados a cada frame, então idle, recoil e
-    // sanfona movem arma e mãos juntos, sem atravessar o torso.
-    this._arms = [];
-    this._armSegments = [];
-    this._hands = [];
-    for (const side of [-1, 1]) {
-      const segments = [];
-      for (let i = 0; i < 2; i++) {
-        const segment = M(
-          'char_arm_segment_v3',
-          new THREE.CylinderGeometry(0.098, 0.108, 1, 7),
-          look.coat
-        );
-        hero.add(segment);
-        segments.push(segment);
-      }
-      const hand = M('char_hand_v3', new THREE.SphereGeometry(0.125, 8, 6), 0xe09a5e, {
-        thickness: 0.02,
-      });
-      hand.scale.set(1, 0.92, 1.15);
-      hero.add(hand);
-      this._armSegments.push(segments);
-      this._hands.push(hand);
-      this._arms.push({ side, segments, hand });
-    }
-    const barrelMat = 0x302d2c;
-    // Arma grande e legível de desenho: cano mais grosso e comprido,
-    // crescendo só para a frente (traseira nunca volta ao corpo).
-    const addBarrel = (len, r, x = 0, y = 0, z = 0.3) => {
-      const bigLen = len * 1.3;
-      const bigR = r * 1.58;
-      const b = M(
-        `char_barrel_big_${len}_${r}`,
-        new THREE.CylinderGeometry(bigR * 0.85, bigR, bigLen, 8),
-        barrelMat,
-        {
-          thickness: 0.02,
-        }
-      );
-      b.rotation.x = Math.PI / 2;
-      b.position.set(x, y, z + (bigLen - len) / 2);
-      weapon.add(b);
-      return b;
-    };
-    const addStock = (len = 0.44) => {
-      const st = M(`char_stock_big_${len}`, new THREE.BoxGeometry(0.14, 0.19, len), 0xffffff, {
-        thickness: 0.022,
-        map: woodTex,
-      });
-      const rearLocalZ = this._rig.weaponRearZ - this._rig.weaponOrigin[2];
-      st.position.set(0, -0.06, rearLocalZ + len / 2);
-      weapon.add(st);
-    };
-
-    if (this.typeId === 'volante') {
-      // Fuzil inteiro à frente: coronha longe do peito, mãos na coronha e no guarda-mão.
-      addStock(0.46);
-      addBarrel(0.88 + (tier >= 3 ? 0.16 : 0), 0.045, 0, 0.03, 0.48);
-      const magazine = M('char_magazine', new THREE.BoxGeometry(0.08, 0.18, 0.1), barrelMat, {
-        thickness: 0.016,
-      });
-      magazine.position.set(0, -0.13, 0.3);
-      magazine.rotation.x = 0.18;
-      weapon.add(magazine);
-    } else if (this.typeId === 'bacamarte') {
-      // Bacamarte curto e largo, boca dourada bem à frente das mãos.
-      addStock(0.42);
-      addBarrel(0.68, 0.11, 0, 0.02, 0.42);
-      const bell = M(
-        'char_bacamarte_bell_big',
-        new THREE.CylinderGeometry(0.27, 0.15, 0.32, 10),
-        0xd8a33a,
-        { thickness: 0.026 }
-      );
-      bell.rotation.x = Math.PI / 2;
-      bell.position.set(0, 0.02, 0.9);
-      weapon.add(bell);
-      const keg = M('char_keg', new THREE.CylinderGeometry(0.17, 0.19, 0.36, 9), 0xffffff, {
-        thickness: 0.026,
-        map: woodTex,
-      });
-      keg.position.set(-0.62, 0.18, 0.28);
-      body.add(keg);
-    } else if (this.typeId === 'lacador') {
-      // Laço acima e à frente da mão direita (nunca sobre a cabeça), com
-      // corda visível ligando mão e argola; mão esquerda segura a sobra.
-      const lasso = M('char_lasso_big', new THREE.TorusGeometry(0.42, 0.06, 6, 18), 0xf0d49a, {
-        thickness: 0.022,
-      });
-      lasso.rotation.x = Math.PI / 2 - 0.18;
-      lasso.position.set(0.46, 0.66, 0.5);
-      this._lassoBaseQuaternion = lasso.quaternion.clone();
-      weapon.add(lasso);
-      this._lassoRing = lasso;
-      const rope = M(
-        'char_lasso_rope',
-        new THREE.CylinderGeometry(0.025, 0.025, 0.52, 6),
-        0xe0c48b,
-        {
-          thickness: 0.012,
-        }
-      );
-      rope.position.set(0.46, 0.34, 0.34);
-      rope.rotation.x = 0.16;
-      weapon.add(rope);
-      const handRope = M('char_hand_rope', new THREE.TorusGeometry(0.13, 0.04, 6, 12), 0xe0c48b, {
-        thickness: 0.016,
-      });
-      handRope.rotation.x = Math.PI / 2;
-      handRope.position.set(-0.42, -0.2, 0.08);
-      weapon.add(handRope);
-      const coil = M('char_coil', new THREE.TorusGeometry(0.2, 0.06, 6, 13), 0xe0c48b, {
-        thickness: 0.02,
-      });
-      coil.rotation.x = Math.PI / 2;
-      coil.position.set(-0.62, 0.14, 0.34);
-      body.add(coil);
-      const cactus = M('char_cactus', new THREE.CapsuleGeometry(0.13, 0.42, 4, 8), 0x4c9134, {
-        thickness: 0.028,
-      });
-      cactus.position.set(0.66, 0.42, -0.3);
-      body.add(cactus);
-      const flower = M('char_flower', new THREE.OctahedronGeometry(0.09, 0), 0xff7fa5, {
-        thickness: 0.016,
-        emissive: 0xd14d7c,
-        emissiveIntensity: 0.35,
-      });
-      flower.position.set(0.66, 0.82, -0.3);
-      body.add(flower);
-    } else if (this.typeId === 'canhao') {
-      // Canhão inteiro à frente do artilheiro: corpo recuado, rodas e
-      // culatra longe das pernas, mãos nas alavancas laterais da carreta.
-      addBarrel(1.08 + (tier >= 3 ? 0.2 : 0), 0.17, 0, 0.1, 0.34);
-      const breech = M('char_cannon_breech', new THREE.SphereGeometry(0.19, 10, 8), barrelMat, {
-        thickness: 0,
-      });
-      breech.position.set(0, 0.1, -0.16);
-      weapon.add(breech);
-      const ring = M('char_cannon_ring', new THREE.TorusGeometry(0.19, 0.04, 6, 13), 0xd9a441, {
-        thickness: 0,
-      });
-      ring.position.set(0, 0.1, 0.78);
-      weapon.add(ring);
-      const axle = M(
-        'char_cannon_axle',
-        new THREE.CylinderGeometry(0.05, 0.05, 0.78, 7),
-        0x5a341b,
-        {
-          thickness: 0,
-        }
-      );
-      axle.rotation.z = Math.PI / 2;
-      axle.position.set(0, -0.24, 0);
-      weapon.add(axle);
-      this._cannonWheels = [];
-      for (const side of [-1, 1]) {
-        const wheel = M(
-          'char_cannon_wheel',
-          new THREE.TorusGeometry(0.27, 0.065, 7, 15),
-          0x6b3d1e,
-          { thickness: 0.024 }
-        );
-        wheel.rotation.y = Math.PI / 2;
-        wheel.position.set(side * 0.4, -0.24, 0);
-        weapon.add(wheel);
-        this._cannonWheels.push(wheel);
-        const cheek = M('char_cannon_cheek', new THREE.BoxGeometry(0.09, 0.34, 0.58), 0xffffff, {
-          thickness: 0,
-          map: woodTex,
-        });
-        cheek.position.set(side * 0.24, -0.08, -0.02);
-        weapon.add(cheek);
-        const handle = M(
-          'char_cannon_handle',
-          new THREE.CylinderGeometry(0.035, 0.035, 0.3, 7),
-          0xd9a441,
-          { thickness: 0 }
-        );
-        handle.rotation.x = Math.PI / 2.4;
-        handle.position.set(side * 0.3, 0.1, -0.14);
-        weapon.add(handle);
-        const trail = M('char_cannon_trail', new THREE.BoxGeometry(0.08, 0.08, 0.42), 0x6b3d1e, {
-          thickness: 0,
-        });
-        trail.position.set(side * 0.2, -0.34, -0.08);
-        trail.rotation.x = -0.18;
-        weapon.add(trail);
-      }
-      for (const [bx, by, bz] of [
-        [-0.66, 0.12, 0.42],
-        [-0.66, 0.12, 0.16],
-        [-0.66, 0.32, 0.29],
-      ]) {
-        const ball = M('char_cannon_ball', new THREE.SphereGeometry(0.12, 9, 7), 0x2c2c30, {
-          thickness: 0,
-        });
-        ball.position.set(bx, by, bz);
-        body.add(ball);
-      }
-    } else if (this.typeId === 'luneta') {
-      // Ajoelhado atrás do rifle: coronha à frente do peito, tripé sob o cano.
-      addStock(0.5);
-      addBarrel(1.3 + (tier >= 3 ? 0.25 : 0), 0.04, 0, 0.04, 0.72);
-      const scope = M('char_scope_big', new THREE.CylinderGeometry(0.09, 0.09, 0.38, 8), 0x1e9ef0, {
-        thickness: 0.02,
-        emissive: 0x1d6fd1,
-        emissiveIntensity: 0.5,
-      });
-      scope.rotation.x = Math.PI / 2;
-      scope.position.set(0, 0.17, 0.3);
-      weapon.add(scope);
-      const lens = M('char_lens', new THREE.CylinderGeometry(0.055, 0.055, 0.03, 10), 0xbfe3ff, {
-        thickness: 0,
-        emissive: 0x4da3ff,
-        emissiveIntensity: 1.0,
-      });
-      lens.rotation.x = Math.PI / 2;
-      lens.position.set(0, 0.17, 0.48);
-      weapon.add(lens);
-      for (let i = 0; i < 3; i++) {
-        const ang = (i / 3) * Math.PI * 2 + 0.5;
-        const leg = M(
-          'char_tripod_leg',
-          new THREE.CylinderGeometry(0.03, 0.04, 0.72, 6),
-          0x5a341b,
-          { thickness: 0.016 }
-        );
-        leg.position.set(Math.cos(ang) * 0.2, -0.42, 0.48 + Math.sin(ang) * 0.2);
-        leg.rotation.set(Math.sin(ang) * 0.42, 0, -Math.cos(ang) * 0.42);
-        weapon.add(leg);
-      }
-    } else if (this.typeId === 'cisterna') {
-      // Cajado vertical ao lado e à frente, segurado com as duas mãos.
-      const staff = M('char_staff_big', new THREE.CylinderGeometry(0.05, 0.06, 1.7, 7), 0x7d4a1e, {
-        thickness: 0.018,
-      });
-      staff.position.set(0.52, -0.08, 0);
-      weapon.add(staff);
-      const crossV = M('char_cross_v', new THREE.BoxGeometry(0.07, 0.34, 0.07), 0xd8a33a, {
-        thickness: 0.016,
-        emissive: 0xd49b1a,
-        emissiveIntensity: 0.35,
-      });
-      crossV.position.set(0.52, 0.82, 0);
-      weapon.add(crossV);
-      const crossH = M('char_cross_h', new THREE.BoxGeometry(0.24, 0.07, 0.07), 0xd8a33a, {
-        thickness: 0.016,
-        emissive: 0xd49b1a,
-        emissiveIntensity: 0.35,
-      });
-      crossH.position.set(0.52, 0.86, 0);
-      weapon.add(crossH);
-      const pot = M('char_pot', new THREE.SphereGeometry(0.24, 10, 8), 0xb85c33, {
-        thickness: 0.028,
-      });
-      pot.scale.set(1, 1.12, 1);
-      pot.position.set(-0.62, 0.28, 0.34);
-      body.add(pot);
-      const waterTop = M(
-        'char_pot_water',
-        new THREE.CylinderGeometry(0.17, 0.17, 0.05, 11),
-        0x35b6e8,
-        {
-          thickness: 0.014,
-          emissive: 0x0e7fb8,
-          emissiveIntensity: 0.6,
-        }
-      );
-      waterTop.position.set(-0.62, 0.52, 0.34);
-      body.add(waterTop);
-      const drop = M('char_drop', new THREE.OctahedronGeometry(0.2, 0), 0x5be3d4, {
-        thickness: 0.028,
-        emissive: 0x149e8f,
-        emissiveIntensity: 0.6,
-      });
-      drop.scale.set(0.8, 1.35, 0.8);
-      drop.position.set(-0.62, 0.94, 0.34);
-      body.add(drop);
-      this._floatingCrystal = drop;
-      this._crystalBaseY = 0.94;
-    } else if (this.typeId === 'arrependido') {
-      // Um revólver em cada mão, canos apontando para fora do corpo.
-      this._revolverGroups = [];
-      for (const side of [-1, 1]) {
-        const revolver = new THREE.Group();
-        revolver.position.set(side * 0.4, -0.04, 0.02);
-        weapon.add(revolver);
-        const grip = M('char_revolver_grip', new THREE.BoxGeometry(0.07, 0.18, 0.09), 0xffffff, {
-          thickness: 0.016,
-          map: woodTex,
-        });
-        grip.position.set(0, -0.05, 0);
-        grip.rotation.x = 0.42;
-        revolver.add(grip);
-        const barrel = M(
-          'char_revolver_barrel_big',
-          new THREE.CylinderGeometry(0.045, 0.052, 0.56, 7),
-          barrelMat,
-          { thickness: 0.016 }
-        );
-        barrel.rotation.x = Math.PI / 2;
-        barrel.position.set(0, 0.04, 0.32);
-        revolver.add(barrel);
-        const drum = M(
-          'char_revolver_drum',
-          new THREE.CylinderGeometry(0.095, 0.095, 0.09, 8),
-          0xd8a33a,
-          { thickness: 0.014 }
-        );
-        drum.rotation.z = Math.PI / 2;
-        drum.position.set(0, 0.02, 0.1);
-        revolver.add(drum);
-        this._revolverGroups.push(revolver);
-      }
-      const bottle = M('char_bottle', new THREE.CylinderGeometry(0.06, 0.07, 0.24, 7), 0x3f7a4a, {
-        thickness: 0.016,
-        emissive: 0x1d4a2a,
-        emissiveIntensity: 0.4,
-      });
-      bottle.position.set(-0.42, hipY - 0.02, 0.16);
-      body.add(bottle);
-    } else if (this.typeId === 'sanfoneiro') {
-      // Sanfona à frente do peito, mãos nas laterais abrindo e fechando o fole.
-      const boxL = M('char_sanfona_box_big', new THREE.BoxGeometry(0.19, 0.52, 0.4), 0xd6336c, {
-        thickness: 0.024,
-      });
-      boxL.position.set(-0.4, 0, 0);
-      weapon.add(boxL);
-      const boxR = M('char_sanfona_box_big', new THREE.BoxGeometry(0.19, 0.52, 0.4), 0xa81e52, {
-        thickness: 0.024,
-      });
-      boxR.position.set(0.4, 0, 0);
-      weapon.add(boxR);
-      const foldsGroup = new THREE.Group();
-      weapon.add(foldsGroup);
-      const folds = [];
-      for (let i = 0; i < 5; i++) {
-        const fold = M('char_sanfona_fold', new THREE.BoxGeometry(0.09, 0.4, 0.3), 0xf0e6d2, {
-          thickness: 0,
-        });
-        fold.position.set(-0.2 + i * 0.1, 0, 0);
-        fold.scale.y = i % 2 === 0 ? 1 : 0.88;
-        foldsGroup.add(fold);
-        folds.push(fold);
-      }
-      const keysGroup = new THREE.Group();
-      weapon.add(keysGroup);
-      const keys = [];
-      for (let i = 0; i < 6; i++) {
-        const key = M('char_sanfona_key', new THREE.BoxGeometry(0.05, 0.05, 0.05), 0xfff6e0, {
-          thickness: 0,
-        });
-        key.position.set(0.53, -0.16 + i * 0.07, 0);
-        keysGroup.add(key);
-        keys.push(key);
-      }
-      mergeStaticChildren(foldsGroup);
-      mergeStaticChildren(keysGroup);
-      this._accordionParts = { boxL, boxR, folds, keys, foldsGroup, keysGroup };
-      const note = M('char_music_note', new THREE.OctahedronGeometry(0.11, 0), 0xffd23f, {
-        thickness: 0.018,
-        emissive: 0xd49b1a,
-        emissiveIntensity: 0.7,
-      });
-      note.scale.set(0.8, 1.3, 0.8);
-      note.position.set(0, shoulderY + 0.88, 0.22);
-      body.add(note);
-      this._floatingCrystal = note;
-      this._crystalBaseY = shoulderY + 0.88;
-    } else if (this.typeId === 'curandeira') {
-      // Garrafada na mão direita e maço de ervas na esquerda, ambos à frente.
-      const flask = M('char_flask_big', new THREE.SphereGeometry(0.17, 9, 7), 0x4fe04f, {
-        thickness: 0.02,
-        emissive: 0x3d7a1e,
-        emissiveIntensity: 0.55,
-      });
-      flask.position.set(0.46, 0.02, 0.02);
-      weapon.add(flask);
-      this._flask = flask;
-      for (let i = 0; i < 5; i++) {
-        const herb = M('char_hand_herb_big', new THREE.ConeGeometry(0.09, 0.44, 6), 0x2fbf4a, {
-          thickness: 0,
-        });
-        const ang = (i / 5) * Math.PI * 2;
-        herb.position.set(-0.46 + Math.cos(ang) * 0.07, 0.08, -0.02 + Math.sin(ang) * 0.07);
-        herb.rotation.set(Math.sin(ang) * 0.3, 0, -Math.cos(ang) * 0.3);
-        weapon.add(herb);
-      }
-      const basket = M(
-        'char_herb_basket',
-        new THREE.CylinderGeometry(0.3, 0.22, 0.3, 9),
-        0xffffff,
-        {
-          thickness: 0.026,
-          map: woodTex,
-        }
-      );
-      basket.position.set(-0.64, 0.18, 0.3);
-      body.add(basket);
-      for (let i = 0; i < 5; i++) {
-        const herb = M('char_herb', new THREE.ConeGeometry(0.09, 0.34, 6), 0x5da83a, {
-          thickness: 0,
-        });
-        const ang = (i / 5) * Math.PI * 2;
-        herb.position.set(-0.64 + Math.cos(ang) * 0.14, 0.46, 0.3 + Math.sin(ang) * 0.14);
-        herb.rotation.set(Math.sin(ang) * 0.35, 0, -Math.cos(ang) * 0.35);
-        body.add(herb);
-      }
-      const heart = M('char_heal_heart', new THREE.OctahedronGeometry(0.13, 0), 0xff7fa5, {
-        thickness: 0.02,
-        emissive: 0xd14d7c,
-        emissiveIntensity: 0.65,
-      });
-      heart.scale.set(1, 1.25, 0.7);
-      heart.position.set(-0.64, 0.88, 0.3);
-      body.add(heart);
-      this._floatingCrystal = heart;
-      this._crystalBaseY = 0.88;
-    } else if (this.typeId === 'lampiao') {
-      // Rifle longo empunhado à frente, cartucheiras no corpo e coroa acima.
-      addStock(0.52);
-      addBarrel(1.1 + (tier >= 3 ? 0.2 : 0), 0.05, 0, 0.04, 0.58);
-      for (const rot of [0.62, -0.62]) {
-        const band = M(
-          'char_lampiao_bandolier',
-          new THREE.TorusGeometry(0.38, 0.06, 6, 14),
-          0xd8a33a,
-          { thickness: 0.02 }
-        );
-        band.rotation.set(Math.PI / 2.35, 0, rot);
-        band.position.y = hipY + 0.34;
-        body.add(band);
-      }
-      for (const side of [-1, 1]) {
-        const lens = M(
-          'char_lampiao_glasses',
-          new THREE.TorusGeometry(0.085, 0.018, 6, 12),
-          0x2c2c30,
-          { thickness: 0.008 }
-        );
-        lens.position.set(side * 0.11, shoulderY + 0.3, 0.24);
-        body.add(lens);
-      }
-      const crown = M('char_lampiao_crown', new THREE.OctahedronGeometry(0.16, 0), 0xffd700, {
-        thickness: 0.024,
-        emissive: 0xd49b1a,
-        emissiveIntensity: 0.85,
-      });
-      crown.scale.set(1, 1.4, 0.6);
-      crown.position.set(0, shoulderY + 0.98, 0.08);
-      body.add(crown);
-      this._floatingCrystal = crown;
-      this._crystalBaseY = shoulderY + 0.98;
-      const pole = M('char_banner_pole', new THREE.CylinderGeometry(0.03, 0.04, 1.7, 6), 0x5a341b, {
-        thickness: 0.016,
-      });
-      pole.position.set(-0.68, 0.9, -0.22);
-      body.add(pole);
-      const flag = M('char_banner_flag', new THREE.BoxGeometry(0.52, 0.34, 0.04), 0x2e4a3a, {
-        thickness: 0.018,
-        emissive: 0xffd700,
-        emissiveIntensity: 0.12,
-      });
-      flag.position.set(-0.42, 1.5, -0.22);
-      body.add(flag);
-      if (!this._bannerFlag) this._bannerFlag = flag;
-    }
-
-    // Pips de evolução na esteira, na frente do personagem.
+    // Pips de nível na base.
     for (let i = 0; i < tier; i++) {
-      const pip = M(
-        'char_pip',
-        new THREE.OctahedronGeometry(0.055, 0),
-        tier >= 4 ? 0xffd54f : 0xfff3b0,
-        {
-          thickness: 0.01,
-          emissive: 0xd49b1a,
-          emissiveIntensity: 0.45,
-        }
+      const pip = new THREE.Mesh(
+        cachedTowerGeom('level_pip', () => new THREE.OctahedronGeometry(0.09, 0)),
+        getToonMaterial(0xffd54f, { emissive: 0xffb300, emissiveIntensity: 0.45 })
       );
-      pip.position.set((i - (tier - 1) / 2) * 0.16, 0.16, 0.72);
+      pip.position.set((i - (tier - 1) / 2) * 0.2, 0.16, detailed ? (this.isHero ? 0.44 : 0.56) : 0.78);
       hero.add(pip);
     }
-
-    // Coroa dourada de Patente de Sobrecarga (★1..★5)
     if (this.overchargeRank > 0) {
       const halo = new THREE.Mesh(
         new THREE.TorusGeometry(0.56, 0.05, 6, 18),
         getToonMaterial(0xffd54f, { emissive: 0xffb300, emissiveIntensity: 0.7 })
       );
       halo.rotation.x = Math.PI / 2;
-      halo.position.y = shoulderY + 0.86;
+      halo.position.y = 2.25;
       hero.add(halo);
       this._overchargeHalo = halo;
     } else {
       this._overchargeHalo = null;
     }
 
-    // Anel sutil de seleção
     const selRing = new THREE.Mesh(
-      new THREE.RingGeometry(0.95, 1.12, 24),
+      new THREE.RingGeometry((detailed ? 0.68 : 0.95) / heroMeshScale, (detailed ? 0.8 : 1.12) / heroMeshScale, 24),
       new THREE.MeshBasicMaterial({
         color: 0xfff3b0,
         side: THREE.DoubleSide,
@@ -1715,9 +1049,8 @@ export class Tower {
     this.mesh.add(selRing);
     this._selRing = selRing;
 
-    // Anel de alcance
     const rangeRing = new THREE.Mesh(
-      new THREE.RingGeometry(this.stats.range - 0.08, this.stats.range, 48),
+      new THREE.RingGeometry((this.stats.range - 0.08) / heroMeshScale, this.stats.range / heroMeshScale, 48),
       new THREE.MeshBasicMaterial({
         color: this.def.auraColor,
         side: THREE.DoubleSide,
@@ -1731,19 +1064,6 @@ export class Tower {
     rangeRing.visible = false;
     this.mesh.add(rangeRing);
     this._rangeRing = rangeRing;
-
-    for (const animated of [
-      this._lassoRing,
-      this._flask,
-      ...(this._cannonWheels || []),
-      ...(this._accordionParts ? [this._accordionParts.boxL, this._accordionParts.boxR] : []),
-    ]) {
-      if (animated) animated.userData.noMerge = true;
-    }
-    mergeStaticChildren(body, { recursive: true });
-    mergeStaticChildren(weapon, { recursive: true });
-    mergeStaticChildren(this._hatGroup);
-    this._updateArmRig(new THREE.Vector3());
     trimSmallMeshShadows(this.mesh);
     this.mesh.traverse((child) => {
       child.userData.tower = this;
@@ -1802,6 +1122,7 @@ export class Tower {
   }
 
   triggerRecoil() {
+    this._shootTimer = 0.22;
     // Mola elástica: impulso rápido, retorno com leve overshoot.
     this._recoilVelocity = Math.min(9, (this._recoilVelocity || 0) + 6.8);
     this._hatSpringVelocity = (this._hatSpringVelocity || 0) + 2.4;
@@ -1817,134 +1138,48 @@ export class Tower {
     this._animTime += step;
     const reduced = prefersReducedMotion();
     const idle = reduced ? 0 : 1;
-
     if (this._aura) {
       const pulse = 1 + Math.sin(this._animTime * 3.2) * 0.04 * idle;
       this._aura.scale.set(pulse, 1, pulse);
     }
-    if (this._floatingCrystal) {
-      this._floatingCrystal.rotation.y += step * 1.8 * idle;
-      this._floatingCrystal.position.y =
-        (this._crystalBaseY ?? 0.9) + Math.sin(this._animTime * 3.8) * 0.06 * idle;
-    }
-    if (this._lassoRing) {
-      if (this._lassoBaseQuaternion) {
-        this._lassoRing.quaternion
-          .copy(this._lassoBaseQuaternion)
-          .multiply(
-            new THREE.Quaternion().setFromAxisAngle(
-              new THREE.Vector3(0, 0, 1),
-              this._animTime * 4.2 * idle
-            )
-          );
-      }
-      const pulse = 1 + Math.sin(this._animTime * 5.2) * 0.035 * idle;
-      this._lassoRing.scale.set(pulse, pulse, 1);
-    }
-    if (this._overchargeHalo) {
-      this._overchargeHalo.rotation.z += step * 1.5 * idle;
-    }
-    if (this._bannerFlag) {
-      this._bannerFlag.rotation.x = 0.14 + Math.sin(this._animTime * 4.2 + this.z) * 0.07 * idle;
-    }
-    // Vida do mockup: chapéu/lenço com mola, piscar e olhar para o alvo.
-    this._hatSpringVelocity =
-      (this._hatSpringVelocity || 0) +
-      (-90 * (this._hatSpring || 0) - 9 * (this._hatSpringVelocity || 0)) * step;
-    this._hatSpring = (this._hatSpring || 0) + this._hatSpringVelocity * step;
-    if (this._hatGroup) {
-      this._hatGroup.rotation.x =
-        -0.22 + Math.sin(this._animTime * 3.1 + this.x) * 0.035 * idle + this._hatSpring * 0.08;
-      this._hatGroup.rotation.z = Math.sin(this._animTime * 2.6 + this.z) * 0.04 * idle;
-    }
-    if (this._scarfTail) {
-      this._scarfTail.rotation.x =
-        0.32 + Math.sin(this._animTime * 5.2 + this.x) * 0.16 * idle + this._recoil * 0.12;
-    }
-    if (this._headGroup) {
-      const blinkCycle = (this._animTime + (this.x * 0.37 + this.z * 0.19)) % 3.4;
-      const blink = !reduced && blinkCycle < 0.09 ? 0.82 : 1;
-      this._headGroup.scale.set(1, blink, 1);
-      this._headGroup.rotation.y = Math.sin(this._animTime * 1.15 + this.z) * 0.07 * idle;
-      this._headGroup.rotation.x = -this._recoil * 0.045;
-    }
-
-    // Recoil por mola amortecida, limitado para a arma nunca voltar ao corpo.
+    if (this._overchargeHalo) this._overchargeHalo.rotation.z += step * 1.5 * idle;
     this._recoilVelocity ||= 0;
     const recoilAccel = -118 * this._recoil - 13.5 * this._recoilVelocity;
     this._recoilVelocity += recoilAccel * step;
     this._recoil = Math.max(-0.18, Math.min(0.72, this._recoil + this._recoilVelocity * step));
-
-    // Corpo respira e inclina de leve; pés/esteira ficam plantados.
-    const breath = Math.sin(this._animTime * 2.1 + this.x) * idle;
-    if (this._body) {
-      this._body.position.y = breath * 0.018;
-      this._body.rotation.z = Math.sin(this._animTime * 1.7 + this.z) * 0.018 * idle;
-      this._body.rotation.x = this._recoil * 0.035;
-      this._body.rotation.y = Math.sin(this._animTime * 0.9 + this.x) * 0.025 * idle;
+    this._shootTimer = Math.max(0, (this._shootTimer || 0) - step);
+    if (this._drawnSprite) {
+      // Mira: flip/lean pelo yaw que o CombatSystem gira no _turret.
+      this._drawnSprite.setFacingYaw(this._turret?.rotation.y || 0);
+      if (this._shootTimer > 0) this._drawnSprite.setFrame('shoot');
+      else if (reduced) this._drawnSprite.setFrame('idle0');
+      else if (this.typeId === 'sanfoneiro' && !this.isHero) {
+        // Fole respirando: fecha, meio-abre, abre e volta, no ritmo do baião.
+        const phase = (this._animTime + this.x * 0.37 + this.z * 0.19) % 0.96;
+        this._drawnSprite.setFrame(phase < 0.3 ? 'idle0' : phase < 0.46 ? 'idle1' : phase < 0.78 ? 'idle2' : 'idle1');
+      } else if (this.typeId === 'lampiao') {
+        // Chama do lampião tremulando: balança entre os frames idle e
+        // pisca rapidinho, sem virar papel parado.
+        const phase = (this._animTime + this.x * 0.37 + this.z * 0.19) % 0.92;
+        this._drawnSprite.setFrame(phase < 0.28 ? 'idle0' : phase < 0.56 ? 'idle2' : phase < 0.84 ? 'idle0' : 'idle1');
+      } else if (this.isHero) {
+        // Aura/assinatura do herói respirando: idle2 acende o efeito,
+        // idle1 pisca, sem ficar papel parado.
+        const phase = (this._animTime + this.x * 0.37 + this.z * 0.19) % 1.5;
+        this._drawnSprite.setFrame(phase < 0.12 ? 'idle1' : phase < 0.72 ? 'idle2' : 'idle0');
+      } else {
+        const phase = (this._animTime + this.x * 0.37 + this.z * 0.19) % 2.6;
+        this._drawnSprite.setFrame(phase < 0.14 ? 'idle1' : phase < 1.3 ? 'idle0' : 'idle2');
+      }
+      const bob = reduced ? 0 : Math.sin(this._animTime * 2.4 + this.x) * 0.025;
+      this._drawnSprite.group.position.y = bob - Math.max(0, this._recoil) * 0.03;
     }
-
-    let gripSpread = 0;
-    if (this.typeId === 'sanfoneiro' && this._accordionParts) {
-      const squeeze = Math.sin(this._animTime * 3.4) * 0.045 * idle + this._recoil * 0.018;
-      gripSpread = squeeze;
-      const { boxL, boxR, foldsGroup, keysGroup } = this._accordionParts;
-      boxL.position.x = -0.4 - squeeze;
-      boxR.position.x = 0.4 + squeeze;
-      if (foldsGroup) foldsGroup.scale.x = 1 + squeeze * 2.2;
-      if (keysGroup) keysGroup.position.x = squeeze;
-    }
-    if (this._flask) {
-      this._flask.position.y = 0.02 + Math.sin(this._animTime * 3.1) * 0.025 * idle;
-      this._flask.rotation.z = Math.sin(this._animTime * 2.4) * 0.12 * idle;
-    }
-    if (this._revolverGroups) {
-      this._revolverKick ||= [0, 0];
-      this._revolverKickVelocity ||= [0, 0];
-      this._revolverGroups.forEach((group, i) => {
-        const accel = -130 * this._revolverKick[i] - 14 * this._revolverKickVelocity[i];
-        this._revolverKickVelocity[i] += accel * step;
-        this._revolverKick[i] = Math.max(
-          -0.15,
-          Math.min(0.75, this._revolverKick[i] + this._revolverKickVelocity[i] * step)
-        );
-        group.position.z = 0.02 - this._revolverKick[i] * 0.055;
-        group.rotation.x = -this._revolverKick[i] * 0.16;
-      });
-    }
-    if (this._cannonWheels) {
-      for (const wheel of this._cannonWheels)
-        wheel.rotation.x += this._recoilVelocity * step * 0.08;
-    }
-
-    // Arma acompanha idle/recoil e as mãos são recalculadas na mesma pose.
-    const weaponOffset = new THREE.Vector3(
-      Math.sin(this._animTime * 1.9 + this.z) * 0.012 * idle,
-      breath * 0.014 + this._recoil * 0.025,
-      Math.cos(this._animTime * 1.6 + this.x) * 0.008 * idle - this._recoil * 0.085
-    );
-    if (this._weapon && this._weaponBasePosition) {
-      this._weapon.position.copy(this._weaponBasePosition).add(weaponOffset);
-      this._weapon.rotation.set(
-        -this._recoil * 0.09,
-        Math.sin(this._animTime * 1.3 + this.x) * 0.012 * idle,
-        this.typeId === 'cisterna'
-          ? Math.sin(this._animTime * 1.8) * 0.025 * idle
-          : Math.sin(this._animTime * 1.5 + this.z) * 0.008 * idle
-      );
-    }
-    this._updateArmRig(weaponOffset, gripSpread);
-
     if (this._turret) {
       this._popAge = (this._popAge ?? 1) + Math.max(0, dt || 0);
       const pop = reduced ? 1 : popScale(this._popAge, 0.34, 0.16);
-      const kick = 1 + Math.max(0, this._recoil) * 0.08;
+      const kick = 1 + Math.max(0, this._recoil) * 0.05;
       const base = this._heroBaseScale || { x: 1, y: 1, z: 1 };
-      this._turret.scale.set(
-        (base.x * pop) / Math.sqrt(kick),
-        base.y * pop * kick,
-        (base.z * pop) / Math.sqrt(kick)
-      );
+      this._turret.scale.set((base.x * pop) / Math.sqrt(kick), base.y * pop * kick, base.z * pop);
     }
   }
 }
