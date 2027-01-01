@@ -3,7 +3,6 @@ import {
   createCartoonMesh,
   createContactShadow,
   trimSmallMeshShadows,
-  mergeStaticChildren,
 } from '../scene/ToonMaterials.js';
 import { getFaceTexture, getLeatherTexture } from '../scene/ProceduralTextures.js';
 import { ENEMY_COLORS, PALETTE, STATE_COLORS } from '../scene/Palette.js';
@@ -120,7 +119,7 @@ export class Enemy {
     const body = new THREE.Group();
     body.name = 'body';
     // Mob redondo de desenho: largo, compacto e colorido por tipo.
-    body.scale.set(s * 1.28, s * 1.04, s * 1.28);
+    body.scale.set(s * 1.14, s * 0.94, s * 1.14);
     root.add(body);
 
     // Cores bem distintas por tipo (issue #81): dá para ler a horda de longe.
@@ -188,18 +187,7 @@ export class Enemy {
       { thickness: 0.04, map: leatherTex }
     );
     torso.position.y = 0.44;
-    torso.scale.set(1.18, 1, 1.08);
     body.add(torso);
-    for (const side of [-1, 1]) {
-      const shoulder = createCartoonMesh(
-        cachedGeom('enemy_shoulder_v4', () => new THREE.SphereGeometry(0.16, 9, 7)),
-        pal.pants,
-        { thickness: 0.026 }
-      );
-      shoulder.position.set(side * 0.34, 0.6, 0.01);
-      shoulder.scale.set(1.15, 0.8, 1.05);
-      body.add(shoulder);
-    }
 
     // Bornal de couro na cintura
     const satchel = createCartoonMesh(
@@ -292,18 +280,18 @@ export class Enemy {
       this._armR.add(stock);
 
       const barrel = createCartoonMesh(
-        cachedGeom('rifle_barrel_v4', () => new THREE.CylinderGeometry(0.045, 0.05, 0.68, 6)),
+        cachedGeom('rifle_barrel', () => new THREE.CylinderGeometry(0.032, 0.036, 0.56, 6)),
         0x343130,
         { thickness: 0.018 }
       );
       barrel.rotation.x = Math.PI / 2;
-      barrel.position.set(0, -0.18, 0.55);
+      barrel.position.set(0, -0.18, 0.48);
       this._armR.add(barrel);
       this._armR.rotation.x = -0.5;
     } else if (this.typeId === 'cabra' || this.typeId === 'coiteiro') {
       // Peixeira sertaneja brilhante
       const blade = createCartoonMesh(
-        cachedGeom('peixeira_v4', () => new THREE.BoxGeometry(0.055, 0.13, 0.46)),
+        cachedGeom('peixeira', () => new THREE.BoxGeometry(0.04, 0.09, 0.36)),
         0xd9dfe3,
         { thickness: 0.018 }
       );
@@ -340,7 +328,6 @@ export class Enemy {
       );
       flag.position.set(0.62, 1.62, -0.16);
       flag.rotation.z = -0.12;
-      flag.userData.noMerge = true;
       body.add(flag);
 
       // Emblema estrela no estandarte
@@ -370,39 +357,33 @@ export class Enemy {
     );
     scarfTail.position.set(0.14, 0.5, -0.26);
     scarfTail.rotation.x = 0.35;
-    scarfTail.userData.noMerge = true;
     body.add(scarfTail);
     this._scarfTail = scarfTail;
 
     // Cabeça chibi com rosto expressivo pintado!
-    const headGroup = new THREE.Group();
-    headGroup.position.y = 0.9;
-    body.add(headGroup);
-    this._headGroup = headGroup;
     const head = createCartoonMesh(
-      cachedGeom('enemy_head_v4', () => new THREE.SphereGeometry(0.34, 12, 10)),
+      cachedGeom('enemy_head_v3', () => new THREE.SphereGeometry(0.31, 12, 10)),
       0xffffff,
       { thickness: 0.042, map: getFaceTexture(this.typeId) }
     );
-    headGroup.add(head);
+    head.position.y = 0.9;
+    body.add(head);
 
-    // Chapéu meia-lua menor e inclinado: rosto/arma legíveis de cima.
+    // Chapéu de Cangaceiro Meia-Lua autêntico (copa + aba traseira + aba frontal dobrada para cima!)
     const hatGroup = new THREE.Group();
-    hatGroup.position.set(0, 0.24, -0.06);
-    hatGroup.rotation.x = -0.2;
-    headGroup.add(hatGroup);
-    this._hatGroup = hatGroup;
+    hatGroup.position.set(0, 1.12, 0);
+    body.add(hatGroup);
 
     const hatBrim = createCartoonMesh(
-      cachedGeom('cangaco_brim_v4', () => new THREE.CylinderGeometry(0.4, 0.42, 0.06, 12)),
+      cachedGeom('cangaco_brim_v3', () => new THREE.CylinderGeometry(0.5, 0.52, 0.07, 12)),
       pal.hat,
       { thickness: 0.036 }
     );
-    hatBrim.rotation.x = -0.06;
+    hatBrim.rotation.x = -0.14;
     hatGroup.add(hatBrim);
 
     const hatCrown = createCartoonMesh(
-      cachedGeom('cangaco_crown_v4', () => new THREE.CylinderGeometry(0.22, 0.29, 0.22, 10)),
+      cachedGeom('cangaco_crown_v3', () => new THREE.CylinderGeometry(0.24, 0.33, 0.24, 10)),
       pal.hat,
       { thickness: 0.034 }
     );
@@ -420,19 +401,14 @@ export class Enemy {
       { thickness: 0.03 }
     );
     frontCrest.rotation.x = Math.PI / 2 - 0.25;
-    frontCrest.position.set(0, 0.15, 0.22);
-    frontCrest.scale.setScalar(0.82);
+    frontCrest.position.set(0, 0.17, 0.27);
     hatGroup.add(frontCrest);
 
     // Faixa de couro do chapéu (dourada nos chefes) e pluma imponente.
     const hatBand = createCartoonMesh(
       cachedGeom('cangaco_band', () => new THREE.CylinderGeometry(0.29, 0.3, 0.07, 10)),
-      this.isBoss ? 0xd9a12b : pal.scarf,
-      {
-        thickness: 0.02,
-        emissive: this.isBoss ? 0x9a6d12 : pal.scarf,
-        emissiveIntensity: 0.22,
-      }
+      this.isBoss ? 0xd9a12b : 0x3d2412,
+      { thickness: 0.02, emissive: this.isBoss ? 0x9a6d12 : 0x000000, emissiveIntensity: 0.3 }
     );
     hatBand.position.y = 0.05;
     hatGroup.add(hatBand);
@@ -457,7 +433,6 @@ export class Enemy {
       );
       cape.position.set(0, 0.42, -0.3);
       cape.rotation.x = 0.16;
-      cape.userData.noMerge = true;
       body.add(cape);
       this._capeMesh = cape;
     }
@@ -519,12 +494,6 @@ export class Enemy {
     // Escala cartoon larga/compacta precisa sobreviver ao squash de dano:
     // guardar os três eixos evita o mob “emagrecer” no primeiro update.
     this._bodyBaseScale = { x: s * 1.14, y: s * 0.94, z: s * 1.14 };
-    mergeStaticChildren(body, { recursive: true });
-    mergeStaticChildren(hatGroup);
-    mergeStaticChildren(this._legL);
-    mergeStaticChildren(this._legR);
-    mergeStaticChildren(this._armL);
-    mergeStaticChildren(this._armR);
     return root;
   }
 
@@ -593,7 +562,6 @@ export class Enemy {
       hub.rotation.z = Math.PI / 2;
       wheel.add(hub);
       body.add(wheel);
-      wheel.userData.noMerge = true;
       this._cartWheels.push(wheel);
     }
 
@@ -782,7 +750,6 @@ export class Enemy {
     tailTuft.position.y = -0.78;
     tail.add(tailTuft);
     ox.add(tail);
-    tail.userData.noMerge = true;
     this._oxTail = tail;
     // Almofadas da canga sobre o pescoço.
     for (const side of [-1, 1]) {
@@ -838,7 +805,7 @@ export class Enemy {
       head.position.y = 0.56;
       rider.add(head);
       const hat = createCartoonMesh(
-        cachedGeom('cart_rider_hat_v4', () => new THREE.CylinderGeometry(0.24, 0.26, 0.05, 10)),
+        cachedGeom('cart_rider_hat', () => new THREE.CylinderGeometry(0.31, 0.33, 0.06, 10)),
         0x6b3d1e,
         { thickness: 0.026 }
       );
@@ -894,8 +861,6 @@ export class Enemy {
     this._bodyGroup = body;
     this._scaleBase = 1;
     this._bodyBaseScale = { x: 1, y: 1, z: 1 };
-    for (const rider of this._cartRiders) mergeStaticChildren(rider);
-    mergeStaticChildren(body, { recursive: true });
     return root;
   }
 
@@ -1195,21 +1160,6 @@ export class Enemy {
     }
     if (this._oxTail) {
       this._oxTail.rotation.z = Math.sin(this._animTime * 3.4 + this._walkPhase) * 0.5;
-    }
-    if (this._hatGroup) {
-      this._hatGroup.rotation.x =
-        -0.2 + Math.sin(this._animTime * 7.5 + this._walkPhase) * 0.045 * speedRatio;
-      this._hatGroup.rotation.z = stride * 0.05;
-    }
-    if (this._headGroup) {
-      const blinkCycle = (this._animTime + this._walkPhase) % 3.7;
-      this._headGroup.scale.set(1, blinkCycle < 0.08 && !prefersReducedMotion() ? 0.84 : 1, 1);
-      this._headGroup.rotation.y = Math.sin(this._animTime * 2.2 + this._walkPhase) * 0.06;
-    }
-    this._footDustTimer = (this._footDustTimer || 0) - dt;
-    if (currentSpeed > 0.2 && this._footDustTimer <= 0 && vfxSystem?.spawnFootDust) {
-      this._footDustTimer = this.isBoss ? 0.16 : 0.24;
-      vfxSystem.spawnFootDust(this.mesh.position.x, this.mesh.position.z, this.isBoss);
     }
 
     if (this._bodyGroup) {

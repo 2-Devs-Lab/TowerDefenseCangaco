@@ -5,7 +5,6 @@ import {
   createTowerAura,
   getToonMaterial,
   trimSmallMeshShadows,
-  mergeStaticChildren,
 } from '../scene/ToonMaterials.js';
 import { ARCHETYPE_COLORS, cssColor } from '../scene/Palette.js';
 import { popScale, prefersReducedMotion } from '../utils/Juice.js';
@@ -13,11 +12,7 @@ import {
   getCharacterUnlockCreditCost,
   getCharacterUnlockKillCost,
 } from '../core/CharacterUnlocks.js';
-import {
-  getWoodPlanksTexture,
-  getFaceTexture,
-  getCharacterAtlasTexture,
-} from '../scene/ProceduralTextures.js';
+import { getWoodPlanksTexture, getFaceTexture } from '../scene/ProceduralTextures.js';
 
 let _nextTowerId = 1;
 const _towerGeomCache = new Map();
@@ -966,19 +961,19 @@ export class Tower {
 
     // Paleta por arquétipo: gibão, chapéu e lenço bem distintos no mapa.
     const look = {
-      volante: { coat: 0x7a7a3a, hat: 0x1d2f5e, scarf: ARCHETYPE_COLORS.volante, pants: 0x6e4a26 },
+      volante: { coat: 0xb06a28, hat: 0x8a4e18, scarf: ARCHETYPE_COLORS.volante, pants: 0x6e4a26 },
       bacamarte: {
         coat: 0xa83c1e,
-        hat: 0x2a1c4e,
+        hat: 0x6e3418,
         scarf: ARCHETYPE_COLORS.bacamarte,
         pants: 0x4a3826,
       },
-      lacador: { coat: 0x8a8a3a, hat: 0x24365e, scarf: ARCHETYPE_COLORS.lacador, pants: 0x7d5c2e },
+      lacador: { coat: 0xc98a2e, hat: 0x8a5a1e, scarf: ARCHETYPE_COLORS.lacador, pants: 0x7d5c2e },
       canhao: { coat: 0x6a4a9e, hat: 0x4a3270, scarf: ARCHETYPE_COLORS.canhao, pants: 0x4e3870 },
-      luneta: { coat: 0x2e6ea8, hat: 0x1d2f5e, scarf: ARCHETYPE_COLORS.luneta, pants: 0x2e4e6e },
+      luneta: { coat: 0x2e6ea8, hat: 0xe8cc8a, scarf: ARCHETYPE_COLORS.luneta, pants: 0x2e4e6e },
       cisterna: {
         coat: 0xfff2d8,
-        hat: 0x5e3a1d,
+        hat: 0xe8cc8a,
         scarf: ARCHETYPE_COLORS.cisterna,
         pants: 0x8a7a5c,
       },
@@ -990,13 +985,13 @@ export class Tower {
       },
       sanfoneiro: {
         coat: 0xd6336c,
-        hat: 0x4e1d3a,
+        hat: 0xf2e2bc,
         scarf: ARCHETYPE_COLORS.sanfoneiro,
         pants: 0x5a4632,
       },
       curandeira: {
         coat: 0x3d9e4d,
-        hat: 0x1d4e2e,
+        hat: 0xf2e2bc,
         scarf: ARCHETYPE_COLORS.curandeira,
         pants: 0x6e5638,
       },
@@ -1011,7 +1006,7 @@ export class Tower {
     const scaleBoost = 1 + (tier - 1) * 0.05 + this.overchargeRank * 0.016;
     // Proporção fofa de desenho: corpo compacto e largo, cabeça grande,
     // leitura instantânea visto de cima em 3/4.
-    this._heroBaseScale = { x: scaleBoost * 1.3, y: scaleBoost * 1.04, z: scaleBoost * 1.3 };
+    this._heroBaseScale = { x: scaleBoost * 1.14, y: scaleBoost * 0.92, z: scaleBoost * 1.14 };
     hero.scale.set(this._heroBaseScale.x, this._heroBaseScale.y, this._heroBaseScale.z);
     this._popAge = 0; // pop elástico ao colocar/evoluir (issue #95)
     this.mesh.add(hero);
@@ -1051,23 +1046,11 @@ export class Tower {
       robe
         ? new THREE.CylinderGeometry(0.32, 0.5, 0.78, 9)
         : new THREE.CylinderGeometry(0.34, 0.42, 0.56, 9),
-      0xffffff,
-      {
-        thickness: 0.034,
-        map: getCharacterAtlasTexture(this.typeId, `#${look.coat.toString(16).padStart(6, '0')}`),
-      }
+      look.coat,
+      { thickness: 0.034 }
     );
     torso.position.y = hipY + (robe ? 0.3 : 0.28);
-    torso.scale.set(1.16, 1, 1.08); // ombros largos do mockup
     body.add(torso);
-    for (const side of [-1, 1]) {
-      const shoulder = M('char_shoulder_v4', new THREE.SphereGeometry(0.19, 9, 7), look.coat, {
-        thickness: 0.028,
-      });
-      shoulder.position.set(side * 0.39, hipY + 0.5, 0.02);
-      shoulder.scale.set(1.15, 0.82, 1.05);
-      body.add(shoulder);
-    }
     const belt = M('char_belt_v3', new THREE.TorusGeometry(0.4, 0.065, 6, 14), 0x6e3418, {
       thickness: 0.018,
     });
@@ -1120,7 +1103,6 @@ export class Tower {
       );
       cape.position.set(0, hipY + 0.42, -0.4);
       cape.rotation.x = 0.14;
-      cape.userData.noMerge = true;
       body.add(cape);
       this._bannerFlag = cape;
     }
@@ -1131,49 +1113,29 @@ export class Tower {
     scarf.rotation.x = Math.PI / 2;
     scarf.position.y = shoulderY + 0.04;
     body.add(scarf);
-    const scarfTail = M('char_scarf_tail_v4', new THREE.BoxGeometry(0.18, 0.34, 0.05), look.scarf, {
-      thickness: 0.02,
-    });
-    scarfTail.position.set(0.17, shoulderY - 0.12, -0.3);
-    scarfTail.rotation.x = 0.32;
-    scarfTail.userData.noMerge = true;
-    body.add(scarfTail);
-    this._scarfTail = scarfTail;
-    const headGroup = new THREE.Group();
-    headGroup.position.y = shoulderY + 0.3;
-    body.add(headGroup);
-    this._headGroup = headGroup;
-    const head = M('char_head_v3', new THREE.SphereGeometry(0.38, 12, 10), 0xffffff, {
+    const head = M('char_head_v3', new THREE.SphereGeometry(0.33, 12, 10), 0xffffff, {
       thickness: 0.034,
-      map: getFaceTexture(this.typeId === 'curandeira' ? 'volante' : this.typeId),
+      map: getFaceTexture('volante'),
     });
-    headGroup.add(head);
-    // Chapéu menor e inclinado para trás: rosto e arma aparecem de cima.
-    const hatGroup = new THREE.Group();
-    hatGroup.position.set(0, 0.25, -0.07);
-    hatGroup.rotation.x = -0.22;
-    headGroup.add(hatGroup);
-    this._hatGroup = hatGroup;
+    head.position.y = shoulderY + 0.3;
+    body.add(head);
+    // Chapéu de couro meia-lua com estrela (dourada no nível 3+).
     const hatBrim = M(
-      'char_hat_brim_v4',
-      new THREE.CylinderGeometry(0.44, 0.46, 0.07, 11),
+      'char_hat_brim_v3',
+      new THREE.CylinderGeometry(0.5, 0.52, 0.07, 11),
       look.hat,
-      { thickness: 0.03 }
+      {
+        thickness: 0.03,
+      }
     );
-    hatGroup.add(hatBrim);
-    const hatTop = M('char_hat_top_v4', new THREE.ConeGeometry(0.3, 0.34, 9), look.hat, {
+    hatBrim.position.y = shoulderY + 0.52;
+    hatBrim.rotation.x = -0.08;
+    body.add(hatBrim);
+    const hatTop = M('char_hat_top_v3', new THREE.ConeGeometry(0.31, 0.32, 9), look.hat, {
       thickness: 0.03,
     });
-    hatTop.position.y = 0.16;
-    hatGroup.add(hatTop);
-    const hatBand = M(
-      'char_hat_band_v4',
-      new THREE.CylinderGeometry(0.315, 0.33, 0.13, 11),
-      look.scarf,
-      { thickness: 0.018, emissive: look.scarf, emissiveIntensity: 0.45 }
-    );
-    hatBand.position.y = 0.035;
-    hatGroup.add(hatBand);
+    hatTop.position.y = shoulderY + 0.68;
+    body.add(hatTop);
     const hatStar = M(
       'char_hat_star',
       new THREE.OctahedronGeometry(0.075, 0),
@@ -1184,13 +1146,12 @@ export class Tower {
         emissiveIntensity: tier >= 3 ? 0.65 : 0.3,
       }
     );
-    hatStar.position.set(0, 0.08, 0.34);
-    hatGroup.add(hatStar);
+    hatStar.position.set(0, shoulderY + 0.58, 0.47);
+    body.add(hatStar);
 
     this._shoulderY = shoulderY;
     // Arma/acessório nasce à frente do corpo; as mãos vão até as pegadas.
     const weapon = new THREE.Group();
-    weapon.scale.setScalar(1.2);
     weapon.position.set(...this._rig.weaponOrigin);
     hero.add(weapon);
     this._weapon = weapon;
@@ -1229,8 +1190,8 @@ export class Tower {
     // Arma grande e legível de desenho: cano mais grosso e comprido,
     // crescendo só para a frente (traseira nunca volta ao corpo).
     const addBarrel = (len, r, x = 0, y = 0, z = 0.3) => {
-      const bigLen = len * 1.3;
-      const bigR = r * 1.58;
+      const bigLen = len * 1.16;
+      const bigR = r * 1.4;
       const b = M(
         `char_barrel_big_${len}_${r}`,
         new THREE.CylinderGeometry(bigR * 0.85, bigR, bigLen, 8),
@@ -1533,8 +1494,6 @@ export class Tower {
       });
       boxR.position.set(0.4, 0, 0);
       weapon.add(boxR);
-      const foldsGroup = new THREE.Group();
-      weapon.add(foldsGroup);
       const folds = [];
       for (let i = 0; i < 5; i++) {
         const fold = M('char_sanfona_fold', new THREE.BoxGeometry(0.09, 0.4, 0.3), 0xf0e6d2, {
@@ -1542,23 +1501,19 @@ export class Tower {
         });
         fold.position.set(-0.2 + i * 0.1, 0, 0);
         fold.scale.y = i % 2 === 0 ? 1 : 0.88;
-        foldsGroup.add(fold);
+        weapon.add(fold);
         folds.push(fold);
       }
-      const keysGroup = new THREE.Group();
-      weapon.add(keysGroup);
       const keys = [];
       for (let i = 0; i < 6; i++) {
         const key = M('char_sanfona_key', new THREE.BoxGeometry(0.05, 0.05, 0.05), 0xfff6e0, {
           thickness: 0,
         });
         key.position.set(0.53, -0.16 + i * 0.07, 0);
-        keysGroup.add(key);
+        weapon.add(key);
         keys.push(key);
       }
-      mergeStaticChildren(foldsGroup);
-      mergeStaticChildren(keysGroup);
-      this._accordionParts = { boxL, boxR, folds, keys, foldsGroup, keysGroup };
+      this._accordionParts = { boxL, boxR, folds, keys };
       const note = M('char_music_note', new THREE.OctahedronGeometry(0.11, 0), 0xffd23f, {
         thickness: 0.018,
         emissive: 0xd49b1a,
@@ -1732,17 +1687,6 @@ export class Tower {
     this.mesh.add(rangeRing);
     this._rangeRing = rangeRing;
 
-    for (const animated of [
-      this._lassoRing,
-      this._flask,
-      ...(this._cannonWheels || []),
-      ...(this._accordionParts ? [this._accordionParts.boxL, this._accordionParts.boxR] : []),
-    ]) {
-      if (animated) animated.userData.noMerge = true;
-    }
-    mergeStaticChildren(body, { recursive: true });
-    mergeStaticChildren(weapon, { recursive: true });
-    mergeStaticChildren(this._hatGroup);
     this._updateArmRig(new THREE.Vector3());
     trimSmallMeshShadows(this.mesh);
     this.mesh.traverse((child) => {
@@ -1804,7 +1748,6 @@ export class Tower {
   triggerRecoil() {
     // Mola elástica: impulso rápido, retorno com leve overshoot.
     this._recoilVelocity = Math.min(9, (this._recoilVelocity || 0) + 6.8);
-    this._hatSpringVelocity = (this._hatSpringVelocity || 0) + 2.4;
     if (this.typeId === 'arrependido') {
       this._revolverSide = this._revolverSide === 0 ? 1 : 0;
       this._revolverKickVelocity ||= [0, 0];
@@ -1847,27 +1790,6 @@ export class Tower {
     if (this._bannerFlag) {
       this._bannerFlag.rotation.x = 0.14 + Math.sin(this._animTime * 4.2 + this.z) * 0.07 * idle;
     }
-    // Vida do mockup: chapéu/lenço com mola, piscar e olhar para o alvo.
-    this._hatSpringVelocity =
-      (this._hatSpringVelocity || 0) +
-      (-90 * (this._hatSpring || 0) - 9 * (this._hatSpringVelocity || 0)) * step;
-    this._hatSpring = (this._hatSpring || 0) + this._hatSpringVelocity * step;
-    if (this._hatGroup) {
-      this._hatGroup.rotation.x =
-        -0.22 + Math.sin(this._animTime * 3.1 + this.x) * 0.035 * idle + this._hatSpring * 0.08;
-      this._hatGroup.rotation.z = Math.sin(this._animTime * 2.6 + this.z) * 0.04 * idle;
-    }
-    if (this._scarfTail) {
-      this._scarfTail.rotation.x =
-        0.32 + Math.sin(this._animTime * 5.2 + this.x) * 0.16 * idle + this._recoil * 0.12;
-    }
-    if (this._headGroup) {
-      const blinkCycle = (this._animTime + (this.x * 0.37 + this.z * 0.19)) % 3.4;
-      const blink = !reduced && blinkCycle < 0.09 ? 0.82 : 1;
-      this._headGroup.scale.set(1, blink, 1);
-      this._headGroup.rotation.y = Math.sin(this._animTime * 1.15 + this.z) * 0.07 * idle;
-      this._headGroup.rotation.x = -this._recoil * 0.045;
-    }
 
     // Recoil por mola amortecida, limitado para a arma nunca voltar ao corpo.
     this._recoilVelocity ||= 0;
@@ -1888,11 +1810,15 @@ export class Tower {
     if (this.typeId === 'sanfoneiro' && this._accordionParts) {
       const squeeze = Math.sin(this._animTime * 3.4) * 0.045 * idle + this._recoil * 0.018;
       gripSpread = squeeze;
-      const { boxL, boxR, foldsGroup, keysGroup } = this._accordionParts;
+      const { boxL, boxR, folds, keys } = this._accordionParts;
       boxL.position.x = -0.4 - squeeze;
       boxR.position.x = 0.4 + squeeze;
-      if (foldsGroup) foldsGroup.scale.x = 1 + squeeze * 2.2;
-      if (keysGroup) keysGroup.position.x = squeeze;
+      folds.forEach((fold, i) => {
+        fold.position.x = (-0.2 + i * 0.1) * (1 + squeeze * 2.2);
+      });
+      keys.forEach((key) => {
+        key.position.x = 0.53 + squeeze;
+      });
     }
     if (this._flask) {
       this._flask.position.y = 0.02 + Math.sin(this._animTime * 3.1) * 0.025 * idle;

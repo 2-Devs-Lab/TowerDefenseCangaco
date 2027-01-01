@@ -121,10 +121,7 @@ assert.equal(q2.sample(NaN), null);
 // Ligação no jogo: engine emite FPS, main aplica, cena aceita preset.
 assert.ok(main.includes('AdaptiveQuality') && main.includes('_applyQuality'));
 assert.ok(sceneManager.includes('setQuality') && sceneManager.includes('PALETTE'));
-assert.ok(
-  mapBuilder.includes('ROAD_VISUAL_HALF_WIDTH'),
-  'estrada em fita com largura fixa em mundo'
-);
+assert.ok(mapBuilder.includes('roadScale'), 'largura do caminho escala no coop');
 
 // --- Estilo cartoon saturado: contorno grosso, cor viva, menu/cartas/HUD ---
 assert.ok(CARTOON_STYLE.outlineScale >= 1.4, 'contorno grosso de desenho');
@@ -151,8 +148,8 @@ const toon = read('src/scene/ToonMaterials.js');
 assert.ok(toon.includes('OUTLINE_SCALE') && toon.includes('thickness * OUTLINE_SCALE'));
 assert.ok(toon.includes('175, 175, 175'), 'gradiente toon chapado de 3 bandas');
 assert.ok(sceneManager.includes('hemiLight') && sceneManager.includes('* 0.78'), 'luz plana');
-assert.ok(mapBuilder.includes('_buildRoadRibbons'), 'estrada em geometria nítida');
-assert.ok(mapBuilder.includes('road_ink_ribbon'), 'borda grossa do caminho');
+assert.ok(mapBuilder.includes('Calçamento desenhado'), 'caminho de pedra calçado');
+assert.ok(mapBuilder.includes("strokeAllRoutes('#241105'"), 'borda grossa do caminho');
 const camp = read('src/ui/CampMenu.js');
 assert.ok(camp.includes('JOGAR · Nível'), 'botão verde gigante JOGAR');
 assert.ok(camp.includes('camp-round-btn') && camp.includes('camp-sun'), 'menu cartunesco');

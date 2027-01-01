@@ -502,7 +502,7 @@ assert.ok(camera.includes('setMapSize'), 'câmera enquadra mapa maior');
   const mapBuilder = read('src/scene/MapBuilder.js');
   assert.match(
     mapBuilder,
-    /ROAD_VISUAL_HALF_WIDTH = 0.98/,
+    /const roadScale = 22 \/ mapSize;/,
     'estrada com largura constante no coop'
   );
   assert.match(

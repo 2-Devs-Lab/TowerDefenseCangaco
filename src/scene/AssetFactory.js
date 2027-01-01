@@ -1,10 +1,5 @@
 import * as THREE from 'three';
-import {
-  createCartoonMesh,
-  createContactShadow,
-  getToonMaterial,
-  mergeStaticChildren,
-} from './ToonMaterials.js';
+import { createCartoonMesh, createContactShadow, getToonMaterial } from './ToonMaterials.js';
 
 /**
  * Fábrica procedural de props 3D cel-shaded com contorno nanquim (EPIC-02).
@@ -64,7 +59,6 @@ export function createMandacaru(biome, prng) {
     g.add(bloom);
   }
 
-  mergeStaticChildren(g, { recursive: true });
   return g;
 }
 
@@ -102,7 +96,6 @@ export function createXiqueXique(biome, prng) {
     g.add(flower);
   }
 
-  mergeStaticChildren(g, { recursive: true });
   return g;
 }
 
@@ -127,7 +120,6 @@ export function createDryShrub(biome) {
     leaf.scale.set(s * 1.15, s * 0.85, s);
     g.add(leaf);
   }
-  mergeStaticChildren(g, { recursive: true });
   return g;
 }
 
@@ -152,7 +144,6 @@ export function createRockCluster(biome, prng) {
     rock.rotation.set(prng.range(0, 0.6), prng.range(0, Math.PI * 2), 0);
     g.add(rock);
   }
-  mergeStaticChildren(g, { recursive: true });
   return g;
 }
 
@@ -180,7 +171,6 @@ export function createCanyonMesa(biome, prng, isFortress = false) {
       merlon.position.set(bx, 1.48, 0.35);
       g.add(merlon);
     }
-    mergeStaticChildren(g, { recursive: true });
     return g;
   }
 
@@ -197,7 +187,6 @@ export function createCanyonMesa(biome, prng, isFortress = false) {
   });
   cap.position.y = h + 0.1;
   g.add(cap);
-  mergeStaticChildren(g, { recursive: true });
   return g;
 }
 
@@ -233,7 +222,6 @@ export function createPauAPiqueFence(prng) {
     rail.position.set(0, ry, 0.02);
     g.add(rail);
   }
-  mergeStaticChildren(g, { recursive: true });
   return g;
 }
 
@@ -266,7 +254,6 @@ export function createSpawnPost() {
   tip.position.y = 1.62;
   g.add(tip);
 
-  mergeStaticChildren(g, { recursive: true });
   return g;
 }
 
