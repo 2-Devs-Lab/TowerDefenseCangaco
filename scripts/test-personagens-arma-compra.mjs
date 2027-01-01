@@ -20,8 +20,7 @@ globalThis.localStorage = {
 };
 globalThis.window = globalThis;
 
-const THREE = await import('three');
-const { TOWER_DEFS, TOWER_LIST, Tower, getCharacterRigSpec } =
+const { TOWER_DEFS, TOWER_LIST, Tower } =
   await import('../src/entities/Tower.js');
 const {
   CHARACTER_UNLOCK_CREDIT_COSTS,
@@ -37,13 +36,8 @@ const { RateLimiter } = await import('../server/security.mjs');
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
-// --- Geometria/pegada dos 10: arma fora do corpo em evolução e recoil ---
+// --- Boneco desenhado: sprite grande, arma no desenho, evolução e recoil ---
 for (const def of TOWER_LIST) {
-  const rig = getCharacterRigSpec(def.id);
-  assert.ok(rig.weaponRearZ > rig.bodyFrontZ + 0.08, `${def.id}: folga arma-corpo no rig`);
-  for (const grip of rig.grips) {
-    assert.ok(grip[2] > rig.bodyFrontZ + 0.15, `${def.id}: pegada à frente do corpo`);
-  }
   for (const evolved of [false, true]) {
     const hero = new Tower({ typeId: def.id, cell: { x: 0, z: 0 } });
     if (evolved) {
@@ -53,36 +47,14 @@ for (const def of TOWER_LIST) {
       hero.overcharge();
     }
     hero.triggerRecoil();
-    for (let i = 0; i < 45; i++) hero.updateVisual(1 / 60);
-    hero.mesh.updateMatrixWorld(true);
-    const weaponBox = new THREE.Box3().setFromObject(hero._weapon);
-    assert.ok(
-      weaponBox.min.z > rig.bodyFrontZ + 0.04,
-      `${def.id} ${evolved ? 'evoluído' : 'nível 1'}: arma fora do corpo (${weaponBox.min.z.toFixed(3)} > ${rig.bodyFrontZ})`
-    );
-    hero._hands.forEach((hand, i) => {
-      assert.ok(
-        hand.position.distanceTo(hero._currentGrips[i]) < 0.001,
-        `${def.id}: mão ${i} exatamente na pegada`
-      );
-      assert.ok(hand.position.z > rig.bodyFrontZ + 0.12, `${def.id}: mão à frente do torso`);
-    });
+    hero.updateVisual(1 / 60);
+    assert.equal(hero._drawnSprite.frame, 'shoot', `${def.id}: frame de tiro desenhado`);
+    assert.ok(hero._drawnSprite.plane.scale.y > 1.9, `${def.id}: boneco grande legível`);
     let nodes = 0;
     hero.mesh.traverse(() => nodes++);
-    assert.ok(nodes <= 90, `${def.id}: nós sob controle (${nodes})`);
+    assert.ok(nodes <= 30, `${def.id}: nós sob controle (${nodes})`);
   }
 }
-
-// Canhão à frente e artilheiro atrás; laço acima/à frente, longe da cabeça.
-const cannon = new Tower({ typeId: 'canhao', cell: { x: 0, z: 0 } });
-assert.ok(cannon._body.position.z < -0.12, 'artilheiro recuado atrás do canhão');
-assert.ok(cannon._weapon.position.z > 0.75, 'canhão bem à frente');
-const vaqueiro = new Tower({ typeId: 'lacador', cell: { x: 0, z: 0 } });
-vaqueiro.mesh.updateMatrixWorld(true);
-const lassoBox = new THREE.Box3().setFromObject(vaqueiro._lassoRing);
-assert.ok(lassoBox.min.y > 1.35, 'laço acima da cabeça, não nela');
-assert.ok(lassoBox.min.z > 0.38, 'laço à frente do corpo');
-assert.ok(vaqueiro._currentGrips[1].y > 1.0, 'mão direita levantada segurando o laço');
 
 // Recoil elástico assenta e mira suave está no combate.
 const shooter = new Tower({ typeId: 'volante', cell: { x: 0, z: 0 } });
