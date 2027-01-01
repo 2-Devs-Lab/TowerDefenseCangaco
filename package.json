@@ -1,6 +1,6 @@
 {
   "name": "lampiao-defense",
-  "version": "0.3.23",
+  "version": "0.3.5",
   "private": true,
   "description": "Lampião Defense — Tower Defense 3D isométrico cel-shaded ambientado no sertão nordestino e no universo do cangaço",
   "type": "module",

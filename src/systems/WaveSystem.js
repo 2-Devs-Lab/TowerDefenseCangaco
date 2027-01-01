@@ -23,7 +23,6 @@ export class WaveSystem {
     this.levelConfig = null;
     this.waves = [];
     this.enemies = [];
-    this.dyingEnemies = [];
 
     this.currentWaveIndex = -1; // 0..9
     this.activeWaves = new Set();
@@ -260,14 +259,6 @@ export class WaveSystem {
   }
 
   update(dt, vfxSystem, villageController, camera) {
-    // Cadáveres desenhados somem sozinhos, sem segurar fim de onda.
-    for (let i = this.dyingEnemies.length - 1; i >= 0; i--) {
-      const dead = this.dyingEnemies[i];
-      if (!dead.updateDeathVisual(dt)) {
-        dead.dispose(this.scene);
-        this.dyingEnemies.splice(i, 1);
-      }
-    }
     // 1. Spawner da onda atual
     if (this.spawnQueue.length > 0) {
       this.spawnTimer -= dt;
@@ -306,12 +297,7 @@ export class WaveSystem {
           if (e.isBoss) this.levelBossKills += 1;
           this._spawnCartRiders(e);
         }
-        if (!e.reachedVillage && e.beginDeathVisual) {
-          e.beginDeathVisual();
-          this.dyingEnemies.push(e);
-        } else {
-          e.dispose(this.scene);
-        }
+        e.dispose(this.scene);
         this.enemies.splice(i, 1);
       }
     }
@@ -398,11 +384,10 @@ export class WaveSystem {
   }
 
   clear() {
-    for (const e of [...this.enemies, ...this.dyingEnemies]) {
+    for (const e of this.enemies) {
       e.dispose(this.scene);
     }
     this.enemies = [];
-    this.dyingEnemies = [];
     this.spawnQueue = [];
     this.activeWaves = new Set();
     this.completedWaves = new Set();
